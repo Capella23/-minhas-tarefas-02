@@ -463,7 +463,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
   const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [] };
-  const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter'];
+  const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
   const items = new Map();          // id -> item (current truth in memory)
@@ -900,7 +900,19 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     all: () => Array.from(items.values()),
     get: id => items.get(id) || null,
     tasks: () => byKind('task'),
-    lists: () => byKind('list').slice().sort((a, b) => (a.order || 0) - (b.order || 0)),
+    /** v8: lists in display order: top level (lists outside folders + folders, by order), each folder's lists (by order) right after its header position */
+    lists: () => {
+      const all = byKind('list'), fs = byKind('folder'), ord = (a, b) => (a.order || 0) - (b.order || 0);
+      if (!fs.length) return all.slice().sort(ord);
+      const fid = new Set(fs.map(f => f.id)), inF = {}, top = [];
+      all.forEach(l => { if (l.folderId && fid.has(l.folderId)) (inF[l.folderId] = inF[l.folderId] || []).push(l); else top.push({ o: l.order || 0, l }); });
+      fs.forEach(f => top.push({ o: f.order || 0, f }));
+      top.sort((a, b) => a.o - b.o);
+      const out = [];
+      top.forEach(x => { if (x.l) out.push(x.l); else (inF[x.f.id] || []).sort(ord).forEach(l => out.push(l)); });
+      return out;
+    },
+    folders: () => byKind('folder').slice().sort((a, b) => (a.order || 0) - (b.order || 0)),
     pomos: () => byKind('pomo'),
     notes: () => byKind('note'),
     events: () => byKind('event'),
@@ -1392,7 +1404,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     },
     seedExamples() {
       const today = U.todayStr(), d = n => U.addDays(today, n);
-      const maxOrder = S.lists().reduce((m, l) => Math.max(m, l.order || 0), 0);
+      const maxOrder = S.lists().concat(S.folders()).reduce((m, l) => Math.max(m, l.order || 0), 0);
       const mk = (name, color, i) => S.put({ id: U.id('l'), kind: 'list', name, color, order: maxOrder + i, createdAt: Date.now() });
       const pessoal = mk('Pessoal', App.LIST_COLORS[1], 1).id, trabalho = mk('Trabalho', App.LIST_COLORS[0], 2).id;
       const sub = (...rows) => rows.map(r => { const [title, done] = Array.isArray(r) ? r : [r, false]; return { id: U.id('s'), title, done }; });
@@ -1754,29 +1766,70 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     }
   };
 
-  /* ---- v5: sections per list: List.sections[] = {id, name, collapsed, order}; Task.sectionId (null = "Sem seção"); inbox -> Settings.inboxSections ---- */
+  /* ---- v5/v8: sections per list: List.sections[] = {id, name, collapsed, order, parentId}; Task.sectionId (null = "Sem seção"); inbox -> Settings.inboxSections.
+     v8: Section.parentId (null/absent = root) nests sections up to 3 levels. The stored array is kept in pre-order (a section's descendants right after it);
+     sections() always re-normalises (unknown parent, cycles or depth > 3 coming from sync become roots / are lifted), so corrupt data never hangs the UI. ---- */
+  const MAX_SEC_LEVELS = 3;
   const isInbox = listId => !listId || listId === 'inbox';
   const rawSecs = listId => {
     const src = isInbox(listId) ? S.settings().inboxSections : (S.get(listId) || {}).sections;
     return Array.isArray(src) ? src.filter(x => x && typeof x.id === 'string' && x.id) : [];
   };
+  const normSecs = raw => {
+    const seenIds = new Set(), items = [];
+    raw.forEach((x, i) => { if (seenIds.has(x.id)) return; seenIds.add(x.id); items.push({ id: x.id, name: String(x.name || ''), collapsed: !!x.collapsed, order: +x.order || 0, parentId: typeof x.parentId === 'string' && x.parentId && x.parentId !== x.id ? x.parentId : null, _i: i }); });
+    items.sort((a, b) => a.order - b.order || a._i - b._i);
+    const by = new Map(items.map(x => [x.id, x]));
+    items.forEach(x => { if (x.parentId && !by.has(x.parentId)) x.parentId = null; });
+    items.forEach(x => { const seen = new Set([x.id]); let p = x.parentId; while (p) { if (seen.has(p)) { x.parentId = null; break; } seen.add(p); p = by.get(p).parentId; } });
+    const kids = new Map();
+    items.forEach(x => { const k = x.parentId || ''; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(x); });
+    const out = [], walk = (pid, path) => (kids.get(pid) || []).forEach(x => {
+      if (path.length >= MAX_SEC_LEVELS) x.parentId = path[MAX_SEC_LEVELS - 2]; // too deep: lifted to the deepest allowed level
+      x.depth = Math.min(path.length, MAX_SEC_LEVELS - 1);
+      out.push(x);
+      walk(x.id, path.length >= MAX_SEC_LEVELS ? path : path.concat(x.id));
+    });
+    walk('', []);
+    return out.map((x, i) => ({ id: x.id, name: x.name, collapsed: x.collapsed, order: i + 1, parentId: x.parentId, depth: x.depth }));
+  };
   const saveSecs = (listId, arr) => {
-    arr = arr.map((x, i) => ({ id: x.id, name: x.name, collapsed: !!x.collapsed, order: i + 1 }));
+    arr = normSecs(arr.map((x, i) => Object.assign({}, x, { order: i + 1 }))).map(x => ({ id: x.id, name: x.name, collapsed: !!x.collapsed, order: x.order, parentId: x.parentId || null }));
     if (isInbox(listId)) S.patch('settings', { inboxSections: arr }); else S.patch(listId, { sections: arr });
     return arr.map(x => Object.assign({}, x));
   };
   const hasList = listId => isInbox(listId) || (S.get(listId) && S.get(listId).kind === 'list');
   const cleanName = n => String(n == null ? '' : n).trim().slice(0, 60);
+  const subIds = (secs, id) => { const out = [id]; for (let i = 0; i < out.length; i++) secs.forEach(x => { if (x.parentId === out[i] && !out.includes(x.id)) out.push(x.id); }); return out; };
+  const heightOf = (secs, id) => { let h = 0; secs.forEach(x => { if (x.parentId === id) h = Math.max(h, 1 + heightOf(secs, x.id)); }); return h; };
+  /** pre-order index right after the block (section + descendants) of `id` */
+  const blockEnd = (secs, id) => { const i = secs.findIndex(x => x.id === id); if (i < 0) return secs.length; let j = i + 1; while (j < secs.length && subIds(secs, id).includes(secs[j].id)) j++; return j; };
   Object.assign(L, {
-    /** sections of a list sorted by order: [{id,name,collapsed,order}] (missing field = []) */
-    sections: listId => rawSecs(listId).map(x => ({ id: x.id, name: String(x.name || ''), collapsed: !!x.collapsed, order: +x.order || 0 })).sort((a, b) => a.order - b.order),
-    /** create a section at the end. Returns it, or null (unknown list / empty name) */
-    addSection(listId, name) {
+    MAX_SECTION_LEVELS: MAX_SEC_LEVELS,
+    /** sections of a list in tree pre-order: [{id,name,collapsed,order,parentId,depth}] (missing field = []) */
+    sections: listId => normSecs(rawSecs(listId)),
+    /** direct children of a section (parentId null/'' = roots) */
+    sectionChildren: (listId, parentId) => L.sections(listId).filter(x => (x.parentId || null) === (parentId || null)),
+    /** the section and all its descendants (ids) */
+    sectionSubtree: (listId, secId) => { const secs = L.sections(listId); return secs.some(x => x.id === secId) ? subIds(secs, secId) : []; },
+    sectionDepth: (listId, secId) => { const s = L.sections(listId).find(x => x.id === secId); return s ? s.depth : -1; },
+    /** open (not done, not deleted) top-level tasks under the section and all its sub-sections: the number shown even when collapsed */
+    sectionCount(listId, secId) {
+      const ids = new Set(L.sectionSubtree(listId, secId)), lid = isInbox(listId) ? 'inbox' : listId;
+      return S.tasks().filter(t => !t.deleted && !t.done && t.listId === lid && t.sectionId && ids.has(t.sectionId) && !(t.parentId && S.get(t.parentId) && S.get(t.parentId).kind === 'task')).length;
+    },
+    /** create a section at the end (of its parent's children when parentId is given). Returns it, or null (unknown list / empty name / parent missing / more than 3 levels) */
+    addSection(listId, name, parentId) {
       const nm = cleanName(name);
       if (!nm || !hasList(listId)) return null;
-      const cur = L.sections(listId), sec = { id: U.id('sec'), name: nm, collapsed: false, order: cur.length + 1 };
-      saveSecs(listId, cur.concat(sec));
-      return Object.assign({}, sec);
+      const cur = L.sections(listId);
+      const par = parentId ? cur.find(x => x.id === parentId) : null;
+      if (parentId && (!par || par.depth + 1 >= MAX_SEC_LEVELS)) return null;
+      const sec = { id: U.id('sec'), name: nm, collapsed: false, order: 0, parentId: par ? par.id : null };
+      const at = par ? blockEnd(cur, par.id) : cur.length;
+      cur.splice(at, 0, sec);
+      const saved = saveSecs(listId, cur);
+      return Object.assign({}, saved.find(x => x.id === sec.id));
     },
     renameSection(listId, secId, name) {
       const nm = cleanName(name), cur = L.sections(listId), s = cur.find(x => x.id === secId);
@@ -1785,33 +1838,76 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       saveSecs(listId, cur);
       return Object.assign({}, s);
     },
-    /** delete a section; its tasks (any state) go back to "Sem seção". Returns {section, taskIds} (for undo) or null */
+    /** delete a section; its tasks (any state) and its sub-sections go up to the parent section (or root / "Sem seção"). Returns {section, index, taskIds, childIds} (for undo) or null */
     removeSection(listId, secId) {
       const cur = L.sections(listId), i = cur.findIndex(x => x.id === secId);
       if (i < 0) return null;
+      const section = cur[i], up = section.parentId || null;
       const taskIds = S.tasks().filter(t => t.listId === (isInbox(listId) ? 'inbox' : listId) && t.sectionId === secId).map(t => t.id);
-      const section = cur[i];
-      saveSecs(listId, cur.filter(x => x.id !== secId));
-      taskIds.forEach(id => S.patch(id, { sectionId: null }));
-      return { section, index: i, taskIds };
+      const childIds = cur.filter(x => x.parentId === secId).map(x => x.id);
+      const next = cur.filter(x => x.id !== secId).map(x => x.parentId === secId ? Object.assign({}, x, { parentId: up }) : x);
+      saveSecs(listId, next);
+      taskIds.forEach(id => S.patch(id, { sectionId: up }));
+      return { section, index: i, taskIds, childIds };
     },
-    /** undo of removeSection: puts the section back at its index and re-attaches its tasks */
+    /** undo of removeSection: puts the section back at its index, re-parents its children and re-attaches its tasks */
     restoreSection(listId, info) {
       if (!info || !info.section || !hasList(listId)) return null;
       const cur = L.sections(listId).filter(x => x.id !== info.section.id);
-      cur.splice(Math.min(info.index, cur.length), 0, info.section);
+      const kids = new Set(info.childIds || []);
+      cur.forEach(x => { if (kids.has(x.id)) x.parentId = info.section.id; });
+      const sec = Object.assign({}, info.section, { parentId: info.section.parentId && cur.some(x => x.id === info.section.parentId) ? info.section.parentId : null });
+      cur.splice(Math.min(info.index, cur.length), 0, sec);
       saveSecs(listId, cur);
       (info.taskIds || []).forEach(id => { if (S.get(id)) S.patch(id, { sectionId: info.section.id }); });
       return info.section;
     },
-    /** move a section by `delta` positions (-1 up, +1 down; clamped). Returns the new order or null */
+    /** move a section by `delta` positions among its SIBLINGS (-1 up, +1 down; clamped), its sub-sections travel with it. Returns the new order or null */
     moveSection(listId, secId, delta) {
-      const cur = L.sections(listId), i = cur.findIndex(x => x.id === secId);
-      if (i < 0) return null;
-      const j = Math.max(0, Math.min(cur.length - 1, i + (Number(delta) || 0)));
+      const cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      if (!s) return null;
+      const sib = cur.filter(x => (x.parentId || null) === (s.parentId || null)), i = sib.findIndex(x => x.id === secId);
+      const j = Math.max(0, Math.min(sib.length - 1, i + (Number(delta) || 0)));
       if (j === i) return cur;
-      cur.splice(j, 0, cur.splice(i, 1)[0]);
-      return saveSecs(listId, cur);
+      return L.moveSectionTo(listId, secId, j < i ? { parentId: s.parentId, before: sib[j].id } : { parentId: s.parentId, after: sib[j].id });
+    },
+    /** general move: {parentId (null = root), before|after: sectionId (sibling under that parent)}; without before/after it becomes the last child.
+        Refuses (null) a move into itself / its own descendants (cycle) or beyond 3 levels. Sub-sections travel along. */
+    moveSectionTo(listId, secId, to) {
+      const cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      to = to || {};
+      if (!s) return null;
+      let parentId = to.parentId || null;
+      const ref = to.before || to.after;
+      if (ref && !to.parentId) { const r = cur.find(x => x.id === ref); if (r) parentId = r.parentId || null; }
+      const ids = subIds(cur, secId);
+      if (parentId && ids.includes(parentId)) return null;
+      const par = parentId ? cur.find(x => x.id === parentId) : null;
+      if (parentId && !par) return null;
+      if ((par ? par.depth + 1 : 0) + heightOf(cur, secId) >= MAX_SEC_LEVELS) return null;
+      if (ref && ids.includes(ref)) return null;
+      const block = cur.filter(x => ids.includes(x.id)).map(x => x.id === secId ? Object.assign({}, x, { parentId }) : x);
+      const rest = cur.filter(x => !ids.includes(x.id));
+      let at;
+      if (ref) { const ri = rest.findIndex(x => x.id === ref); if (ri < 0 || (rest[ri].parentId || null) !== parentId) return null; at = to.before ? ri : blockEnd(rest, ref); }
+      else at = par ? blockEnd(rest, par.id) : rest.length;
+      rest.splice(at, 0, ...block);
+      return saveSecs(listId, rest);
+    },
+    /** Tab: becomes the last child of the sibling right above (null when there is none or it would pass 3 levels) */
+    indentSection(listId, secId) {
+      const cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      if (!s) return null;
+      const sib = cur.filter(x => (x.parentId || null) === (s.parentId || null)), i = sib.findIndex(x => x.id === secId);
+      if (i <= 0) return null;
+      return L.moveSectionTo(listId, secId, { parentId: sib[i - 1].id });
+    },
+    /** Shift+Tab: becomes a sibling right after its parent (null when already a root) */
+    outdentSection(listId, secId) {
+      const cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      if (!s || !s.parentId) return null;
+      const par = cur.find(x => x.id === s.parentId);
+      return L.moveSectionTo(listId, secId, { parentId: par ? par.parentId : null, after: s.parentId });
     },
     /** collapse/expand (collapsed omitted = toggle). Returns the new collapsed flag or null */
     toggleSection(listId, secId, collapsed) {
@@ -1821,20 +1917,167 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       saveSecs(listId, cur);
       return s.collapsed;
     },
-    /** copy a list with its sections (new ids), kanban columns, sort mode and its non-deleted top-level tasks (sectionId remapped; open again). Returns the new list */
+    /** expand a section and all its ancestors (so what is inside it shows). Returns true when something changed */
+    expandSection(listId, secId) {
+      const cur = L.sections(listId), by = new Map(cur.map(x => [x.id, x]));
+      let s = by.get(secId), changed = false;
+      while (s) { if (s.collapsed) { s.collapsed = false; changed = true; } s = s.parentId ? by.get(s.parentId) : null; }
+      if (changed) saveSecs(listId, cur);
+      return changed;
+    },
+    /** collapse / expand EVERY section of the list at once. Returns how many sections exist */
+    setAllSections(listId, collapsed) {
+      const cur = L.sections(listId);
+      if (!cur.length) return 0;
+      cur.forEach(x => { x.collapsed = !!collapsed; });
+      saveSecs(listId, cur);
+      return cur.length;
+    },
+    /** copy a list with its sections (new ids, hierarchy remapped), folder, kanban columns, sort mode and its non-deleted top-level tasks (sectionId remapped; open again). Returns the new list */
     duplicate(listId) {
       const src = S.get(listId);
       if (!src || src.kind !== 'list') return null;
-      const maxOrder = S.lists().reduce((m, l) => Math.max(m, l.order || 0), 0);
-      const copy = S.put({ id: U.id('l'), kind: 'list', name: (src.name + ' (cópia)').slice(0, 80), color: src.color, icon: App.listIcon(src.icon) || undefined, order: maxOrder + 1, createdAt: Date.now(),
+      const copy = S.put({ id: U.id('l'), kind: 'list', name: (src.name + ' (cópia)').slice(0, 80), color: src.color, icon: App.listIcon(src.icon) || undefined, order: L.nextOrder(), createdAt: Date.now(),
+        folderId: src.folderId && S.get(src.folderId) && S.get(src.folderId).kind === 'folder' ? src.folderId : undefined,
         columns: Array.isArray(src.columns) ? src.columns.map(c => Object.assign({}, c)) : undefined, sortMode: src.sortMode || 'auto', sections: [] });
       const map = {};
-      const secs = L.sections(listId).map(x => { const id = U.id('sec'); map[x.id] = id; return Object.assign({}, x, { id }); });
-      S.patch(copy.id, { sections: secs });
+      const old = L.sections(listId);
+      old.forEach(x => { map[x.id] = U.id('sec'); });
+      S.patch(copy.id, { sections: old.map(x => ({ id: map[x.id], name: x.name, collapsed: x.collapsed, order: x.order, parentId: x.parentId ? map[x.parentId] : null })) });
       S.tasks().filter(t => t.listId === listId && !t.deleted && !t.parentId).forEach(t => { // v7: roots with their whole subtree of child tasks
         App.tasks.cloneTree(t.id, { listId: copy.id, sectionId: t.sectionId && map[t.sectionId] || null });
       });
       return S.get(copy.id);
+    }
+  });
+
+  /* ---- v8: list order + folders. List.order / List.folderId; Folder {id:'fo_…', kind:'folder', name, color?, order, collapsed}.
+     Top level = lists without a (valid) folder and folders, sharing one `order` space; inside a folder the lists have their own `order` sequence. One level of folders only. ---- */
+  const cleanFolderName = n => String(n == null ? '' : n).trim().slice(0, 60);
+  const rawLists = () => S.all().filter(x => x.kind === 'list');
+  const isFolder = id => { const f = id && S.get(id); return !!f && f.kind === 'folder'; };
+  const byOrd = (a, b) => (a.order || 0) - (b.order || 0);
+  /** folderId of a list when valid (the folder exists), else null */
+  const folderIdOf = l => (l && l.folderId && isFolder(l.folderId) ? l.folderId : null);
+  /** top level in display order: [{type:'list', rec}|{type:'folder', rec, lists:[rec…]}] */
+  const topSeq = () => {
+    const inF = {}, top = [];
+    rawLists().forEach(l => { const f = folderIdOf(l); if (f) (inF[f] = inF[f] || []).push(l); else top.push({ type: 'list', rec: l }); });
+    S.folders().forEach(f => top.push({ type: 'folder', rec: f, lists: (inF[f.id] || []).sort(byOrd) }));
+    return top.sort((a, b) => byOrd(a.rec, b.rec));
+  };
+  /** write orders 1..n for a sequence of records (only the ones that changed) */
+  const renumber = seq => seq.forEach((r, i) => { if ((r.order || 0) !== i + 1) S.patch(r.id, { order: i + 1 }); });
+  Object.assign(L, {
+    top: topSeq,
+    folders: () => S.folders().map(f => Object.assign({}, f)),
+    folderOf: listId => folderIdOf(S.get(listId)),
+    listsIn: folderId => (folderId && isFolder(folderId) ? rawLists().filter(l => folderIdOf(l) === folderId).sort(byOrd) : topSeq().filter(x => x.type === 'list').map(x => x.rec)),
+    /** order value for something new at the very end of the top level */
+    nextOrder: () => S.lists().concat(S.folders()).reduce((m, x) => Math.max(m, x.order || 0), 0) + 1,
+    /** create a list (validated). f: {name, color, icon, folderId}. Returns it or null */
+    create(f) {
+      f = f || {};
+      const name = String(f.name == null ? '' : f.name).trim().slice(0, 80);
+      if (!name) return null;
+      const fid = f.folderId && isFolder(f.folderId) ? f.folderId : null;
+      const order = fid ? L.listsIn(fid).reduce((m, x) => Math.max(m, x.order || 0), 0) + 1 : L.nextOrder();
+      const rec = { id: U.id('l'), kind: 'list', name, color: typeof f.color === 'string' && f.color ? f.color : App.LIST_COLORS[S.lists().length % App.LIST_COLORS.length], order, createdAt: Date.now() };
+      if (App.listIcon(f.icon)) rec.icon = f.icon;
+      if (fid) rec.folderId = fid;
+      return S.put(rec);
+    },
+    addFolder(name, f) {
+      const nm = cleanFolderName(name);
+      if (!nm) return null;
+      const rec = { id: U.id('fo'), kind: 'folder', name: nm, order: L.nextOrder(), collapsed: false, createdAt: Date.now() };
+      if (f && typeof f.color === 'string' && f.color) rec.color = f.color;
+      return S.put(rec);
+    },
+    renameFolder(id, name) {
+      const nm = cleanFolderName(name);
+      return nm && isFolder(id) ? S.patch(id, { name: nm }) : null;
+    },
+    /** collapsed omitted = toggle. Returns the new flag or null */
+    toggleFolder(id, collapsed) {
+      const f = isFolder(id) && S.get(id);
+      if (!f) return null;
+      const v = collapsed === undefined ? !f.collapsed : !!collapsed;
+      if (!!f.collapsed !== v) S.patch(id, { collapsed: v });
+      return v;
+    },
+    /** pending (open, any level) tasks of all lists of a folder */
+    folderCount(id) { const c = App.tasks.counts(); return L.listsIn(id).reduce((n, l) => n + (c[l.id] || 0), 0); },
+    /** delete a folder: its lists go back to the top level, right where the folder was (nothing else is deleted). Returns the undo info or null */
+    removeFolder(id) {
+      const f = isFolder(id) && S.get(id);
+      if (!f) return null;
+      const top = topSeq(), idx = top.findIndex(x => x.rec.id === id), kids = top[idx].lists;
+      const snap = { folder: Object.assign({}, f), lists: kids.map(l => ({ id: l.id, order: l.order })), roots: top.filter(x => x.rec.id !== id).map(x => ({ id: x.rec.id, order: x.rec.order })) };
+      const seq = top.filter(x => x.rec.id !== id).map(x => x.rec);
+      seq.splice(idx, 0, ...kids);
+      kids.forEach(l => S.patch(l.id, { folderId: null }));
+      S.remove(id);
+      renumber(seq.map(r => S.get(r.id)));
+      return snap;
+    },
+    /** undo of removeFolder */
+    restoreFolder(info) {
+      if (!info || !info.folder) return null;
+      const f = S.put(Object.assign({}, info.folder));
+      info.lists.forEach(x => { if (S.get(x.id)) S.patch(x.id, { folderId: f.id, order: x.order }); });
+      info.roots.forEach(x => { const r = S.get(x.id); if (r && (r.order || 0) !== x.order) S.patch(x.id, { order: x.order }); });
+      return f;
+    },
+    /** move a list: {folderId (null = top level), before|after: id}. `before/after` is a list (same container) or, for the top level, a folder.
+        Without before/after it goes to the END of the container. Returns the list or null */
+    moveList(listId, to) {
+      const l = S.get(listId);
+      if (!l || l.kind !== 'list') return null;
+      to = to || {};
+      const ref = to.before || to.after;
+      let fid = to.folderId && isFolder(to.folderId) ? to.folderId : null;
+      if (ref && to.folderId === undefined) { const r = S.get(ref); fid = r ? (r.kind === 'folder' ? null : folderIdOf(r)) : null; }
+      if (ref && !S.get(ref)) return null;
+      const seq = (fid ? L.listsIn(fid) : topSeq().map(x => x.rec)).filter(x => x.id !== listId);
+      let at = seq.length;
+      if (ref) { const ri = seq.findIndex(x => x.id === ref); if (ri < 0) return null; at = to.before ? ri : ri + 1; }
+      seq.splice(at, 0, l);
+      S.patch(listId, { folderId: fid });
+      renumber(seq.map(x => S.get(x.id)));
+      return S.get(listId);
+    },
+    /** move a folder among the top-level items: {before|after: id} (a list or folder of the top level) or to the end */
+    moveFolder(id, to) {
+      if (!isFolder(id)) return null;
+      to = to || {};
+      const seq = topSeq().map(x => x.rec).filter(x => x.id !== id), ref = to.before || to.after;
+      let at = seq.length;
+      if (ref) { const ri = seq.findIndex(x => x.id === ref); if (ri < 0) return null; at = to.before ? ri : ri + 1; }
+      seq.splice(at, 0, S.get(id));
+      renumber(seq.map(x => S.get(x.id)));
+      return S.get(id);
+    },
+    /** move a list or folder up (-1) / down (+1) among its siblings (a folder's lists, or the top level). Returns true when it moved */
+    reorder(id, delta) {
+      const r = S.get(id);
+      if (!r || (r.kind !== 'list' && r.kind !== 'folder')) return false;
+      const fid = r.kind === 'list' ? folderIdOf(r) : null;
+      const seq = fid ? L.listsIn(fid) : topSeq().map(x => x.rec), i = seq.findIndex(x => x.id === id), j = i + (delta < 0 ? -1 : 1);
+      if (i < 0 || j < 0 || j >= seq.length) return false;
+      seq.splice(j, 0, seq.splice(i, 1)[0]);
+      renumber(seq.map(x => S.get(x.id)));
+      return true;
+    },
+    /** lists grouped for <select>s: [{folder: rec|null, lists: [rec…]}], consecutive top-level lists share one group */
+    grouped() {
+      const out = [];
+      topSeq().forEach(x => {
+        if (x.type === 'folder') { if (x.lists.length) out.push({ folder: x.rec, lists: x.lists }); return; }
+        const last = out[out.length - 1];
+        if (last && !last.folder) last.lists.push(x.rec); else out.push({ folder: null, lists: [x.rec] });
+      });
+      return out;
     }
   });
   const T_create = f => App.tasks.create(f);
@@ -3290,6 +3533,7 @@ App.reminders = { check, openPanel, closePanel };
 .ctx-it .ic{flex:none;width:18px;height:18px;color:var(--mute)}
 .ctx-it .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctx-it .ic.sub{width:16px;height:16px}
+.ctx-it .ic.up{transform:rotate(180deg)}
 .ctx-it .sb-dot{margin:0 4px}
 .ctx-it .sb-ico{margin:0 2px;width:18px;height:18px}.ctx-it span.sb-ico .ic{width:16px;height:16px}
 .ctx-it:hover,.ctx-it[aria-expanded=true]{background:var(--hover)}
@@ -3486,6 +3730,35 @@ const eventItems = (id, date) => {
   ];
 };
 
+/** v8: can the list / folder move one step among its siblings? */
+const listCanMove = (id, d) => {
+  const L = App.lists, r = S.get(id), fid = r && r.kind === 'list' ? L.folderOf(id) : null;
+  const seq = fid ? L.listsIn(fid) : L.top().map(x => x.rec), i = seq.findIndex(x => x.id === id);
+  return i >= 0 && i + d >= 0 && i + d < seq.length;
+};
+/** v8: "Mover para pasta" choices of a list: Sem pasta, each folder, Nova pasta… */
+const folderMoveItems = listId => {
+  const L = App.lists, cur = L.folderOf(listId);
+  const mv = (fid, label) => { L.moveList(listId, { folderId: fid }); if (fid) L.toggleFolder(fid, false); ui.toast(fid ? 'Lista movida para a pasta “' + label + '”' : 'Lista fora de pastas'); };
+  return [{ label: 'Sem pasta', icon: 'list', checked: !cur, onClick() { if (cur) mv(null); } }]
+    .concat(L.folders().map(f => ({ label: f.name, icon: 'folder', checked: cur === f.id, onClick() { if (cur !== f.id) mv(f.id, f.name); } })))
+    .concat([{ sep: true }, { label: 'Nova pasta…', icon: 'plus', onClick() { if (ui.newFolder) ui.newFolder({ moveListId: listId }); } }]);
+};
+const folderItems = id => {
+  const f = S.get(id);
+  if (!f || f.kind !== 'folder') return null;
+  return [
+    { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameFolder) ui.renameFolder(id); } },
+    { label: 'Nova lista aqui', icon: 'plus', onClick() { if (ui.newList) ui.newList({ folderId: id }); } },
+    { label: f.collapsed ? 'Expandir' : 'Recolher', icon: 'chevron-down', onClick() { App.lists.toggleFolder(id); } },
+    { sep: true },
+    { label: 'Mover para cima', icon: 'chevron-down', disabled: !listCanMove(id, -1), onClick() { App.lists.reorder(id, -1); } },
+    { label: 'Mover para baixo', icon: 'chevron-down', disabled: !listCanMove(id, 1), onClick() { App.lists.reorder(id, 1); } },
+    { sep: true },
+    { label: 'Excluir pasta', icon: 'trash', danger: true, onClick() { if (ui.deleteFolder) ui.deleteFolder(id); } }
+  ];
+};
+
 const listItems = id => {
   const l = S.get(id);
   if (!l || l.kind !== 'list') return null;
@@ -3493,6 +3766,11 @@ const listItems = id => {
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameList) ui.renameList(id); } },
     { label: 'Adicionar seção', icon: 'plus', onClick() { if (ui.addSectionInline) ui.addSectionInline(id); } },
     { label: 'Editar lista (cor e ícone)…', icon: 'list', onClick() { if (ui.editList) ui.editList(id); } },
+    { sep: true },
+    { label: 'Mover para cima', icon: 'chevron-down', iconCls: 'up', disabled: !listCanMove(id, -1), onClick() { App.lists.reorder(id, -1); } },
+    { label: 'Mover para baixo', icon: 'chevron-down', disabled: !listCanMove(id, 1), onClick() { App.lists.reorder(id, 1); } },
+    { label: 'Mover para pasta', icon: 'folder', submenu: folderMoveItems(id) },
+    { sep: true },
     { label: 'Duplicar lista', icon: 'copy', onClick() {
       const c = App.lists.duplicate(id);
       if (c) { ui.navigate(listHash(c.id)); ui.toast('Lista duplicada'); }
@@ -3509,21 +3787,29 @@ const listItems = id => {
 const sectionItems = (listId, secId) => {
   const L = App.lists;
   if (!L || !L.sections) return null;
-  const secs = L.sections(listId), i = secs.findIndex(x => x.id === secId);
-  if (secId && i < 0) return null;
+  const secs = L.sections(listId), me = secs.find(x => x.id === secId);
+  if (secId && !me) return null;
   const add = { label: 'Adicionar tarefa', icon: 'plus', onClick() { if (ui.addTaskInSection) ui.addTaskInSection(listId, secId || null); } };
   if (!secId) return [add];
-  return [
+  const sib = secs.filter(x => (x.parentId || null) === (me.parentId || null)), i = sib.findIndex(x => x.id === secId);
+  const sub = L.sectionSubtree(listId, secId);
+  const maxSub = secs.filter(y => sub.includes(y.id)).reduce((m, y) => Math.max(m, y.depth), 0) - me.depth;
+  const targets = secs.filter(x => !sub.includes(x.id) && x.id !== me.parentId && x.depth + 1 + maxSub < L.MAX_SECTION_LEVELS);
+  const items = [
     add,
+    { label: 'Adicionar subseção', icon: 'plus', disabled: me.depth + 1 >= L.MAX_SECTION_LEVELS, onClick() { if (ui.addSectionInline) ui.addSectionInline(listId, secId); } },
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameSectionInline) ui.renameSectionInline(listId, secId); } },
-    { label: 'Mover acima', icon: 'chevron-down', disabled: i <= 0, onClick() { L.moveSection(listId, secId, -1); } },
-    { label: 'Mover abaixo', icon: 'chevron-down', disabled: i >= secs.length - 1, onClick() { L.moveSection(listId, secId, 1); } },
-    { sep: true },
-    { label: 'Excluir seção', icon: 'trash', danger: true, onClick() {
-      const info = L.removeSection(listId, secId);
-      if (info) ui.toast('Seção “' + info.section.name + '” excluída', { actionLabel: 'Desfazer', action() { L.restoreSection(listId, info); } });
-    } }
+    { label: 'Mover acima', icon: 'chevron-down', iconCls: 'up', disabled: i <= 0, onClick() { L.moveSection(listId, secId, -1); } },
+    { label: 'Mover abaixo', icon: 'chevron-down', disabled: i >= sib.length - 1, onClick() { L.moveSection(listId, secId, 1); } }
   ];
+  if (targets.length) items.push({ label: 'Tornar subseção de', icon: 'subtask', submenu: targets.map(x => ({ label: '\u00a0\u00a0'.repeat(x.depth) + x.name, icon: 'folder', onClick() {
+    if (L.moveSectionTo(listId, secId, { parentId: x.id })) { L.toggleSection(listId, x.id, false); ui.toast('“' + me.name + '” agora é subseção de “' + x.name + '”'); } else ui.toast('Não é possível: limite de 3 níveis'); } })) });
+  if (me.parentId) items.push({ label: 'Promover', icon: 'chevron-left', onClick() { L.outdentSection(listId, secId); } });
+  items.push({ sep: true }, { label: 'Excluir seção', icon: 'trash', danger: true, onClick() {
+    const info = L.removeSection(listId, secId);
+    if (info) ui.toast('Seção “' + info.section.name + '” excluída', { actionLabel: 'Desfazer', action() { L.restoreSection(listId, info); } });
+  } });
+  return items;
 };
 
 const filterItems = id => {
@@ -3551,6 +3837,7 @@ const describe = host => {
   else if (kind === 'note') { items = noteItems(id); title = title || 'Nota sem título'; }
   else if (kind === 'event') { items = eventItems(id, host.dataset.ctxDate); title = title || 'Sem título'; }
   else if (kind === 'list') items = listItems(id);
+  else if (kind === 'folder') items = folderItems(id);
   else if (kind === 'filter') items = filterItems(id);
   return items ? { items, title } : null;
 };
@@ -3594,7 +3881,7 @@ function fill(m, items, lvl, backLabel) {
       return;
     }
     const b = mk('button', 'ctx-it' + (it.danger ? ' danger' : '') + (it.submenu ? ' ctx-sub' : ''), { type: 'button', role: 'menuitem', disabled: it.disabled ? '' : null });
-    if (it.mark) b.append(ui.listMark(it.mark)); else if (it.dot) b.append(dotEl(it.dot)); else if (it.icon) b.append(ico(it.icon));
+    if (it.mark) b.append(ui.listMark(it.mark)); else if (it.dot) b.append(dotEl(it.dot)); else if (it.icon) { const ic = ico(it.icon); if (it.iconCls) ic.classList.add(it.iconCls); b.append(ic); }
     b.append(Object.assign(mk('span', 'lb'), { textContent: it.label }));
     if (it.checked) b.append(ico('check'));
     if (it.submenu) {
@@ -3693,7 +3980,7 @@ function open(x, y, items, o) {
   on(window, 'resize', () => close(false));
   on(window, 'blur', () => close(false));
   on(window, 'hashchange', () => close(false));
-  on(window, 'scroll', e => { if (!(e.target && e.target.closest && e.target.closest('.ctx-menu'))) close(false); }, true);
+  if (!mobile) on(window, 'scroll', e => { if (!(e.target && e.target.closest && e.target.closest('.ctx-menu'))) close(false); }, true); // the bottom sheet is fixed: a scroll behind it (e.g. the drawer making room) must not dismiss it
   if (!mobile) on(document, 'pointerdown', e => {
     const t = e.target;
     if (t && t.closest && (t.closest('.ctx-menu') || (c.anchor && t.closest('[data-ctx-more]') === c.anchor))) return;
@@ -3800,7 +4087,7 @@ document.addEventListener('click', e => {
     const x = e.clientX, y = e.clientY;
     lp = { x, y, timer: setTimeout(() => {
       lp = null;
-      if (document.body.classList.contains('cal-dragging') || document.body.classList.contains('tl-dragging') || document.querySelector('.kb-dragging-board')) return; // a drag took over this touch
+      if (document.body.classList.contains('cal-dragging') || document.body.classList.contains('sb-dragging') || document.body.classList.contains('tl-dragging') || document.querySelector('.kb-dragging-board')) return; // a drag took over this touch
       if (openFor(host, x, y)) { swallowClick = true; lpOpenedAt = Date.now(); }
     }, 500) };
   }, true);
@@ -3814,7 +4101,7 @@ document.addEventListener('click', e => {
   }, true);
 }
 
-App.ctx = { open, close: () => close(false), isOpen: () => !!cur };
+App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItems };
 }</script>
 <style>
 /* ============ Tasks module: sidebar ============ */
@@ -3859,6 +4146,26 @@ span.sb-ico .ic{width:17px;height:17px;color:var(--dot,var(--mute))!important}
 .sb-edit{flex:1;display:flex;align-items:center;gap:10px;min-height:40px;padding:0 6px 0 10px}
 input.sb-input{flex:1;min-height:36px!important;padding:4px 8px!important}
 .sb-none{padding:4px 12px 8px;font-size:13px;color:var(--mute)}
+/* v8: folders + drag reorder in the sidebar */
+.sb-folder{display:flex;flex-direction:column;gap:2px}
+.sb-ftg{width:100%;border:0;background:none;text-align:left;font:inherit;font-weight:600;cursor:pointer}
+.sb-ftg .sb-fchev{flex:none;width:16px;height:16px;transition:transform .15s}
+.sb-ftg[aria-expanded=false] .sb-fchev{transform:rotate(-90deg)}
+.sb-ftg .sb-fico{flex:none;width:18px;height:18px}
+.sb-fkids{display:flex;flex-direction:column;gap:2px;margin-left:17px;padding-left:5px;border-left:1px solid var(--line)}
+.sb-fkids .sb-none{padding-left:8px}
+.sb-menu>button[disabled]{opacity:.45;cursor:default}
+.sb-menu .ic.up{transform:rotate(180deg)}
+.sb-row[data-sb-id]{-webkit-user-select:none;user-select:none}
+.sb-row.sb-drop-above{box-shadow:0 -2px 0 0 var(--accent)}
+.sb-row.sb-drop-below{box-shadow:0 2px 0 0 var(--accent)}
+.sb-row.sb-drop-into{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent);border-radius:8px}
+.sb-group.sb-drop-end{box-shadow:0 2px 0 0 var(--accent)}
+.sb-dragsrc{opacity:.4}
+body.sb-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.sb-ghost{position:fixed;left:0;top:0;z-index:300;pointer-events:none;display:flex;align-items:center;gap:8px;max-width:240px;padding:6px 12px;
+  border:1px solid var(--accent);border-radius:8px;background:var(--panel);box-shadow:var(--shadow);font-weight:600;font-size:14px;color:var(--ink)}
+.sb-ghost span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ============ list view ============ */
 .tv{max-width:860px}
@@ -4113,7 +4420,8 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .fl-sw{display:flex;flex-wrap:wrap;gap:0}
 
 /* ============ v5: list header, sections, inline creation, subtasks in rows ============ */
-.lh{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-height:44px;margin:2px 0 4px;padding:0 2px}
+.lh{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;min-height:44px;margin:2px 0 4px;padding:0 2px}
+@media (max-width:480px){.lh{flex-wrap:nowrap}}
 .lh .sb-dot{width:12px;height:12px;margin:0 2px}
 .lh .sb-ico{width:28px;height:28px;margin:0 2px}.lh span.sb-ico .ic{width:24px;height:24px}
 /* v6: list dialog + icon picker (li-) */
@@ -4136,7 +4444,7 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .lh-cnt{flex:none;white-space:nowrap}
 .lh .btn{flex:none}
 @media (max-width:480px){.lh-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.lh .btn.sm{min-width:40px;padding:0 8px}.lh-done{font-size:12px!important}}
-.lh-sp{flex:1}
+.lh-sp{flex:1 1 0;min-width:0}
 .lh .btn.sm{min-height:36px;font-size:13px;padding:0 10px}
 .lh-more{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute)}
 .lh-more:hover,.lh-more[aria-expanded=true]{background:var(--hover);color:var(--ink)}
@@ -4154,6 +4462,22 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .sec-hd>.inl-in{margin:2px 4px}
 .sec-rows{min-height:8px;border-radius:6px}
 .sec-empty{padding:8px 12px 10px;font-size:13px;color:var(--mute)}
+/* v8: nested sections (up to 3 levels), collapse all, drag indicators */
+.sec>.sec{margin-left:12px;padding-left:8px;border-left:1px solid var(--line)}
+.sec>.sec>.sec-hd{margin-top:4px}
+.sec-addsub{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute);opacity:.0}
+.sec-addsub .ic{width:17px;height:17px}
+.sec-hd:hover .sec-addsub,.sec-hd:focus-within .sec-addsub,.sec-addsub:focus-visible{opacity:1}
+.sec-addsub:hover{background:var(--bg);color:var(--ink)}
+@media (hover:none){.sec-addsub{opacity:1}}
+@media (max-width:520px){.sec-addsub{display:none}}
+.sec-hd.sec-drop-above{box-shadow:0 -2px 0 0 var(--accent)}
+.sec-hd.sec-drop-below{box-shadow:0 2px 0 0 var(--accent)}
+.sec-hd.sec-drop-into{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent)}
+.sec-dragsrc>.sec-hd{opacity:.45}
+.sec-tg{touch-action:manipulation}
+.lh-colall .ic.closed{transform:rotate(-90deg)}
+.sec-new.sub{margin-left:12px}
 .sec.sec-drop>.sec-rows,.sec.sec-drop>.sec-hd{background:var(--accent-soft)}
 .sec-inl,.sec-new{display:flex;align-items:center;gap:6px;padding:2px 6px 2px 10px;border-bottom:1px solid var(--line)}
 .sec-inl .ic,.sec-new .ic,.subrow.add .ic{flex:none;width:18px;height:18px;color:var(--mute)}
@@ -4504,7 +4828,8 @@ window.addEventListener('online', netChanged); window.addEventListener('offline'
 
 /* -------- filters: summary + dialog */
 /* ---------------------------------------------------------------- v6: list dialog (name + colour + icon) */
-function openListDialog(id, opener) {
+function openListDialog(id, opener, dopts) {
+  dopts = dopts || {};
   const prev = opener || document.activeElement, ex = id ? S.get(id) : null;
   if (id && (!ex || ex.kind !== 'list')) return;
   const st = { color: ex ? ex.color : App.LIST_COLORS[S.lists().length % App.LIST_COLORS.length], icon: ex ? App.listIcon(ex.icon) : null };
@@ -4550,7 +4875,10 @@ function openListDialog(id, opener) {
   });
   drawSw(); drawGrid(); drawPrev();
   const fld = (label, ctl, forId) => h('div', 'fl-f', [forId ? h('label', 'fl-lab', label, { for: forId }) : h('span', 'fl-lab', label), ctl]);
-  const body = h('div', 'fl-body', [fld('Nome', h('div', 'li-namerow', [prevBox, name]), 'li-name'), err, fld('Cor', sw), fld('Ícone', grid)]);
+  const folders = L.folders();
+  const fsel = h('select', '', [h('option', '', 'Sem pasta', { value: '' })].concat(folders.map(f => h('option', '', f.name, { value: f.id }))), { id: 'li-folder', 'aria-label': 'Pasta da lista' });
+  fsel.value = (ex ? L.folderOf(ex.id) : (dopts.folderId && S.get(dopts.folderId) ? dopts.folderId : '')) || '';
+  const body = h('div', 'fl-body', [fld('Nome', h('div', 'li-namerow', [prevBox, name]), 'li-name'), err, fld('Cor', sw), fld('Ícone', grid)].concat(folders.length ? [fld('Pasta', fsel, 'li-folder')] : []));
   const close = () => { // the sidebar may have been redrawn (opener gone): fall back to the same control
     host.remove();
     const back = prev && document.contains(prev) ? prev : document.querySelector(ex ? '.sb-row[data-ctx-id="' + ex.id + '"] .sb-item' : '.sb-head .sb-addbtn[aria-label="Adicionar lista"]');
@@ -4563,13 +4891,14 @@ function openListDialog(id, opener) {
     const nm = name.value.trim();
     if (!nm) { err.textContent = 'Dê um nome à lista.'; name.setAttribute('aria-invalid', 'true'); name.focus(); return; }
     close();
-    if (ex) { L.update(ex.id, { name: nm, color: st.color, icon: st.icon }); ui.toast('Lista atualizada'); }
-    else {
-      const maxOrder = S.lists().reduce((m, l) => Math.max(m, l.order || 0), 0);
-      const rec = { id: U.id('l'), kind: 'list', name: nm.slice(0, 80), color: st.color, order: maxOrder + 1, createdAt: Date.now() };
-      if (App.listIcon(st.icon)) rec.icon = st.icon;
-      const l = S.put(rec);
-      ui.navigate(ui.hashFor({ listId: l.id }));
+    if (ex) {
+      L.update(ex.id, { name: nm, color: st.color, icon: st.icon });
+      if ((fsel.value || null) !== L.folderOf(ex.id) && (!fsel.value || S.get(fsel.value))) L.moveList(ex.id, { folderId: fsel.value || null });
+      ui.toast('Lista atualizada');
+    } else {
+      const l = L.create({ name: nm, color: st.color, icon: st.icon, folderId: fsel.value || null });
+      if (l && l.folderId) L.toggleFolder(l.folderId, false);
+      if (l) ui.navigate(ui.hashFor({ listId: l.id }));
       ui.toast('Lista criada');
     }
   };
@@ -4594,7 +4923,7 @@ function openListDialog(id, opener) {
   name.focus();
 }
 ui.editList = id => openListDialog(id);
-ui.newList = () => openListDialog(null);
+ui.newList = opts => openListDialog(null, null, opts);
 
 const FILTER_DATES = [['any', 'Qualquer data'], ['overdue', 'Atrasadas'], ['today', 'Hoje'], ['tomorrow', 'Amanhã'], ['next7', 'Próximos 7 dias'], ['nodate', 'Sem data'], ['hasdate', 'Com data']];
 const filterHash = id => '#filter-' + String(id).replace(/_/g, '-');
@@ -4736,7 +5065,8 @@ function trashTask(id) {
 }
 
 /* ================================================================ SIDEBAR */
-const SB = { coll: { lists: false, filters: false, tags: false }, adding: false, renaming: null, menu: null };
+const SB = { coll: { lists: false, filters: false, tags: false }, adding: false, addFolder: null, renaming: null, menu: null, lastNav: undefined };
+let sbDrag = null;
 let sbSig = '', sbForce = false, sbFocus = null;
 const sbRedraw = focusSel => { sbForce = true; sbFocus = focusSel || null; ui.render(); };
 
@@ -4773,7 +5103,152 @@ const deleteList = list => {
   });
 };
 
+/* ---- v8: folders (sidebar) ---- */
+function deleteFolder(id) {
+  const f = S.get(id);
+  if (!f || f.kind !== 'folder') return;
+  const n = L.listsIn(id).length;
+  const info = L.removeFolder(id);
+  if (!info) return;
+  ui.toast('Pasta “' + f.name + '” excluída' + (n ? ' — ' + plural(n, 'lista voltou', 'listas voltaram') + ' para fora' : ''), { actionLabel: 'Desfazer', action() { L.restoreFolder(info); } });
+}
+ui.deleteFolder = deleteFolder;
+ui.renameFolder = id => { if (!S.get(id)) return; SB.coll.lists = false; SB.menu = null; SB.renaming = id; sbRedraw('.sb-input'); };
+ui.newFolder = o => { SB.coll.lists = false; SB.menu = null; SB.adding = false; SB.addFolder = { moveListId: o && o.moveListId || null }; sbRedraw('.sb-input'); };
+
+/** keyboard for list / folder rows, drag & drop reorder (mouse + touch long-press) and the click guard after a drag; bound once per sidebar root */
+function bindSidebar(root) {
+  if (root._sb8) return;
+  root._sb8 = true;
+  root.addEventListener('click', e => { if (sbClickGuard) { e.preventDefault(); e.stopPropagation(); } }, true);
+  root.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.sb-row[data-sb-id]')) e.preventDefault(); });
+  root.addEventListener('keydown', e => {
+    const t = e.target, row = t && t.closest ? t.closest('.sb-row[data-sb-id]') : null;
+    if (!row || isTyping(t) || e.metaKey || e.isComposing) return;
+    const id = row.dataset.sbId, kind = row.dataset.sbKind, k = e.key, rec = S.get(id);
+    if (!rec) return;
+    const focusSel = '[data-sb-id="' + id + '"] .sb-item';
+    if ((k === 'ArrowUp' || k === 'ArrowDown') && (e.ctrlKey || e.altKey) && !e.shiftKey) { // Ctrl/Alt+↑↓: reorder among siblings
+      e.preventDefault(); e.stopPropagation();
+      sbFocus = focusSel;
+      if (L.reorder(id, k === 'ArrowUp' ? -1 : 1)) live((rec.name || '') + ' movida'); else { sbFocus = null; live(k === 'ArrowUp' ? 'Já é a primeira' : 'Já é a última'); }
+      return;
+    }
+    if (e.altKey && e.shiftKey && !e.ctrlKey && (k === 'ArrowRight' || k === 'ArrowLeft') && kind === 'list') { // Alt+Shift+→ into the folder above / ←: out of its folder
+      e.preventDefault(); e.stopPropagation();
+      const fid = L.folderOf(id);
+      if (k === 'ArrowRight') {
+        if (fid) { live('A lista já está em uma pasta'); return; }
+        const top = L.top(), i = top.findIndex(x => x.rec.id === id), prev = top[i - 1];
+        if (!prev || prev.type !== 'folder') { live('Não há pasta logo acima'); return; }
+        sbFocus = focusSel; L.toggleFolder(prev.rec.id, false); L.moveList(id, { folderId: prev.rec.id }); live('Movida para a pasta ' + prev.rec.name);
+      } else {
+        if (!fid) { live('A lista já está fora de pastas'); return; }
+        sbFocus = focusSel; L.moveList(id, { folderId: null, after: fid }); live('Movida para fora da pasta');
+      }
+      return;
+    }
+    if (kind === 'folder' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (k === 'ArrowLeft') { e.preventDefault(); if (!rec.collapsed) { sbFocus = focusSel; L.toggleFolder(id, true); } return; }
+      if (k === 'ArrowRight') { e.preventDefault(); if (rec.collapsed) { sbFocus = focusSel; L.toggleFolder(id, false); } return; }
+    }
+    if (k === 'F2' && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (kind === 'folder') ui.renameFolder(id); else renameList(id); }
+  });
+  const THRESH = 6, HOLD = 320;
+  root.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || sbDrag || (e.pointerType === 'mouse' && e.buttons !== 1)) return;
+    const row = e.target.closest && e.target.closest('.sb-row[data-sb-id]');
+    if (!row || e.target.closest('.sb-more, .sb-menu, input')) return;
+    const touch = e.pointerType === 'touch', x0 = e.clientX, y0 = e.clientY, pid = e.pointerId;
+    let timer = 0;
+    const off = () => { clearTimeout(timer); document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', off); document.removeEventListener('pointercancel', off); };
+    const mv = ev => {
+      const d = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+      if (touch) { if (d > 8) off(); return; }
+      if (d < THRESH) return;
+      off(); startSbDrag(root, row, ev.clientX, ev.clientY, pid);
+    };
+    if (touch) timer = setTimeout(() => { off(); startSbDrag(root, row, x0, y0, pid); }, HOLD);
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', off); document.addEventListener('pointercancel', off);
+  });
+  document.addEventListener('touchmove', e => { if (sbDrag || document.body.classList.contains('sec-dragging')) e.preventDefault(); }, { passive: false });
+}
+let sbClickGuard = false;
+
+function startSbDrag(root, row, x, y, pointerId) {
+  const id = row.dataset.sbId, kind = row.dataset.sbKind, g = root.querySelector('[data-sb="lists"]');
+  const rec = S.get(id);
+  if (!g || !rec) return;
+  sbDrag = { id, kind }; sbClickGuard = true;
+  try { window.getSelection().removeAllRanges(); } catch (e) { /* ignore */ }
+  document.body.classList.add('sb-dragging');
+  row.classList.add('sb-dragsrc');
+  const ghost = h('div', 'sb-ghost', [kind === 'folder' ? ico('folder') : ui.listMark(rec), h('span', '', rec.name)]);
+  document.body.append(ghost);
+  let cx = x, cy = y, tgt = null;
+  const place = () => { ghost.style.transform = 'translate(' + (cx + 12) + 'px,' + (cy + 8) + 'px)'; };
+  const clear = () => { root.querySelectorAll('.sb-drop-above,.sb-drop-below,.sb-drop-into,.sb-drop-end').forEach(el => el.classList.remove('sb-drop-above', 'sb-drop-below', 'sb-drop-into', 'sb-drop-end')); };
+  const update = () => {
+    place(); clear(); tgt = null;
+    const rect = el => el.getBoundingClientRect();
+    if (kind === 'folder') { // folders only reorder among the top-level items
+      const blocks = Array.from(g.children).filter(el => (el.classList.contains('sb-row') && el.dataset.sbKind === 'list') || (el.classList.contains('sb-folder') && el.dataset.sbFolder !== id));
+      if (!blocks.length) return;
+      const hit = blocks.find(el => { const b = rect(el); return cy >= b.top && cy <= b.bottom; });
+      const bid = el => el.dataset.sbFolder || el.dataset.sbId, mark = el => (el.classList.contains('sb-folder') ? el.querySelector('.sb-row, .sb-edit') || el : el);
+      if (hit) { const b = rect(hit), before = (cy - b.top) / Math.max(1, b.height) < 0.5; tgt = before ? { before: bid(hit) } : { after: bid(hit) }; mark(hit).classList.add(before ? 'sb-drop-above' : 'sb-drop-below'); }
+      else if (cy < rect(blocks[0]).top) { tgt = { before: bid(blocks[0]) }; mark(blocks[0]).classList.add('sb-drop-above'); }
+      else { const l = blocks[blocks.length - 1]; if (cy > rect(l).bottom) { tgt = { after: bid(l) }; g.classList.add('sb-drop-end'); } }
+      return;
+    }
+    const rows = Array.from(g.querySelectorAll('.sb-row[data-sb-id]')).filter(r => r.dataset.sbId !== id);
+    const hit = rows.find(r => { const b = rect(r); return cy >= b.top && cy <= b.bottom; });
+    if (hit) {
+      const b = rect(hit), f = (cy - b.top) / Math.max(1, b.height), hid = hit.dataset.sbId;
+      if (hit.dataset.sbKind === 'folder') {
+        const closed = !!(S.get(hid) || {}).collapsed;
+        if (f < 0.28) { tgt = { folderId: null, before: hid }; hit.classList.add('sb-drop-above'); }
+        else if (f > 0.72 && closed) { tgt = { folderId: null, after: hid }; hit.classList.add('sb-drop-below'); }
+        else { tgt = { folderId: hid }; hit.classList.add('sb-drop-into'); }
+      } else if (f < 0.5) { tgt = { before: hid }; hit.classList.add('sb-drop-above'); }
+      else { tgt = { after: hid }; hit.classList.add('sb-drop-below'); }
+      return;
+    }
+    if (!rows.length) { tgt = { folderId: null }; return; }
+    if (cy < rect(rows[0]).top) { tgt = { before: rows[0].dataset.sbId }; rows[0].classList.add('sb-drop-above'); return; }
+    // inside an empty folder (its hint line) = into that folder
+    const fb = Array.from(g.querySelectorAll('.sb-folder')).find(el => el.dataset.sbFolder !== id && !el.querySelector('.sb-fkids .sb-row') && el.querySelector('.sb-fkids') && cy >= rect(el).top && cy <= rect(el).bottom);
+    if (fb) { tgt = { folderId: fb.dataset.sbFolder }; fb.querySelector('.sb-row').classList.add('sb-drop-into'); return; }
+    if (cy > rect(g).top) { tgt = { folderId: null }; g.classList.add('sb-drop-end'); } // below / between: end of the top level (leaves a folder)
+  };
+  const onMove = ev => { cx = ev.clientX; cy = ev.clientY; update(); };
+  const finish = commit => {
+    document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey, true);
+    const t = tgt;
+    clear(); ghost.remove(); row.classList.remove('sb-dragsrc'); document.body.classList.remove('sb-dragging');
+    sbDrag = null;
+    setTimeout(() => { sbClickGuard = false; }, 80);
+    if (commit && t) {
+      const ok = kind === 'folder' ? L.moveFolder(id, t) : L.moveList(id, t);
+      if (ok) {
+        const to = t.folderId && S.get(t.folderId);
+        live((rec.name || '') + (to ? ' movida para a pasta ' + to.name : ' movida'));
+        if (to && to.collapsed) L.toggleFolder(to.id, false);
+      }
+    }
+    sbForce = true; ui.render();
+  };
+  const onUp = () => finish(true), onCancel = () => finish(false);
+  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+  document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey, true);
+  update();
+}
+
 function sidebarRender(root) {
+  if (sbDrag) return; // never rebuild the rows under a drag in progress
+  bindSidebar(root);
   const a = document.activeElement;
   if (!sbForce && root.firstChild && a && root.contains(a) && a.classList.contains('sb-input')) return; // don't kill inline input
   const c = T.counts(), lists = S.lists(), tags = T.allTags();
@@ -4781,7 +5256,13 @@ function sidebarRender(root) {
   const cur = nr ? ui.hashFor(nr.listId === 'inbox' ? { smart: 'inbox' } : { listId: nr.listId }) : ui.hashFor(ui.route);
   const filters = S.filters ? S.filters() : [], fcnt = {};
   filters.forEach(f => { try { fcnt[f.id] = T.applyFilter(f).length; } catch (e) { fcnt[f.id] = 0; } });
-  const sig = JSON.stringify([c, lists.map(l => [l.id, l.name, l.color, l.icon || '']), filters.map(f => [f.id, f.name, f.color, fcnt[f.id]]), tags, cur, SB]);
+  const navList = nr ? nr.listId : ui.route.listId;
+  if (navList !== SB.lastNav) { // v8: opening a list that sits in a collapsed folder expands the folder
+    SB.lastNav = navList;
+    const fid = navList && navList !== 'inbox' ? L.folderOf(navList) : null;
+    if (fid && S.get(fid).collapsed) Promise.resolve().then(() => L.toggleFolder(fid, false));
+  }
+  const sig = JSON.stringify([c, lists.map(l => [l.id, l.name, l.color, l.icon || '', l.folderId || '']), L.folders().map(f => [f.id, f.name, !!f.collapsed]), filters.map(f => [f.id, f.name, f.color, fcnt[f.id]]), tags, cur, SB]);
   if (!sbForce && root.firstChild && sig === sbSig) return;
   sbSig = sig; sbForce = false;
   const top = root.scrollTop;
@@ -4814,51 +5295,101 @@ function sidebarRender(root) {
   App.SMART.forEach(s => smart.append(link(ui.hashFor({ smart: s.id }), ico(s.icon), s.name, c[s.id] || 0)));
   root.append(smart);
 
-  // user lists
-  root.append(head('lists', 'Listas', 'Adicionar lista', () => { const op = document.activeElement, ch = SB.coll.lists || SB.menu; SB.coll.lists = false; SB.menu = null; if (ch) sbRedraw(); openListDialog(null, op); }));
+  // user lists + folders (v8)
+  root.append(head('lists', 'Listas', 'Adicionar lista', ev => {
+    const op = ev.currentTarget, r = op.getBoundingClientRect();
+    if (App.ctx) App.ctx.open(r.right, r.bottom + 4, [
+      { label: 'Nova lista', icon: 'list', onClick() { SB.coll.lists = false; SB.menu = null; openListDialog(null, op); } },
+      { label: 'Nova pasta', icon: 'folder', onClick() { ui.newFolder(); } }
+    ], { title: 'Adicionar', anchor: op, alignRight: true, anchorTop: r.top - 4 });
+    else openListDialog(null, op);
+  }));
   if (!SB.coll.lists) {
-    const g = h('div', 'sb-group');
-    if (SB.adding) {
+    const g = h('div', 'sb-group', null, { 'data-sb': 'lists' });
+    if (SB.adding === true) {
       const color = App.LIST_COLORS[lists.length % App.LIST_COLORS.length];
       const stop = () => { SB.adding = false; sbRedraw(); };
       g.append(h('div', 'sb-edit', [ui.listMark({ kind: 'list', color }), inlineInput('', 'Nome da lista', name => {
-        const maxOrder = lists.reduce((m, l) => Math.max(m, l.order || 0), 0);
-        const l = S.put({ id: U.id('l'), kind: 'list', name, color, order: maxOrder + 1, createdAt: Date.now() });
-        SB.adding = false; sbRedraw(); ui.navigate(ui.hashFor({ listId: l.id }));
+        const l = L.create({ name, color });
+        SB.adding = false; sbRedraw(); if (l) ui.navigate(ui.hashFor({ listId: l.id }));
       }, stop)]));
     }
-    lists.forEach(l => {
-      if (SB.renaming === l.id) {
-        const stop = () => { SB.renaming = null; sbRedraw(); };
-        g.append(h('div', 'sb-edit', [ui.listMark(l), inlineInput(l.name, 'Nome da lista', name => { S.patch(l.id, { name }); stop(); }, stop)]));
-        return;
-      }
-      const open = SB.menu === l.id;
-      const row = h('div', 'sb-row has-more', [link(ui.hashFor({ listId: l.id }), ui.listMark(l), l.name, c[l.id] || 0)], { 'data-ctx-kind': 'list', 'data-ctx-id': l.id });
-      const more = h('button', 'sb-more', ico('more'), { type: 'button', 'aria-label': 'Mais opções da lista ' + l.name, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-more': l.id });
-      more.addEventListener('click', () => { SB.menu = open ? null : l.id; sbRedraw(open ? '[data-more="' + l.id + '"]' : '.sb-menu button'); });
-      row.append(more);
-      if (open) {
-        const menu = h('div', 'sb-menu', null, { role: 'menu' });
-        const ren = h('button', '', [ico('edit'), 'Renomear'], { type: 'button', role: 'menuitem' });
-        ren.addEventListener('click', () => { SB.menu = null; SB.renaming = l.id; sbRedraw('.sb-input'); });
-        const edl = h('button', '', [ico('list'), 'Editar lista…'], { type: 'button', role: 'menuitem' });
-        edl.addEventListener('click', () => { SB.menu = null; sbRedraw(); openListDialog(l.id, null); });
+    const moreMenu = (rec, kind) => {
+      const open = SB.menu === rec.id, menu = h('div', 'sb-menu', null, { role: 'menu' });
+      const mb = (label, icon, fn, cls, iconCls) => { const b = h('button', cls || '', [ico(icon, iconCls), label], { type: 'button', role: 'menuitem' }); b.addEventListener('click', fn); return b; };
+      const fid = kind === 'list' ? L.folderOf(rec.id) : null;
+      const seq = fid ? L.listsIn(fid) : L.top().map(x => x.rec), i = seq.findIndex(x => x.id === rec.id);
+      const up = mb('Mover para cima', 'chevron-down', () => { SB.menu = null; sbFocus = '[data-sb-id="' + rec.id + '"] .sb-item'; L.reorder(rec.id, -1); sbRedraw(sbFocus); }, '', 'up');
+      const dn = mb('Mover para baixo', 'chevron-down', () => { SB.menu = null; sbFocus = '[data-sb-id="' + rec.id + '"] .sb-item'; L.reorder(rec.id, 1); sbRedraw(sbFocus); });
+      up.disabled = i <= 0; dn.disabled = i < 0 || i >= seq.length - 1;
+      if (kind === 'list') {
+        const ren = mb('Renomear', 'edit', () => { SB.menu = null; SB.renaming = rec.id; sbRedraw('.sb-input'); });
+        const edl = mb('Editar lista…', 'list', () => { SB.menu = null; sbRedraw(); openListDialog(rec.id, null); });
+        const mvf = mb('Mover para pasta…', 'folder', ev => { const r = ev.currentTarget.getBoundingClientRect(); SB.menu = null; sbRedraw(); if (App.ctx) App.ctx.open(r.left, r.bottom, App.ctx.folderMoveItems(rec.id), { title: 'Mover para pasta' }); });
         const sw = h('div', 'sb-swatches', null, { role: 'radiogroup', 'aria-label': 'Cor da lista' });
-        App.LIST_COLORS.forEach((col, i) => {
-          const b = h('button', 'sb-sw', h('span', '', l.color === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(l.color === col), 'aria-label': 'Cor ' + (i + 1) });
+        App.LIST_COLORS.forEach((col, k) => {
+          const b = h('button', 'sb-sw', h('span', '', rec.color === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(rec.color === col), 'aria-label': 'Cor ' + (k + 1) });
           b.firstChild.style.setProperty('--dot', col);
-          b.addEventListener('click', () => { S.patch(l.id, { color: col }); SB.menu = null; sbRedraw(); });
+          b.addEventListener('click', () => { S.patch(rec.id, { color: col }); SB.menu = null; sbRedraw(); });
           sw.append(b);
         });
-        const del = h('button', 'danger', [ico('trash'), 'Excluir lista'], { type: 'button', role: 'menuitem' });
-        del.addEventListener('click', () => { SB.menu = null; sbRedraw(); deleteList(l); });
-        menu.append(ren, edl, sw, del);
-        row.append(menu);
+        const del = mb('Excluir lista', 'trash', () => { SB.menu = null; sbRedraw(); deleteList(rec); }, 'danger');
+        menu.append(ren, edl, up, dn, mvf, sw, del);
+      } else {
+        const ren = mb('Renomear', 'edit', () => { SB.menu = null; SB.renaming = rec.id; sbRedraw('.sb-input'); });
+        const nl = mb('Nova lista aqui', 'plus', () => { SB.menu = null; sbRedraw(); ui.newList({ folderId: rec.id }); });
+        const del = mb('Excluir pasta', 'trash', () => { SB.menu = null; sbRedraw(); deleteFolder(rec.id); }, 'danger');
+        menu.append(ren, nl, up, dn, del);
       }
-      g.append(row);
-    });
-    if (!lists.length && !SB.adding) g.append(h('div', 'sb-none', 'Nenhuma lista ainda.'));
+      const label = kind === 'list' ? 'Mais opções da lista ' : 'Mais opções da pasta ';
+      const more = h('button', 'sb-more', ico('more'), { type: 'button', 'aria-label': label + rec.name, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-sbmore': rec.id });
+      more.addEventListener('click', () => { SB.menu = open ? null : rec.id; sbRedraw(open ? '[data-sbmore="' + rec.id + '"]' : '.sb-menu button:not([disabled])'); });
+      return [more, open ? menu : null];
+    };
+    const listRow = (l, inFolder) => {
+      if (SB.renaming === l.id) {
+        const stop = () => { SB.renaming = null; sbRedraw(); };
+        return h('div', 'sb-edit' + (inFolder ? ' sb-in' : ''), [ui.listMark(l), inlineInput(l.name, 'Nome da lista', name => { S.patch(l.id, { name }); stop(); }, stop)]);
+      }
+      const lk = link(ui.hashFor({ listId: l.id }), ui.listMark(l), l.name, c[l.id] || 0);
+      lk.setAttribute('draggable', 'false');
+      const row = h('div', 'sb-row has-more' + (inFolder ? ' sb-in' : ''), [lk], { 'data-ctx-kind': 'list', 'data-ctx-id': l.id, 'data-sb-id': l.id, 'data-sb-kind': 'list' });
+      moreMenu(l, 'list').forEach(x => { if (x) row.append(x); });
+      return row;
+    };
+    const folderBlock = x => {
+      const f = x.rec, closed = !!f.collapsed, cnt = L.folderCount(f.id);
+      const blk = h('div', 'sb-folder' + (closed ? ' collapsed' : ''), null, { 'data-sb-folder': f.id });
+      if (SB.renaming === f.id) {
+        const stop = () => { SB.renaming = null; sbRedraw(); };
+        blk.append(h('div', 'sb-edit', [ico('folder'), inlineInput(f.name, 'Nome da pasta', name => { L.renameFolder(f.id, name); stop(); }, stop)]));
+      } else {
+        const tg = h('button', 'sb-item sb-ftg', [ico('chevron-down', 'sb-fchev'), ico('folder', 'sb-fico'), h('span', 'nm', f.name), cnt > 0 ? h('span', 'sb-cnt', cnt) : null],
+          { type: 'button', 'aria-expanded': String(!closed), 'data-fk': 'folder:' + f.id });
+        tg.addEventListener('click', () => { L.toggleFolder(f.id); });
+        const row = h('div', 'sb-row has-more sb-frow', [tg], { 'data-ctx-kind': 'folder', 'data-ctx-id': f.id, 'data-sb-id': f.id, 'data-sb-kind': 'folder' });
+        moreMenu(f, 'folder').forEach(m => { if (m) row.append(m); });
+        blk.append(row);
+      }
+      if (!closed) {
+        const kids = h('div', 'sb-fkids', null, { role: 'group', 'aria-label': 'Listas da pasta ' + f.name });
+        x.lists.forEach(l => kids.append(listRow(l, true)));
+        if (!x.lists.length) kids.append(h('div', 'sb-none sb-in', 'Pasta vazia. Arraste listas para cá.'));
+        blk.append(kids);
+      }
+      return blk;
+    };
+    L.top().forEach(x => g.append(x.type === 'folder' ? folderBlock(x) : listRow(x.rec, false)));
+    if (SB.addFolder) {
+      const stop = () => { SB.addFolder = null; sbRedraw(); };
+      const mv = SB.addFolder.moveListId;
+      g.append(h('div', 'sb-edit', [ico('folder'), inlineInput('', 'Nome da pasta', name => {
+        const f = L.addFolder(name); SB.addFolder = null;
+        if (f && mv && S.get(mv)) { L.moveList(mv, { folderId: f.id }); ui.toast('Lista movida para a pasta “' + f.name + '”'); }
+        sbRedraw();
+      }, stop)]));
+    }
+    if (!lists.length && !L.folders().length && !SB.adding && !SB.addFolder) g.append(h('div', 'sb-none', 'Nenhuma lista ainda.'));
     root.append(g);
   }
 
@@ -4877,8 +5408,8 @@ function sidebarRender(root) {
       const it = link(filterHash(f.id), ico('filter'), f.name, fcnt[f.id] || 0);
       it.firstChild.style.color = f.color;
       const row = h('div', 'sb-row has-more', [it], { 'data-fid': f.id, 'data-ctx-kind': 'filter', 'data-ctx-id': f.id });
-      const more = h('button', 'sb-more', ico('more'), { type: 'button', 'aria-label': 'Mais opções do filtro ' + f.name, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-more': f.id });
-      more.addEventListener('click', () => { SB.menu = open ? null : f.id; sbRedraw(open ? '[data-more="' + f.id + '"]' : '.sb-menu button'); });
+      const more = h('button', 'sb-more', ico('more'), { type: 'button', 'aria-label': 'Mais opções do filtro ' + f.name, 'aria-haspopup': 'menu', 'aria-expanded': String(open), 'data-sbmore': f.id });
+      more.addEventListener('click', () => { SB.menu = open ? null : f.id; sbRedraw(open ? '[data-sbmore="' + f.id + '"]' : '.sb-menu button'); });
       row.append(more);
       if (open) {
         const menu = h('div', 'sb-menu', null, { role: 'menu' });
@@ -4923,7 +5454,7 @@ document.addEventListener('click', e => {
   if (SB.menu && !(e.target.closest && e.target.closest('.sb-menu, .sb-more'))) { SB.menu = null; sbRedraw(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && SB.menu) { e.preventDefault(); const id = SB.menu; SB.menu = null; sbRedraw('[data-more="' + id + '"]'); }
+  if (e.key === 'Escape' && SB.menu) { e.preventDefault(); const id = SB.menu; SB.menu = null; sbRedraw('[data-sbmore="' + id + '"]'); }
 });
 
 /* ================================================================ LIST VIEW */
@@ -5064,8 +5595,8 @@ const openInl = (v) => { inl = v; inlFocus = true; redraw(); };
 const closeInl = () => { if (!inl) return; inl = null; inlFocus = false; redraw(); };
 function startSubAdd(taskId) { const t = S.get(taskId); if (!t) return; subOpen.add(taskId); openInl({ type: 'sub', taskId }); }
 ui.addSubtaskInline = id => { const t = S.get(id); if (t && t.kind === 'task' && !t.deleted) { if (ui.route.view !== 'list') ui.navigate(listHash(t.listId)); startSubAdd(id); } };
-ui.addSectionInline = listId => { if (!listId) return; if (curListId() !== listId) ui.navigate(listHash(listId)); openInl({ type: 'newsec' }); };
-ui.addTaskInSection = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); if (secId) L.toggleSection(listId, secId, false); openInl({ type: 'task', secId: secId || null }); };
+ui.addSectionInline = (listId, parentId) => { if (!listId) return; if (curListId() !== listId) ui.navigate(listHash(listId)); const par = parentId && L.sections(listId).find(x => x.id === parentId); if (par) L.expandSection(listId, par.id); openInl({ type: 'newsec', parentId: par && par.depth + 1 < L.MAX_SECTION_LEVELS ? par.id : null }); };
+ui.addTaskInSection = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); if (secId) L.expandSection(listId, secId); openInl({ type: 'task', secId: secId || null }); };
 ui.renameSectionInline = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); openInl({ type: 'rename', secId }); };
 const L = App.lists;
 
@@ -5082,6 +5613,7 @@ function inlInput(o) {
       o.onSubmit(v);
       if (!o.keep) { inl = null; inlFocus = false; redraw(); }
     } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeInl(); }
+    else if (e.key === 'Tab' && o.onTab && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); o.onTab(e.shiftKey, i.value); }
   });
   i.addEventListener('focus', () => reveal(i));
   i.addEventListener('blur', () => setTimeout(() => { if (i.isConnected && document.activeElement !== i && !i.value.trim() && inl) closeInl(); }, 150));
@@ -5301,9 +5833,9 @@ function startTreeDrag(startY, nowY, pointerId, row, t, capEl) {
     }
     // not over a row: the section under the pointer, or the nearest end of the list
     const secs = Array.from(content.querySelectorAll('.sec'));
-    const sec = secs.find(el => { const b = el.getBoundingClientRect(); return y >= b.top && y <= b.bottom; });
+    const sec = secs.filter(el => { const b = el.getBoundingClientRect(); return y >= b.top && y <= b.bottom; }).pop(); // v8: the innermost (deepest) section under the pointer
     if (sec) {
-      const mine = rs.filter(r => sec.contains(r));
+      const mine = rs.filter(r => r.closest('.sec') === sec);
       sec.classList.add('sec-drop');
       if (!mine.length) { tgt = { type: 'section', secId: sec.dataset.sec || null }; return; }
       const f = mine[0].getBoundingClientRect();
@@ -5620,6 +6152,14 @@ function buildListHeader(lid, pending, doneCount) {
     b.addEventListener('click', () => { coll.done = shown; redraw(); });
     kids.push(b);
   }
+  const secsAll = L.sections(lid);
+  if (secsAll.length) { // v8: one alternating button: collapse every section / expand every section
+    const allClosed = secsAll.every(x => x.collapsed);
+    const ca = h('button', 'btn sm ghost lh-colall', [ico('chevron-down', allClosed ? 'closed' : ''), h('span', 'lh-lbl', allClosed ? 'Expandir tudo' : 'Recolher tudo')],
+      { type: 'button', 'data-fk': 'lh-colall', 'aria-label': allClosed ? 'Expandir todas as seções' : 'Recolher todas as seções', title: allClosed ? 'Expandir todas as seções' : 'Recolher todas as seções' });
+    ca.addEventListener('click', () => { L.setAllSections(lid, !allClosed); live(allClosed ? 'Seções expandidas' : 'Seções recolhidas'); });
+    kids.push(ca);
+  }
   const add = h('button', 'btn sm lh-addsec', [ico('plus'), h('span', 'lh-lbl', 'Adicionar seção')], { type: 'button', 'data-fk': 'lh-addsec', 'aria-label': 'Adicionar seção' });
   add.addEventListener('click', () => ui.addSectionInline(lid));
   kids.push(add);
@@ -5636,20 +6176,32 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
   const mine = undone.filter(t => (secIdOf(t, secs) || '') === id);
   mine.sort(mode === 'manual' ? byOrder : (a, b) => 0); // auto: keep T.filter order (due/time/priority/order)
   const myDone = !isColl('done') ? done.filter(t => (secIdOf(t, secs) || '') === id) : [];
-  const el = h('section', 'sec' + (collapsed ? ' collapsed' : ''), null, { 'data-sec': id });
+  const subs = sec ? new Set(L.sectionSubtree(lid, id)) : null;
+  const total = sec ? undone.filter(t => subs.has(secIdOf(t, secs) || '')).length : mine.length; // v8: count includes every sub-section, also when collapsed
+  const el = h('section', 'sec' + (collapsed ? ' collapsed' : ''), null, { 'data-sec': id, 'data-depth': String(sec ? sec.depth : -1) });
   const renaming = !!inl && inl.type === 'rename' && inl.secId === id && !!sec;
   const tg = renaming
-    ? inlInput({ ph: 'Nome da seção', value: sec.name, onSubmit: v => { L.renameSection(lid, id, v); } })
-    : h('button', 'sec-tg', [ico('chevron-down'), h('span', 'sec-nm', sec ? sec.name : 'Sem seção'), h('span', 'tv-cnt', mine.length)],
-      { type: 'button', 'aria-expanded': String(!collapsed), 'data-fk': 'sec:' + (id || 'none') });
-  if (!renaming) tg.addEventListener('click', () => { if (sec) L.toggleSection(lid, id); else { coll[key] = !collapsed; redraw(); } });
+    ? inlInput({ ph: 'Nome da seção', value: sec.name, onSubmit: v => { L.renameSection(lid, id, v); },
+      onTab: (shift, v) => { if (v.trim()) L.renameSection(lid, id, v); if (!(shift ? L.outdentSection(lid, id) : L.indentSection(lid, id))) live(shift ? 'Já é uma seção principal' : 'Não há seção acima ou o limite de 3 níveis foi atingido'); openInl({ type: 'rename', secId: id }); } })
+    : h('button', 'sec-tg', [ico('chevron-down'), h('span', 'sec-nm', sec ? sec.name : 'Sem seção'), h('span', 'tv-cnt', total)],
+      { type: 'button', 'aria-expanded': String(!collapsed), 'data-fk': 'sec:' + (id || 'none'), 'data-sec-tg': id });
+  if (!renaming) {
+    tg.addEventListener('click', () => { if (clickGuard) return; if (sec) L.toggleSection(lid, id); else { coll[key] = !collapsed; redraw(); } });
+    bindSecDrag(tg, lid, sec);
+  }
   const label = sec ? sec.name : 'Sem seção';
   const plus = h('button', 'sec-add', ico('plus'), { type: 'button', 'data-fk': 'secadd:' + (id || 'none'), 'aria-label': 'Adicionar tarefa em ' + label, title: 'Adicionar tarefa nesta seção' });
   plus.addEventListener('click', () => ui.addTaskInSection(lid, id || null));
   const hdKids = [tg, plus];
+  if (sec && sec.depth + 1 < L.MAX_SECTION_LEVELS) {
+    const sub = h('button', 'sec-addsub', ico('subtask'), { type: 'button', 'data-fk': 'secsub:' + id, 'aria-label': 'Adicionar subseção em ' + label, title: 'Adicionar subseção' });
+    sub.addEventListener('click', () => ui.addSectionInline(lid, id));
+    hdKids.push(sub);
+  }
   if (sec) hdKids.push(h('button', 'sec-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'secmore:' + id, 'aria-label': 'Mais opções da seção: ' + label, 'aria-haspopup': 'menu' }));
   el.append(h('div', 'sec-hd', hdKids, { 'data-ctx-kind': 'section', 'data-ctx-id': lid, 'data-ctx-sec': id }));
   if (!collapsed) {
+    const kidsSec = sec ? secs.filter(x => x.parentId === id) : [];
     const rows = h('div', 'sec-rows', null, { role: 'tree', 'data-sec': id });
     const handle = true;
     mine.forEach(t => appendAll(rows, treeRows(t, 0, { handle, secRow: true })));
@@ -5657,10 +6209,32 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
     if (inl && inl.type === 'task' && (inl.secId || '') === id) {
       rows.append(h('div', 'sec-inl', [ico('plus'), inlInput({ ph: 'Nova tarefa em ' + label, label: 'Nova tarefa em ' + label, keep: true, onSubmit: v => { createFromText(v, lid, id || null); } })]));
     }
-    if (!mine.length && !myDone.length && !(inl && inl.type === 'task' && (inl.secId || '') === id)) rows.append(h('div', 'sec-empty', sec ? 'Sem tarefas. Arraste uma tarefa para cá.' : 'Nenhuma tarefa sem seção.'));
+    if (!mine.length && !myDone.length && !kidsSec.length && !(inl && inl.type === 'task' && (inl.secId || '') === id) && !(inl && inl.type === 'newsec' && inl.parentId === id)) rows.append(h('div', 'sec-empty', sec ? 'Sem tarefas. Arraste uma tarefa para cá.' : 'Nenhuma tarefa sem seção.'));
     el.append(rows);
+    kidsSec.forEach(k => el.append(buildSectionGroup(lid, k, secs, undone, done, mode)));
+    if (sec && inl && inl.type === 'newsec' && inl.parentId === id) el.append(newSecInput(lid));
   }
   return el;
+}
+
+/** the "new section" input; inl.parentId says under which section it will be created (Tab indents, Shift+Tab promotes) */
+function newSecInput(lid) {
+  const par = inl && inl.parentId ? L.sections(lid).find(x => x.id === inl.parentId) : null;
+  const ph = par ? 'Nome da subseção de ' + par.name : 'Nome da nova seção';
+  return h('div', 'sec-new' + (par ? ' sub' : ''), [ico('plus'), inlInput({ ph, label: ph, onSubmit: v => { L.addSection(lid, v, par ? par.id : null); },
+    onTab: (shift) => {
+      const secs = L.sections(lid), cur = par ? par.id : null;
+      if (shift) {
+        if (!par) { live('Já é uma seção principal'); return; }
+        openInl({ type: 'newsec', parentId: par.parentId || null });
+      } else {
+        const sib = secs.filter(x => (x.parentId || null) === cur), last = sib[sib.length - 1];
+        if (!last) { live('Não há seção acima para aninhar'); return; }
+        if (last.depth + 1 >= L.MAX_SECTION_LEVELS) { live('Limite de 3 níveis'); ui.toast('Limite de 3 níveis de seções'); return; }
+        L.toggleSection(lid, last.id, false);
+        openInl({ type: 'newsec', parentId: last.id });
+      }
+    } })]);
 }
 
 function buildSections(frag, lid, undone, done) {
@@ -5668,14 +6242,85 @@ function buildSections(frag, lid, undone, done) {
   const g0 = buildSectionGroup(lid, null, secs, undone, done, mode);
   if (!secs.length) { const hd = g0.querySelector('.sec-hd'); if (hd) hd.remove(); g0.classList.add('nohd'); } // no sections yet: plain list, no header
   frag.append(g0);
-  secs.forEach(sec => frag.append(buildSectionGroup(lid, sec, secs, undone, done, mode)));
-  if (inl && inl.type === 'newsec') {
-    frag.append(h('div', 'sec-new', [ico('plus'), inlInput({ ph: 'Nome da nova seção', onSubmit: v => { L.addSection(lid, v); } })]));
+  secs.filter(x => !x.parentId).forEach(sec => frag.append(buildSectionGroup(lid, sec, secs, undone, done, mode)));
+  const rootNew = inl && inl.type === 'newsec' && !(inl.parentId && secs.some(x => x.id === inl.parentId));
+  if (rootNew) {
+    if (inl.parentId) inl.parentId = null;
+    frag.append(newSecInput(lid));
   } else {
     const b = h('button', 'sec-addend', [ico('plus'), 'Adicionar seção'], { type: 'button', 'data-fk': 'sec-addend' });
     b.addEventListener('click', () => ui.addSectionInline(lid));
     frag.append(b);
   }
+}
+
+/* v8: drag a section header (mouse after 6 px, touch after a 320 ms hold): top/bottom edge = sibling above/below, middle = sub-section of that one.
+   Sub-sections travel with it; the core refuses cycles and more than 3 levels. */
+function bindSecDrag(btn, lid, sec) {
+  if (!sec) return;
+  btn.addEventListener('pointerdown', e => {
+    if (dragging || e.button !== 0 || ed) return;
+    const touch = e.pointerType === 'touch', x0 = e.clientX, y0 = e.clientY;
+    let timer = 0;
+    const off = () => { clearTimeout(timer); document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', off); document.removeEventListener('pointercancel', off); };
+    const mv = ev => {
+      const d = Math.hypot(ev.clientX - x0, ev.clientY - y0);
+      if (touch) { if (d > 8) off(); return; }
+      if (d < 6) return;
+      off(); startSecDrag(lid, sec, btn, ev.clientX, ev.clientY);
+    };
+    if (touch) timer = setTimeout(() => { off(); startSecDrag(lid, sec, btn, x0, y0); }, 320);
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', off); document.addEventListener('pointercancel', off);
+  });
+}
+function startSecDrag(lid, sec, btn, x, y) {
+  const own = new Set(L.sectionSubtree(lid, sec.id));
+  const block = btn.closest('.sec');
+  dragging = true; clickGuard = true;
+  document.body.classList.add('sb-dragging', 'sec-dragging');
+  try { window.getSelection().removeAllRanges(); } catch (e) { /* ignore */ }
+  block.classList.add('sec-dragsrc');
+  const ghost = h('div', 'sb-ghost', [ico('folder'), h('span', '', sec.name)]);
+  document.body.append(ghost);
+  let cx = x, cy = y, tgt = null;
+  const clear = () => { content.querySelectorAll('.sec-drop-above,.sec-drop-below,.sec-drop-into').forEach(el => el.classList.remove('sec-drop-above', 'sec-drop-below', 'sec-drop-into')); };
+  const update = () => {
+    ghost.style.transform = 'translate(' + (cx + 12) + 'px,' + (cy + 8) + 'px)';
+    clear(); tgt = null;
+    const hds = Array.from(content.querySelectorAll('.sec')).filter(el => el.dataset.sec && !own.has(el.dataset.sec)).map(el => el.querySelector(':scope > .sec-hd')).filter(Boolean);
+    for (const hd of hds) {
+      const b = hd.getBoundingClientRect();
+      if (cy < b.top || cy > b.bottom) continue;
+      const f = (cy - b.top) / Math.max(1, b.height), sid = hd.parentElement.dataset.sec;
+      if (f < 0.3) { tgt = { before: sid }; hd.classList.add('sec-drop-above'); }
+      else if (f > 0.7) { tgt = { after: sid }; hd.classList.add('sec-drop-below'); }
+      else { tgt = { parentId: sid }; hd.classList.add('sec-drop-into'); }
+      return;
+    }
+    const last = hds[hds.length - 1];
+    if (last) { const rootsEls = Array.from(content.querySelectorAll('.sec[data-sec]')).filter(el => +el.dataset.depth === 0 && !own.has(el.dataset.sec)), l = rootsEls[rootsEls.length - 1];
+      if (l && cy > l.getBoundingClientRect().bottom) { tgt = { parentId: null }; l.querySelector(':scope > .sec-hd').classList.add('sec-drop-below'); } }
+  };
+  const onMove = ev => { cx = ev.clientX; cy = ev.clientY; update(); };
+  const finish = commit => {
+    document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey, true);
+    const t = tgt;
+    clear(); ghost.remove(); block.classList.remove('sec-dragsrc'); document.body.classList.remove('sb-dragging', 'sec-dragging');
+    dragging = false;
+    setTimeout(() => { clickGuard = false; }, 60);
+    if (commit && t) {
+      const ok = L.moveSectionTo(lid, sec.id, t);
+      if (ok) { if (t.parentId) L.toggleSection(lid, t.parentId, false); live(sec.name + (t.parentId ? ' agora é subseção' : ' movida')); }
+      else { live('Não foi possível mover a seção'); ui.toast('Não é possível mover para aí (limite de 3 níveis ou a própria seção)'); }
+    }
+    redraw();
+  };
+  const onUp = () => finish(true), onCancel = () => finish(false);
+  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+  document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey, true);
+  update();
 }
 
 /** put a task in section `secId` of its list (end of that section; root level) */
@@ -6187,8 +6832,51 @@ function moveSection(id, delta) {
   if (!secs.length) { live('Esta lista não tem seções'); return false; }
   const ids = [''].concat(secs.map(x => x.id)), i = ids.indexOf(secIdOf(cur, secs) || ''), j = i + (delta < 0 ? -1 : 1);
   if (j < 0 || j >= ids.length) { live(delta < 0 ? 'Já está na primeira seção' : 'Já está na última seção'); return false; }
-  if (j > 0) L.toggleSection(cur.listId, ids[j], false);
+  if (j > 0) L.expandSection(cur.listId, ids[j]);
   return moveTaskTo(id, ids[j] || null);
+}
+
+/** v8: everything the arrow keys walk through, in screen order: section headers and rows */
+function navSeq(host) {
+  const ns = noteSelectable();
+  return Array.from(host.querySelectorAll('.sec-tg, ' + ROW_SEL)).filter(el => el.classList.contains('sec-tg') || ns || !el.classList.contains('nrow'));
+}
+/** keyboard on a section header: ↑/↓ (J/K) walk headers and rows, ←/→ collapse / expand (← on a collapsed one goes to the parent), Enter renames,
+    Ctrl+↑/↓ moves among siblings, Delete removes (undo toast) */
+function secKeydown(e, btn) {
+  const k = e.key, plain = !e.ctrlKey && !e.altKey && !e.shiftKey, secEl = btn.closest('.sec'), secId = secEl ? secEl.dataset.sec : '', lid = curListId();
+  if (!lid || !secEl) return;
+  const sec = secId ? L.sections(lid).find(x => x.id === secId) : null, collapsed = sec ? !!sec.collapsed : !!coll['nosec:' + lid];
+  const seq = navSeq(viewHost()), i = seq.indexOf(btn);
+  const goTo = el => { if (!el) return; if (el.classList.contains('sec-tg')) { el.focus({ preventScroll: true }); reveal(el); } else selectRow(el.dataset.id); };
+  if (plain && (k === 'ArrowDown' || k === 'ArrowUp' || k === 'j' || k === 'k' || k === 'J' || k === 'K')) {
+    e.preventDefault();
+    const nx = seq[i + (k === 'ArrowDown' || /j/i.test(k) ? 1 : -1)];
+    if (nx) goTo(nx); else live(k === 'ArrowUp' || /k/i.test(k) ? 'Primeiro item' : 'Último item');
+    return;
+  }
+  if (plain && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+    e.preventDefault();
+    const setC = v => { if (sec) L.toggleSection(lid, secId, v); else { coll['nosec:' + lid] = v; redraw(); } };
+    if (k === 'ArrowLeft') {
+      if (!collapsed) { setC(true); live('Seção recolhida'); }
+      else if (sec && sec.parentId) { const p = content.querySelector('.sec[data-sec="' + sec.parentId + '"] > .sec-hd .sec-tg'); if (p) goTo(p); }
+    } else if (collapsed) { setC(false); live('Seção expandida'); }
+    else goTo(seq[i + 1]);
+    return;
+  }
+  if (plain && k === 'Enter' && sec) { e.preventDefault(); ui.renameSectionInline(lid, secId); return; }
+  if (plain && (k === 'Delete' || k === 'Backspace') && sec) {
+    e.preventDefault();
+    const info = L.removeSection(lid, secId);
+    if (info) ui.toast('Seção “' + info.section.name + '” excluída', { actionLabel: 'Desfazer', action() { L.restoreSection(lid, info); } });
+    return;
+  }
+  if (sec && (k === 'ArrowUp' || k === 'ArrowDown') && e.ctrlKey && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (L.moveSection(lid, secId, k === 'ArrowUp' ? -1 : 1)) live(sec.name + ' movida');
+    return;
+  }
 }
 
 /** the main keyboard handler of the task tree (desktop). Never steals keys from inputs / dialogs / menus. */
@@ -6203,6 +6891,7 @@ function treeKeydown(e) {
   if (ui.route.view !== 'list' || ui.route.noteId && notePage.hidden) return;
   const host = viewHost();
   if (!host || host.hidden) return;
+  if (tg && tg.classList && tg.classList.contains('sec-tg') && host.contains(tg)) { secKeydown(e, tg); return; } // v8: section headers are part of the keyboard navigation
   const rowOfT = tg && tg.closest ? tg.closest('.trow[data-id], .nrow[data-id]') : null;
   const onBody = tg === document.body || tg === document.documentElement;
   const onMain = !!(tg && tg.classList && (tg.classList.contains('tmain') || tg.classList.contains('ntitle')));
@@ -6221,6 +6910,8 @@ function treeKeydown(e) {
     if (!onMain && !onBody && !rowOfT) return;
     e.preventDefault();
     const down = k === 'ArrowDown' || /j/i.test(k);
+    const seqEl = navSeq(host), ce = rowOfT || rowEl(id), ci = ce ? seqEl.indexOf(ce) : -1, nx = ci >= 0 ? seqEl[ci + (down ? 1 : -1)] : null;
+    if (nx && nx.classList.contains('sec-tg')) { nx.focus({ preventScroll: true }); reveal(nx); return; } // the next stop is a section header
     go(i < 0 ? (down ? 0 : rows.length - 1) : i + (down ? 1 : -1));
     return;
   }
@@ -6295,6 +6986,11 @@ const SHORTCUTS = [
     [['↑', '↓'], 'Selecionar a linha anterior / seguinte, tarefa ou nota (J e K também)'], [['←'], 'Recolher; se já estiver recolhida, ir ao pai'],
     [['→'], 'Expandir; se já estiver expandida, ir ao primeiro filho'], [['Home', 'End'], 'Primeira / última linha'],
     [['Alt', '↑ ↓'], 'Anterior / seguinte com o detalhe aberto'], [['Esc'], 'Fechar o detalhe (ou cancelar a edição)']]],
+  ['Seções e listas', [
+    [['↑', '↓'], 'Os cabeçalhos de seção fazem parte da navegação'], [['←', '→'], 'No cabeçalho: recolher / expandir (← numa recolhida vai à seção pai)'],
+    [['Enter'], 'No cabeçalho: renomear a seção'], [['Ctrl', '↑ ↓'], 'No cabeçalho: mover entre seções irmãs'],
+    [['Tab', 'Shift', 'Tab'], 'Ao digitar o nome de uma seção: Tab aninha, Shift+Tab promove'],
+    [['Ctrl/Alt', '↑ ↓'], 'Na barra lateral: mover a lista ou pasta para cima / baixo'], [['Alt', 'Shift', '← →'], 'Na barra lateral: tirar da pasta / colocar na pasta acima']]],
   ['Editar', [
     [['Enter'], 'Editar o título; Enter de novo salva e cria uma irmã abaixo (em nota: edita o título no painel)'], [['Espaço'], 'Concluir ou reabrir (em nota: recolher / expandir)'],
     [['Tab'], 'Indentar: vira filha da linha acima (nota só entra em nota)'], [['Shift', 'Tab'], 'Promover um nível'],
@@ -6848,12 +7544,16 @@ function syncDetail(task) {
     }
     if (act !== R.sec) R.sec.value = secs.some(x => x.id === task.sectionId) ? task.sectionId : '';
   }
-  const lists = S.lists(), lsig = JSON.stringify(lists.map(l => [l.id, l.name]));
+  const lists = S.lists(), lsig = JSON.stringify([lists.map(l => [l.id, l.name, l.folderId || '']), L.folders().map(f => [f.id, f.name])]);
   if (D.sig.lists !== lsig && act !== R.list) {
     D.sig.lists = lsig;
     R.list.textContent = '';
     R.list.append(h('option', '', 'Caixa de entrada', { value: 'inbox' }));
-    lists.forEach(l => R.list.append(h('option', '', l.name, { value: l.id })));
+    L.grouped().forEach(gr => { // v8: lists of a folder sit in an <optgroup> named after it
+      const host = gr.folder ? h('optgroup', '', null, { label: gr.folder.name }) : R.list;
+      gr.lists.forEach(l => host.append(h('option', '', l.name, { value: l.id })));
+      if (gr.folder) R.list.append(host);
+    });
   }
   if (act !== R.list) R.list.value = S.get(task.listId) || task.listId === 'inbox' ? task.listId : 'inbox';
   { const lk = R.list.value + '|' + (S.get(R.list.value) ? S.get(R.list.value).color + (S.get(R.list.value).icon || '') : ''); if (R.listMark.dataset.k !== lk) { R.listMark.dataset.k = lk; R.listMark.textContent = ''; R.listMark.append(ui.listMark(R.list.value)); } }
@@ -8828,12 +9528,16 @@ const addColEl = () => {
 
 const buildPicker = () => {
   const lists = S.lists();
-  const s = JSON.stringify([lists.map(l => [l.id, l.name]), curList]);
+  const s = JSON.stringify([lists.map(l => [l.id, l.name, l.folderId || '']), App.lists.folders().map(f => [f.id, f.name]), curList]);
   if (pick.dataset.s === s) return;
   pick.dataset.s = s;
   pick.textContent = '';
   const o0 = mk('option', null, 'Caixa de entrada', { value: 'inbox' }); pick.appendChild(o0);
-  lists.forEach(l => pick.appendChild(mk('option', null, l.name, { value: l.id })));
+  App.lists.grouped().forEach(gr => { // v8: folder lists in an <optgroup> with the folder name
+    const host = gr.folder ? mk('optgroup', null, null, { label: gr.folder.name }) : pick;
+    gr.lists.forEach(l => host.appendChild(mk('option', null, l.name, { value: l.id })));
+    if (gr.folder) pick.appendChild(host);
+  });
   pick.value = curList;
 };
 
@@ -9566,7 +10270,7 @@ function model() {
     if (!groups.has(lid)) groups.set(lid, []);
     groups.get(lid).push(x);
   });
-  const order = ['inbox'].concat(App.store.lists().filter(l => !l.deleted).sort((a, b) => (a.order || 0) - (b.order || 0)).map(l => l.id));
+  const order = ['inbox'].concat(App.store.lists().filter(l => !l.deleted).map(l => l.id)); // v8: the store already returns folder order
   const gl = order.filter(id => groups.has(id)).map(id => ({
     id, name: App.tasks.listName(id), color: hex(App.tasks.listColor(id)), icon: App.tasks.listIcon(id),
     rows: groups.get(id).sort((a, b) => (a.r.start < b.r.start ? -1 : a.r.start > b.r.start ? 1 : a.r.end < b.r.end ? -1 : a.r.end > b.r.end ? 1 : (a.t.order || 0) - (b.t.order || 0)))
