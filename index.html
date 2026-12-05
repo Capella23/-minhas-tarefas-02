@@ -418,7 +418,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [] };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -927,7 +927,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         id: U.id('t'), kind: 'task', title: '', notes: '', listId: 'inbox', due: null, time: null, priority: 0,
         tags: [], subtasks: [], repeat: null, done: false, doneAt: null, deleted: false, deletedAt: null,
         pomos: 0, order: now, createdAt: now, parentId: null, trashRoot: null,
-        reminders: [], startDate: null, duration: null, column: null, countdown: false, attachments: []
+        reminders: [], startDate: null, duration: null, column: null, countdown: false, attachments: [], sectionId: null
       }, fields || {});
       t.tags = normTags(t.tags);
       t.reminders = normReminders(t.reminders);
@@ -941,6 +941,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (f.tags) f.tags = normTags(f.tags);
       if (f.reminders !== undefined) f.reminders = normReminders(f.reminders);
       if (f.listId !== undefined && f.listId !== cur.listId && f.column === undefined) f.column = null; // columns belong to a list
+      if (f.listId !== undefined && f.listId !== cur.listId && f.sectionId === undefined) f.sectionId = null; // sections belong to a list too
       if (f.done !== undefined && f.done !== cur.done && f.doneAt === undefined) f.doneAt = f.done ? Date.now() : null;
       return S.patch(id, f, opts);
     },
@@ -977,13 +978,51 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       }
       return { task, next };
     },
+    /** v5: put a task in a section of its own list (null / unknown id = "Sem seção"). Returns the task. */
+    setSection(taskId, sectionId) {
+      const cur = S.get(taskId);
+      if (!cur || cur.kind !== 'task') return null;
+      const ok = sectionId && App.lists.sections(cur.listId).some(x => x.id === sectionId);
+      const next = ok ? sectionId : null;
+      return (cur.sectionId || null) === next ? cur : S.patch(taskId, { sectionId: next });
+    },
+    /** v5: append (or insert after `afterId`) a checklist item to a task. Returns the new subtask or null. */
+    addSubtask(taskId, title, afterId) {
+      const cur = S.get(taskId), v = String(title == null ? '' : title).trim().slice(0, 300);
+      if (!cur || cur.kind !== 'task') return null;
+      const sub = { id: U.id('s'), title: v, done: false }, arr = (cur.subtasks || []).map(x => Object.assign({}, x));
+      const i = afterId ? arr.findIndex(x => x.id === afterId) : -1;
+      if (i >= 0) arr.splice(i + 1, 0, sub); else arr.push(sub);
+      S.patch(taskId, { subtasks: arr });
+      return sub;
+    },
+    /** v5: promote a checklist item to a task (same list/section, keeps done state). Returns the new task or null. */
+    promoteSubtask(taskId, subId) {
+      const cur = S.get(taskId);
+      const sub = cur && (cur.subtasks || []).find(x => x.id === subId);
+      if (!sub) return null;
+      const t = T.create({ title: sub.title || 'Sem título', listId: cur.listId, sectionId: cur.sectionId || null, parentId: cur.parentId || null,
+        done: !!sub.done, doneAt: sub.done ? Date.now() : null, order: (cur.order || Date.now()) + 0.5 });
+      S.patch(taskId, { subtasks: cur.subtasks.filter(x => x.id !== subId) });
+      return t;
+    },
+    /** v5: turn a task into a checklist item of another task (its own checklist is appended flat). The task goes to the trash. Returns the new subtask or null. */
+    makeSubtask(taskId, parentTaskId) {
+      const t = S.get(taskId), p = S.get(parentTaskId);
+      if (!t || !p || t.kind !== 'task' || p.kind !== 'task' || taskId === parentTaskId || t.deleted || p.deleted) return null;
+      const sub = { id: U.id('s'), title: t.title || 'Sem título', done: !!t.done };
+      const extra = (t.subtasks || []).map(x => ({ id: U.id('s'), title: x.title, done: !!x.done }));
+      S.patch(parentTaskId, { subtasks: (p.subtasks || []).map(x => Object.assign({}, x)).concat(sub, extra) });
+      T.trash(taskId);
+      return sub;
+    },
     trash: id => S.patch(id, { deleted: true, deletedAt: Date.now(), trashRoot: null }),
     restore(id) {
       const cur = S.get(id);
       if (!cur) return null;
       const f = { deleted: false, deletedAt: null, trashRoot: null };
       if (cur.parentId) { const p = S.get(cur.parentId); if (!p || p.deleted) f.parentId = null; }
-      if (cur.listId !== 'inbox' && !S.get(cur.listId)) f.listId = 'inbox';
+      if (cur.listId !== 'inbox' && !S.get(cur.listId)) { f.listId = 'inbox'; f.sectionId = null; }
       return S.patch(id, f);
     },
     purge(id) { purgeFiles(S.get(id)); S.remove(id); },
@@ -1438,6 +1477,94 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       return S.get(listId) ? S.patch(listId, { sortMode: mode }) : null;
     }
   };
+
+  /* ---- v5: sections per list: List.sections[] = {id, name, collapsed, order}; Task.sectionId (null = "Sem seção"); inbox -> Settings.inboxSections ---- */
+  const isInbox = listId => !listId || listId === 'inbox';
+  const rawSecs = listId => {
+    const src = isInbox(listId) ? S.settings().inboxSections : (S.get(listId) || {}).sections;
+    return Array.isArray(src) ? src.filter(x => x && typeof x.id === 'string' && x.id) : [];
+  };
+  const saveSecs = (listId, arr) => {
+    arr = arr.map((x, i) => ({ id: x.id, name: x.name, collapsed: !!x.collapsed, order: i + 1 }));
+    if (isInbox(listId)) S.patch('settings', { inboxSections: arr }); else S.patch(listId, { sections: arr });
+    return arr.map(x => Object.assign({}, x));
+  };
+  const hasList = listId => isInbox(listId) || (S.get(listId) && S.get(listId).kind === 'list');
+  const cleanName = n => String(n == null ? '' : n).trim().slice(0, 60);
+  Object.assign(L, {
+    /** sections of a list sorted by order: [{id,name,collapsed,order}] (missing field = []) */
+    sections: listId => rawSecs(listId).map(x => ({ id: x.id, name: String(x.name || ''), collapsed: !!x.collapsed, order: +x.order || 0 })).sort((a, b) => a.order - b.order),
+    /** create a section at the end. Returns it, or null (unknown list / empty name) */
+    addSection(listId, name) {
+      const nm = cleanName(name);
+      if (!nm || !hasList(listId)) return null;
+      const cur = L.sections(listId), sec = { id: U.id('sec'), name: nm, collapsed: false, order: cur.length + 1 };
+      saveSecs(listId, cur.concat(sec));
+      return Object.assign({}, sec);
+    },
+    renameSection(listId, secId, name) {
+      const nm = cleanName(name), cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      if (!s || !nm) return null;
+      s.name = nm;
+      saveSecs(listId, cur);
+      return Object.assign({}, s);
+    },
+    /** delete a section; its tasks (any state) go back to "Sem seção". Returns {section, taskIds} (for undo) or null */
+    removeSection(listId, secId) {
+      const cur = L.sections(listId), i = cur.findIndex(x => x.id === secId);
+      if (i < 0) return null;
+      const taskIds = S.tasks().filter(t => t.listId === (isInbox(listId) ? 'inbox' : listId) && t.sectionId === secId).map(t => t.id);
+      const section = cur[i];
+      saveSecs(listId, cur.filter(x => x.id !== secId));
+      taskIds.forEach(id => S.patch(id, { sectionId: null }));
+      return { section, index: i, taskIds };
+    },
+    /** undo of removeSection: puts the section back at its index and re-attaches its tasks */
+    restoreSection(listId, info) {
+      if (!info || !info.section || !hasList(listId)) return null;
+      const cur = L.sections(listId).filter(x => x.id !== info.section.id);
+      cur.splice(Math.min(info.index, cur.length), 0, info.section);
+      saveSecs(listId, cur);
+      (info.taskIds || []).forEach(id => { if (S.get(id)) S.patch(id, { sectionId: info.section.id }); });
+      return info.section;
+    },
+    /** move a section by `delta` positions (-1 up, +1 down; clamped). Returns the new order or null */
+    moveSection(listId, secId, delta) {
+      const cur = L.sections(listId), i = cur.findIndex(x => x.id === secId);
+      if (i < 0) return null;
+      const j = Math.max(0, Math.min(cur.length - 1, i + (Number(delta) || 0)));
+      if (j === i) return cur;
+      cur.splice(j, 0, cur.splice(i, 1)[0]);
+      return saveSecs(listId, cur);
+    },
+    /** collapse/expand (collapsed omitted = toggle). Returns the new collapsed flag or null */
+    toggleSection(listId, secId, collapsed) {
+      const cur = L.sections(listId), s = cur.find(x => x.id === secId);
+      if (!s) return null;
+      s.collapsed = collapsed === undefined ? !s.collapsed : !!collapsed;
+      saveSecs(listId, cur);
+      return s.collapsed;
+    },
+    /** copy a list with its sections (new ids), kanban columns, sort mode and its non-deleted top-level tasks (sectionId remapped; open again). Returns the new list */
+    duplicate(listId) {
+      const src = S.get(listId);
+      if (!src || src.kind !== 'list') return null;
+      const maxOrder = S.lists().reduce((m, l) => Math.max(m, l.order || 0), 0);
+      const copy = S.put({ id: U.id('l'), kind: 'list', name: (src.name + ' (cópia)').slice(0, 80), color: src.color, order: maxOrder + 1, createdAt: Date.now(),
+        columns: Array.isArray(src.columns) ? src.columns.map(c => Object.assign({}, c)) : undefined, sortMode: src.sortMode || 'auto', sections: [] });
+      const map = {};
+      const secs = L.sections(listId).map(x => { const id = U.id('sec'); map[x.id] = id; return Object.assign({}, x, { id }); });
+      S.patch(copy.id, { sections: secs });
+      S.tasks().filter(t => t.listId === listId && !t.deleted && !t.parentId).forEach(t => {
+        const c = JSON.parse(JSON.stringify(t));
+        ['id', 'createdAt', 'updatedAt'].forEach(k => delete c[k]);
+        T_create(Object.assign(c, { listId: copy.id, sectionId: c.sectionId && map[c.sectionId] || null, done: false, doneAt: null, pomos: 0, attachments: [],
+          subtasks: (c.subtasks || []).map(x => Object.assign({}, x, { done: false })) }));
+      });
+      return S.get(copy.id);
+    }
+  });
+  const T_create = f => App.tasks.create(f);
 
   const DATES = ['any', 'overdue', 'today', 'tomorrow', 'next7', 'nodate', 'hasdate'];
   const cleanRules = r => {
@@ -2945,6 +3072,11 @@ const taskItems = id => {
   const add = ((8 - U.parseDate(today).getDay()) % 7) || 7; // next Monday, strictly after today
   const dates = [['Hoje', today], ['Amanhã', U.addDays(today, 1)], ['Próx. semana', U.addDays(today, add)], ['Sem data', null]];
   const lists = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }].concat(S.lists().map(l => ({ id: l.id, name: l.name, color: l.color })));
+  const secs = App.lists && App.lists.sections ? App.lists.sections(t.listId) : [];
+  const cur = secs.some(x => x.id === t.sectionId) ? t.sectionId : null;
+  const secItems = secs.length ? [{ label: 'Mover para seção', icon: 'folder', submenu: [{ id: null, name: 'Sem seção' }].concat(secs).map(x => ({
+    label: x.name, checked: cur === x.id, disabled: cur === x.id,
+    onClick() { T.setSection(id, x.id); ui.toast('Tarefa movida para “' + x.name + '”'); } })) }] : [];
   return [
     { label: 'Abrir', icon: 'chevron-right', onClick() { ui.openTask(id); } },
     { label: t.done ? 'Reabrir' : 'Concluir', icon: 'check', onClick() { (ui.toggleTask || T.toggle)(id); } },
@@ -2955,6 +3087,9 @@ const taskItems = id => {
     { label: 'Mover para lista', icon: 'folder', submenu: lists.map(l => ({
       label: l.name, icon: l.icon, dot: l.color, checked: t.listId === l.id && !t.parentId, disabled: t.listId === l.id && !t.parentId,
       onClick() { T.update(id, { listId: l.id, parentId: null }); ui.toast('Tarefa movida para “' + l.name + '”'); } })) },
+    { label: 'Adicionar subtarefa', icon: 'subtask', onClick() { if (ui.addSubtaskInline) ui.addSubtaskInline(id); else ui.openTask(id); } },
+  ].concat(secItems, [
+    { label: 'Tornar subtarefa de…', icon: 'subtask', onClick() { if (ui.makeSubtaskDialog) ui.makeSubtaskDialog(id); } },
     { label: 'Iniciar foco', icon: 'timer', onClick() { ui.focusTaskId = id; ui.navigate('#focus'); } },
     { label: 'Duplicar', icon: 'copy', onClick() {
       const c = JSON.parse(JSON.stringify(S.get(id) || t));
@@ -2969,7 +3104,7 @@ const taskItems = id => {
       if (ui.trashTask) ui.trashTask(id);
       else { T.trash(id); ui.toast('Tarefa movida para a lixeira', { actionLabel: 'Desfazer', action() { T.restore(id); } }); }
     } }
-  ];
+  ]);
 };
 
 const noteItems = id => {
@@ -3051,12 +3186,37 @@ const listItems = id => {
   if (!l || l.kind !== 'list') return null;
   return [
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameList) ui.renameList(id); } },
+    { label: 'Adicionar seção', icon: 'plus', onClick() { if (ui.addSectionInline) ui.addSectionInline(id); } },
+    { label: 'Duplicar lista', icon: 'copy', onClick() {
+      const c = App.lists.duplicate(id);
+      if (c) { ui.navigate(listHash(c.id)); ui.toast('Lista duplicada'); }
+    } },
     { label: 'Cor', icon: 'dot', submenu: [
       { row: true, label: 'Cor da lista', cols: 4, swatch: true, options: App.LIST_COLORS.map((c, i) => ({
         label: 'Cor ' + (i + 1), color: c, active: l.color === c, onClick() { S.patch(id, { color: c }); } })) }
     ] },
     { sep: true },
     { label: 'Excluir', icon: 'trash', danger: true, onClick() { if (ui.deleteList) ui.deleteList(id); } }
+  ];
+};
+
+const sectionItems = (listId, secId) => {
+  const L = App.lists;
+  if (!L || !L.sections) return null;
+  const secs = L.sections(listId), i = secs.findIndex(x => x.id === secId);
+  if (secId && i < 0) return null;
+  const add = { label: 'Adicionar tarefa', icon: 'plus', onClick() { if (ui.addTaskInSection) ui.addTaskInSection(listId, secId || null); } };
+  if (!secId) return [add];
+  return [
+    add,
+    { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameSectionInline) ui.renameSectionInline(listId, secId); } },
+    { label: 'Mover acima', icon: 'chevron-down', disabled: i <= 0, onClick() { L.moveSection(listId, secId, -1); } },
+    { label: 'Mover abaixo', icon: 'chevron-down', disabled: i >= secs.length - 1, onClick() { L.moveSection(listId, secId, 1); } },
+    { sep: true },
+    { label: 'Excluir seção', icon: 'trash', danger: true, onClick() {
+      const info = L.removeSection(listId, secId);
+      if (info) ui.toast('Seção “' + info.section.name + '” excluída', { actionLabel: 'Desfazer', action() { L.restoreSection(listId, info); } });
+    } }
   ];
 };
 
@@ -3072,7 +3232,13 @@ const filterItems = id => {
 };
 
 const describe = host => {
-  const kind = host.dataset.ctxKind, id = host.dataset.ctxId, rec = S.get(id);
+  const kind = host.dataset.ctxKind, id = host.dataset.ctxId;
+  if (kind === 'section') {
+    const sid = host.dataset.ctxSec || '', items = sectionItems(id, sid);
+    const nm = sid ? ((App.lists.sections(id).find(x => x.id === sid) || {}).name || 'Seção') : 'Sem seção';
+    return items ? { items, title: nm } : null;
+  }
+  const rec = S.get(id);
   if (!rec) return null;
   let items = null, title = rec.title || rec.name || '';
   if (kind === 'task') { items = taskItems(id); title = title || 'Sem título'; }
@@ -3633,6 +3799,85 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .fl-err:empty{display:none}
 .fl-none{font-size:13px;color:var(--mute)}
 .fl-sw{display:flex;flex-wrap:wrap;gap:0}
+
+/* ============ v5: list header, sections, inline creation, subtasks in rows ============ */
+.lh{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-height:44px;margin:2px 0 4px;padding:0 2px}
+.lh .sb-dot{width:12px;height:12px;margin:0 2px}
+.lh-name{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lh-cnt{flex:none;white-space:nowrap}
+.lh .btn{flex:none}
+@media (max-width:480px){.lh-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.lh .btn.sm{min-width:40px;padding:0 8px}.lh-done{font-size:12px!important}}
+.lh-sp{flex:1}
+.lh .btn.sm{min-height:36px;font-size:13px;padding:0 10px}
+.lh-more{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute)}
+.lh-more:hover,.lh-more[aria-expanded=true]{background:var(--hover);color:var(--ink)}
+.sec{margin-top:6px}
+.sec.nohd{margin-top:0}
+.sec-hd{display:flex;align-items:center;gap:2px;margin-top:8px;border-radius:8px}
+.sec-hd:hover{background:var(--hover)}
+.sec-tg{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 4px;border:0;border-radius:8px;background:none;color:var(--ink);font-weight:700;font-size:14px;text-align:left}
+.sec-tg .ic{flex:none;width:16px;height:16px;color:var(--mute);transition:transform .15s}
+.sec-tg[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.sec-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-add,.sec-more{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute)}
+.sec-add:hover,.sec-more:hover,.sec-more[aria-expanded=true]{background:var(--bg);color:var(--ink)}
+.sec-add .ic,.sec-more .ic{width:18px;height:18px}
+.sec-hd>.inl-in{margin:2px 4px}
+.sec-rows{min-height:8px;border-radius:6px}
+.sec-empty{padding:8px 12px 10px;font-size:13px;color:var(--mute)}
+.sec.sec-drop>.sec-rows,.sec.sec-drop>.sec-hd{background:var(--accent-soft)}
+.sec-inl,.sec-new{display:flex;align-items:center;gap:6px;padding:2px 6px 2px 10px;border-bottom:1px solid var(--line)}
+.sec-inl .ic,.sec-new .ic,.subrow.add .ic{flex:none;width:18px;height:18px;color:var(--mute)}
+.sec-new{margin-top:10px;border:1px dashed var(--line);border-radius:8px}
+input.inl-in{flex:1;min-width:0;min-height:40px!important;padding:4px 8px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+input.inl-in:focus-visible{outline:none}
+.sec-hd input.inl-in{border:1px solid var(--accent)!important;background:var(--bg)!important;border-radius:8px!important}
+.sec-addend{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--mute);font-weight:600;font-size:14px;text-align:left}
+.sec-addend:hover{background:var(--hover);color:var(--ink)}
+.sec-addend .ic{width:18px;height:18px}
+.qa-prev .chip.sub{border-color:var(--accent)}
+.qa.qa-sub .qa-box{margin-left:26px;border-style:dashed}
+/* inline subtasks under a row */
+.sub-tg{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:32px;margin:4px 76px 0 0;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:13px;font-weight:700}
+.sub-tg:hover{background:var(--hover);color:var(--ink)}
+.sub-tg .ic{width:14px;height:14px;transition:transform .15s}
+.sub-tg[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.radd{position:absolute;right:40px;top:4px;z-index:1;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:var(--bg);box-shadow:0 0 0 1px var(--line);color:var(--mute);opacity:0;cursor:pointer}
+.radd .ic{width:18px;height:18px}
+.trow:hover>.radd,.trow:focus-within>.radd,.radd:focus-visible{opacity:1}
+.radd:hover{color:var(--ink)}
+.trow.hasadd:not(.trash)>.tmain{padding-right:76px}
+.trow.haspanel{flex-wrap:wrap}
+.trow.haspanel>.tmain{flex:1 1 0;min-width:0}
+.subpanel{flex:0 0 100%;order:9;margin:0 0 6px 40px;padding:0 8px 0 0;border-left:2px solid var(--line)}
+.subrow{display:flex;align-items:center;gap:2px;min-height:36px;padding-left:4px}
+.subrow .tcheck{width:34px;height:34px}
+.subrow.done .subt{color:var(--mute);text-decoration:line-through}
+.subt{flex:1;min-width:0;min-height:34px;padding:0 6px;border:0;background:none;text-align:left;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subrow.add{padding-left:10px}
+.sub-addbtn{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:13px;font-weight:600}
+.sub-addbtn:hover{background:var(--hover);color:var(--ink)}
+.sub-addbtn .ic{width:16px;height:16px}
+@media (hover:none){
+  .radd{display:none}
+  .trow.hasadd:not(.trash)>.tmain{padding-right:6px}
+  .sub-tg{margin-right:6px}
+  .sub-tg,.sec-add,.sec-more,.lh-more{min-height:40px;min-width:40px}
+}
+/* detail: ‹ › + subtasks editor */
+.dt-navs{margin-left:auto;display:flex;gap:2px}
+.dt-nav .ic.up{transform:rotate(90deg)}
+.dt-nav .ic.dn{transform:rotate(90deg)}
+.dt-nav[disabled]{opacity:.35}
+.st-hd{flex:none;width:24px;height:36px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--mute);cursor:grab;touch-action:none}
+.st-hd .ic{width:14px;height:14px}
+.sub-row{position:relative}
+.sub-row.dragging{z-index:5;background:var(--panel);box-shadow:var(--shadow)}
+.sub-row.drop-above{box-shadow:0 -2px 0 0 var(--accent)}
+.sub-row.drop-below{box-shadow:0 2px 0 0 var(--accent)}
+.st-conv .ic{width:16px;height:16px}
+input.ms-in{width:100%;margin-bottom:10px}
+.mv-none{padding:8px 10px;color:var(--mute);font-size:14px}
 </style>
 <script>'use strict';{
 /* Minhas Tarefas - Tasks module: sidebar, list view, task detail. Talks to the rest only through window.App. */
@@ -4257,6 +4502,7 @@ function updatePreview() {
   if (qaPrev.hidden) return;
   const p = App.parseQuickAdd(text, qaCtx());
   const chip = (cls, kids, color) => { const c = h('span', 'chip ' + cls, kids); if (color) c.style.color = color; qaPrev.append(c); };
+  if (qaAsSub && chainTarget()) { chip('accent sub', [ico('subtask'), 'subtarefa de ' + (chainTarget().title || 'Sem título')]); return; }
   if (p.due) chip('accent', [ico('calendar'), U.dueLabel(p.due, p.time)]);
   if (p.priority) { const pr = prioOf(p.priority); chip('', [ico('flag'), pr.label], pr.color); }
   const tags = p.tags.slice();
@@ -4278,6 +4524,7 @@ function syncQaMode() {
 function quickAdd() {
   const r = ui.route, parent = r.noteId ? S.get(r.noteId) : null;
   if (r.noteId && (!parent || parent.deleted)) return;
+  const fixed = !ui.search && !r.noteId ? curListId() : null; // a list view pins the list: no "~list" jumps
   if (curMode() === 'note') {
     const title = qaInput.value.trim();
     if (!title) return;
@@ -4289,26 +4536,119 @@ function quickAdd() {
   } else {
     const p = App.parseQuickAdd(qaInput.value, qaCtx());
     if (!p.title) return;
-    const tags = p.tags.slice();
-    if (r.tag && !tags.includes(r.tag)) tags.push(r.tag);
-    const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags, listId: p.listId };
-    if (parent) { f.listId = parent.listId; f.parentId = parent.id; }
-    T.create(f);
+    const chainParent = qaAsSub && lastQaId && S.get(lastQaId) && !S.get(lastQaId).deleted ? S.get(lastQaId) : null;
+    if (chainParent) {
+      T.addSubtask(chainParent.id, p.title);
+      subOpen.add(chainParent.id);
+    } else {
+      qaAsSub = false;
+      const tags = p.tags.slice();
+      if (r.tag && !tags.includes(r.tag)) tags.push(r.tag);
+      const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags, listId: fixed || p.listId };
+      if (parent) { f.listId = parent.listId; f.parentId = parent.id; }
+      const t = T.create(f);
+      lastQaId = t ? t.id : null;
+    }
   }
   qaInput.value = '';
   updatePreview();
-  qaInput.focus();
+  qaInput.focus({ preventScroll: true });
+  reveal(qaInput);
 }
+const chainTarget = () => { const t = lastQaId && S.get(lastQaId); return t && !t.deleted && t.kind === 'task' ? t : null; };
+function qaKeydown(e) {
+  if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (!e.shiftKey && curMode() === 'task' && qaInput.value.trim()) {
+      if (!chainTarget()) return; // nothing to attach to: normal Tab
+      e.preventDefault(); qaAsSub = true; updatePreview(); syncQaSub();
+    } else if (e.shiftKey && qaAsSub) {
+      e.preventDefault(); qaAsSub = false; updatePreview(); syncQaSub();
+    }
+  } else if (e.key === 'Escape') {
+    if (document.activeElement !== qaInput) return;
+    e.preventDefault(); e.stopPropagation();
+    qaAsSub = false; lastQaId = null; qaInput.value = ''; updatePreview(); syncQaSub();
+    qaInput.blur();
+  }
+}
+function syncQaSub() { if (qaForm) qaForm.classList.toggle('qa-sub', !!qaAsSub && !!chainTarget() && curMode() === 'task'); }
 
+const searchScope = () => curListId(); // a list is its own space: searching inside it only finds its items
 const searchTasks = q => {
-  const f = fold(q).replace(/^#/, '');
-  return T.filter({}).filter(t => fold(t.title).includes(f) || fold(t.notes).includes(f) || t.tags.some(g => fold(g).includes(f)));
+  const f = fold(q).replace(/^#/, ''), sc = searchScope();
+  return T.filter({}).filter(t => (!sc || t.listId === sc) && (fold(t.title).includes(f) || fold(t.notes).includes(f) || t.tags.some(g => fold(g).includes(f))));
 };
 const searchNotes = q => {
   if (/^#/.test(q)) return [];
-  const f = fold(q);
-  return notesAll().filter(n => !n.deleted && (fold(n.title).includes(f) || fold(n.body).includes(f)));
+  const f = fold(q), sc = searchScope();
+  return notesAll().filter(n => !n.deleted && (!sc || n.listId === sc) && (fold(n.title).includes(f) || fold(n.body).includes(f)));
 };
+
+
+/* ================================================================ v5: inline creation state, sub-panels, sections */
+const subOpen = new Set();     // task ids whose subtasks are expanded in the list
+let inl = null;                // inline input in the list: {type:'task', secId} | {type:'sub', taskId} | {type:'newsec'} | {type:'rename', secId}
+let inlFocus = false;          // focus the inline input after the next rebuild
+let lastQaId = null, qaAsSub = false; // quick-add chain: last created task + "next one is a subtask of it" mode
+let routeKey = '';
+const curListId = () => { const r = ui.route; return r.listId ? r.listId : (r.smart === 'inbox' ? 'inbox' : null); };
+const kbVisible = () => { try { return !!window.visualViewport; } catch (e) { return false; } };
+const reveal = el => { if (!el || !el.scrollIntoView) return; const go = () => { try { el.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } }; go(); if (ui.isMobile && ui.isMobile()) setTimeout(go, 300); };
+const openInl = (v) => { inl = v; inlFocus = true; redraw(); };
+const closeInl = () => { if (!inl) return; inl = null; inlFocus = false; redraw(); };
+function startSubAdd(taskId) { const t = S.get(taskId); if (!t) return; subOpen.add(taskId); openInl({ type: 'sub', taskId }); }
+ui.addSubtaskInline = id => { const t = S.get(id); if (t && t.kind === 'task' && !t.deleted) { if (ui.route.view !== 'list') ui.navigate(listHash(t.listId)); startSubAdd(id); } };
+ui.addSectionInline = listId => { if (!listId) return; if (curListId() !== listId) ui.navigate(listHash(listId)); openInl({ type: 'newsec' }); };
+ui.addTaskInSection = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); if (secId) L.toggleSection(listId, secId, false); openInl({ type: 'task', secId: secId || null }); };
+ui.renameSectionInline = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); openInl({ type: 'rename', secId }); };
+const L = App.lists;
+
+/** Inline text input (Enter submits, Esc closes). keep:true -> stays open after Enter so the next item can be typed. */
+function inlInput(o) {
+  const i = h('input', 'inl-in', null, { type: 'text', placeholder: o.ph, 'aria-label': o.label || o.ph, 'data-fk': 'inl', autocomplete: 'off', maxlength: '300', enterkeyhint: 'done' });
+  if (o.value) i.value = o.value;
+  i.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      const v = i.value.trim();
+      if (!v) { closeInl(); return; }
+      i.value = '';
+      o.onSubmit(v);
+      if (!o.keep) { inl = null; inlFocus = false; redraw(); }
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeInl(); }
+  });
+  i.addEventListener('focus', () => reveal(i));
+  i.addEventListener('blur', () => setTimeout(() => { if (i.isConnected && document.activeElement !== i && !i.value.trim() && inl) closeInl(); }, 150));
+  return i;
+}
+
+/** Parse a line like the main quick-add does (date, priority, #tag...) and create the task in `listId`/`secId`. */
+function createFromText(text, listId, secId) {
+  const p = App.parseQuickAdd(text, { listId: listId === 'inbox' ? undefined : listId });
+  const title = p.title || text.trim();
+  if (!title) return null;
+  const f = { title, due: p.due, time: p.time, priority: p.priority, tags: p.tags, listId: listId || 'inbox', sectionId: secId || null };
+  return T.create(f);
+}
+
+function buildSubPanel(t, adding) {
+  const box = h('div', 'subpanel', null, { role: 'list', 'aria-label': 'Subtarefas de ' + (t.title || 'Sem título') });
+  (t.subtasks || []).forEach(sb => {
+    const cb = h('button', 'tcheck sm', ico('check'), { type: 'button', role: 'checkbox', 'aria-checked': String(!!sb.done), 'data-fk': t.id + ':' + sb.id, 'aria-label': (sb.done ? 'Reabrir subtarefa: ' : 'Concluir subtarefa: ') + sb.title });
+    cb.addEventListener('click', e => { e.stopPropagation(); const cur = S.get(t.id); if (cur) T.update(t.id, { subtasks: cur.subtasks.map(x => x.id === sb.id ? Object.assign({}, x, { done: !x.done }) : x) }); });
+    const tx = h('button', 'subt', sb.title || 'Sem título', { type: 'button', 'aria-label': 'Abrir tarefa: ' + (t.title || 'Sem título') });
+    tx.addEventListener('click', () => ui.openTask(t.id));
+    box.append(h('div', 'subrow' + (sb.done ? ' done' : ''), [cb, tx], { role: 'listitem', 'data-sub': sb.id }));
+  });
+  if (adding) {
+    box.append(h('div', 'subrow add', [ico('plus'), inlInput({ ph: 'Nova subtarefa', label: 'Nova subtarefa de ' + (t.title || 'Sem título'), keep: true, onSubmit: v => { T.addSubtask(t.id, v); } })]));
+  } else {
+    const b = h('button', 'sub-addbtn', [ico('plus'), 'Adicionar subtarefa'], { type: 'button', 'data-fk': t.id + ':sa' });
+    b.addEventListener('click', () => startSubAdd(t.id));
+    box.append(b);
+  }
+  return box;
+}
 
 /** Task row. depth > 0 indents it inside a note tree. */
 function rowFor(t, depth, opts) {
@@ -4335,7 +4675,6 @@ function rowFor(t, depth, opts) {
     m('', [d, T.listName(t.listId)]);
   }
   t.tags.forEach(g => meta.push(h('span', 'chip', '#' + g)));
-  if (t.subtasks.length) m('', [ico('subtask'), t.subtasks.filter(s => s.done).length + '/' + t.subtasks.length], 'Subtarefas');
   if ((t.notes || '').trim()) m('', ico('note'), 'Tem notas');
   if (t.pomos > 0) m('', [ico('timer'), t.pomos], plural(t.pomos, 'pomodoro', 'pomodoros'));
 
@@ -4357,13 +4696,27 @@ function rowFor(t, depth, opts) {
       kids.push(badge);
     }
   }
+  const subs = t.subtasks || [], open = subs.length > 0 && subOpen.has(t.id), adding = !!inl && inl.type === 'sub' && inl.taskId === t.id;
+  if (subs.length) {
+    const tg = h('button', 'sub-tg', [ico('chevron-down'), subs.filter(x => x.done).length + '/' + subs.length], {
+      type: 'button', 'aria-expanded': String(open || adding), 'data-fk': t.id + ':s', title: 'Subtarefas',
+      'aria-label': (open ? 'Recolher' : 'Expandir') + ' subtarefas: ' + (t.title || 'Sem título') + ', ' + subs.filter(x => x.done).length + ' de ' + subs.length + ' concluídas'
+    });
+    tg.addEventListener('click', () => { if (open) subOpen.delete(t.id); else subOpen.add(t.id); if (adding) inl = null; redraw(); });
+    kids.push(tg);
+  }
   kids.push(moreBtn(t.title || 'Sem título', t.id + ':x'));
-  const row = h('div', 'trow' + (t.done ? ' done' : '') + (sel ? ' sel' : '') + (depth ? ' ind' : '') + (badge ? ' hasnote' : ''), kids,
+  const addBtn = h('button', 'radd', ico('plus'), { type: 'button', 'data-fk': t.id + ':a', 'aria-label': 'Adicionar subtarefa: ' + (t.title || 'Sem título'), title: 'Adicionar subtarefa' });
+  addBtn.addEventListener('click', () => startSubAdd(t.id));
+  kids.push(addBtn);
+  if (open || adding) kids.push(buildSubPanel(t, adding));
+  const row = h('div', 'trow hasadd' + (t.done ? ' done' : '') + (sel ? ' sel' : '') + (depth ? ' ind' : '') + (badge ? ' hasnote' : '') + (open || adding ? ' haspanel' : ''), kids,
     { role: 'listitem', 'data-id': t.id, 'data-ctx-kind': 'task', 'data-ctx-id': t.id });
   if (depth) row.style.setProperty('--d', depth);
   if (opts && opts.handle) {
     const hd = h('button', 'rhandle', ico('drag'), { type: 'button', 'data-fk': t.id + ':h', 'aria-label': 'Reordenar: ' + (t.title || 'Sem título') + '. Arraste, ou use as setas para cima e para baixo.', title: 'Arraste para reordenar' });
-    bindDrag(hd, row, t);
+    if (opts.secRow) bindSecDrag(hd, row, t, opts.seq);
+    else bindDrag(hd, row, t);
     row.insertBefore(hd, row.firstChild);
   }
   return row;
@@ -4386,6 +4739,21 @@ function bindDrag(hd, row, t) {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     const seq = manualTasks, i = seq.findIndex(x => x.id === t.id), to = i + (e.key === 'ArrowUp' ? -1 : 1);
+    if (i < 0 || to < 0 || to >= seq.length) return;
+    if (moveInOrder(seq, t.id, to)) live((t.title || 'Tarefa') + ': posição ' + (to + 1) + ' de ' + seq.length);
+  });
+}
+function bindSecDrag(hd, row, t, seqFn) {
+  hd.addEventListener('pointerdown', e => {
+    if (dragging || (e.button != null && e.button > 0)) return;
+    e.preventDefault();
+    startSecDrag(e, row, t, hd);
+  });
+  hd.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (sortModeOf(t.listId) !== 'manual') { live('Ative a ordem manual para reordenar dentro da seção'); return; }
+    const seq = seqFn().slice().sort(byOrder), i = seq.findIndex(x => x.id === t.id), to = i + (e.key === 'ArrowUp' ? -1 : 1);
     if (i < 0 || to < 0 || to >= seq.length) return;
     if (moveInOrder(seq, t.id, to)) live((t.title || 'Tarefa') + ': posição ' + (to + 1) + ' de ' + seq.length);
   });
@@ -4551,6 +4919,161 @@ function filterBar(f, n) {
   return h('div', 'fv-bar', chips.concat(h('span', 'tv-cnt', plural(n, 'tarefa', 'tarefas')), edit));
 }
 
+
+/* ---------------------------------------------------------------- v5: list header + sections */
+const hasSections = lid => L.sections(lid).length > 0 || (!!inl && inl.type === 'newsec');
+const secIdOf = (t, secs) => (t.sectionId && secs.some(x => x.id === t.sectionId) ? t.sectionId : null);
+
+function buildListHeader(lid, pending, doneCount) {
+  const isInboxL = lid === 'inbox', rec = isInboxL ? null : S.get(lid);
+  const dot = h('span', 'sb-dot'); dot.style.setProperty('--dot', T.listColor(lid));
+  const kids = [dot, h('h2', 'lh-name', T.listName(lid)), h('span', 'tv-cnt lh-cnt', plural(pending, 'pendente', 'pendentes')), h('span', 'lh-sp')];
+  if (doneCount) {
+    const shown = !isColl('done');
+    const b = h('button', 'btn sm ghost lh-done', (shown ? 'Ocultar' : 'Mostrar') + ' concluídas (' + doneCount + ')', { type: 'button', 'aria-pressed': String(shown), 'data-fk': 'lh-done' });
+    b.addEventListener('click', () => { coll.done = shown; redraw(); });
+    kids.push(b);
+  }
+  const add = h('button', 'btn sm lh-addsec', [ico('plus'), h('span', 'lh-lbl', 'Adicionar seção')], { type: 'button', 'data-fk': 'lh-addsec', 'aria-label': 'Adicionar seção' });
+  add.addEventListener('click', () => ui.addSectionInline(lid));
+  kids.push(add);
+  if (rec) kids.push(h('button', 'lh-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'lh-more', 'aria-label': 'Mais opções da lista: ' + rec.name, 'aria-haspopup': 'menu' }));
+  const attrs = { 'data-list-header': lid };
+  if (rec) { attrs['data-ctx-kind'] = 'list'; attrs['data-ctx-id'] = lid; }
+  return h('div', 'lh', kids, attrs);
+}
+
+function buildSectionGroup(lid, sec, secs, undone, done, mode) {
+  const id = sec ? sec.id : '';
+  const key = sec ? sec.id : 'nosec:' + lid;
+  const collapsed = sec ? !!sec.collapsed : !!coll[key];
+  const mine = undone.filter(t => (secIdOf(t, secs) || '') === id);
+  mine.sort(mode === 'manual' ? byOrder : (a, b) => 0); // auto: keep T.filter order (due/time/priority/order)
+  const myDone = !isColl('done') ? done.filter(t => (secIdOf(t, secs) || '') === id) : [];
+  const el = h('section', 'sec' + (collapsed ? ' collapsed' : ''), null, { 'data-sec': id });
+  const renaming = !!inl && inl.type === 'rename' && inl.secId === id && !!sec;
+  const tg = renaming
+    ? inlInput({ ph: 'Nome da seção', value: sec.name, onSubmit: v => { L.renameSection(lid, id, v); } })
+    : h('button', 'sec-tg', [ico('chevron-down'), h('span', 'sec-nm', sec ? sec.name : 'Sem seção'), h('span', 'tv-cnt', mine.length)],
+      { type: 'button', 'aria-expanded': String(!collapsed), 'data-fk': 'sec:' + (id || 'none') });
+  if (!renaming) tg.addEventListener('click', () => { if (sec) L.toggleSection(lid, id); else { coll[key] = !collapsed; redraw(); } });
+  const label = sec ? sec.name : 'Sem seção';
+  const plus = h('button', 'sec-add', ico('plus'), { type: 'button', 'data-fk': 'secadd:' + (id || 'none'), 'aria-label': 'Adicionar tarefa em ' + label, title: 'Adicionar tarefa nesta seção' });
+  plus.addEventListener('click', () => ui.addTaskInSection(lid, id || null));
+  const hdKids = [tg, plus];
+  if (sec) hdKids.push(h('button', 'sec-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'secmore:' + id, 'aria-label': 'Mais opções da seção: ' + label, 'aria-haspopup': 'menu' }));
+  el.append(h('div', 'sec-hd', hdKids, { 'data-ctx-kind': 'section', 'data-ctx-id': lid, 'data-ctx-sec': id }));
+  if (!collapsed) {
+    const rows = h('div', 'sec-rows', null, { role: 'list', 'data-sec': id });
+    const handle = true;
+    mine.forEach(t => rows.append(rowFor(t, 0, { handle, seq: () => mine, secRow: true })));
+    myDone.forEach(t => rows.append(rowFor(t, 0)));
+    if (inl && inl.type === 'task' && (inl.secId || '') === id) {
+      rows.append(h('div', 'sec-inl', [ico('plus'), inlInput({ ph: 'Nova tarefa em ' + label, label: 'Nova tarefa em ' + label, keep: true, onSubmit: v => { createFromText(v, lid, id || null); } })]));
+    }
+    if (!mine.length && !myDone.length && !(inl && inl.type === 'task' && (inl.secId || '') === id)) rows.append(h('div', 'sec-empty', sec ? 'Sem tarefas. Arraste uma tarefa para cá.' : 'Nenhuma tarefa sem seção.'));
+    el.append(rows);
+  }
+  return el;
+}
+
+function buildSections(frag, lid, undone, done) {
+  const secs = L.sections(lid), mode = sortModeOf(lid);
+  const g0 = buildSectionGroup(lid, null, secs, undone, done, mode);
+  if (!secs.length) { const hd = g0.querySelector('.sec-hd'); if (hd) hd.remove(); g0.classList.add('nohd'); } // no sections yet: plain list, no header
+  frag.append(g0);
+  secs.forEach(sec => frag.append(buildSectionGroup(lid, sec, secs, undone, done, mode)));
+  if (inl && inl.type === 'newsec') {
+    frag.append(h('div', 'sec-new', [ico('plus'), inlInput({ ph: 'Nome da nova seção', onSubmit: v => { L.addSection(lid, v); } })]));
+  } else {
+    const b = h('button', 'sec-addend', [ico('plus'), 'Adicionar seção'], { type: 'button', 'data-fk': 'sec-addend' });
+    b.addEventListener('click', () => ui.addSectionInline(lid));
+    frag.append(b);
+  }
+}
+
+/* drag a task between sections / within a section (pointer events: mouse and touch, on the handle) */
+let secDrag = false;
+function orderAt(rest, idx) {
+  const prev = rest[idx - 1], next = rest[idx];
+  if (!prev && !next) return Date.now();
+  if (!prev) return (next.order || 0) - 1000;
+  if (!next) return (prev.order || 0) + 1000;
+  const o = ((prev.order || 0) + (next.order || 0)) / 2;
+  if (o > prev.order && o < next.order) return o;
+  const base = rest[0].order || 0;
+  rest.forEach((t, i) => { const v = base + (i < idx ? i : i + 1) * 1000; if (t.order !== v) T.update(t.id, { order: v }); });
+  return base + idx * 1000;
+}
+function startSecDrag(e, row, t, hd) {
+  const startY = e.clientY, sp = scrollParent(content), startScroll = sp.scrollTop;
+  let curY = startY, raf = 0, tgt = null, idx = 0;
+  secDrag = true; dragging = true;
+  row.classList.add('dragging'); document.body.classList.add('is-dragging');
+  try { hd.setPointerCapture(e.pointerId); } catch (x) { /* not supported */ }
+  const secEls = () => Array.from(content.querySelectorAll('.sec'));
+  const clear = () => {
+    content.querySelectorAll('.drop-above,.drop-below,.sec-drop').forEach(x => x.classList.remove('drop-above', 'drop-below', 'sec-drop'));
+  };
+  const update = () => {
+    row.style.transform = 'translateY(' + (curY - startY + (sp.scrollTop - startScroll)) + 'px)';
+    const rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
+    const els = secEls();
+    tgt = null;
+    for (const el of els) { const r = el.getBoundingClientRect(); if (mid >= r.top && mid <= r.bottom) { tgt = el; break; } }
+    if (!tgt && els.length) { const f = els[0].getBoundingClientRect(); tgt = mid < f.top ? els[0] : els[els.length - 1]; }
+    clear();
+    if (!tgt) return;
+    tgt.classList.add('sec-drop');
+    const rows = Array.from(tgt.querySelectorAll('.sec-rows > .trow')).filter(x => x !== row && !x.classList.contains('done'));
+    idx = rows.filter(o => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < mid; }).length;
+    if (rows.length) { if (idx < rows.length) rows[idx].classList.add('drop-above'); else rows[rows.length - 1].classList.add('drop-below'); }
+  };
+  const tick = () => {
+    const r = sp === document.scrollingElement || sp === document.documentElement ? { top: 0, bottom: window.innerHeight } : sp.getBoundingClientRect();
+    const sv = curY < r.top + 56 ? -14 : curY > r.bottom - 56 ? 14 : 0;
+    if (sv) { const before = sp.scrollTop; sp.scrollTop += sv; if (sp.scrollTop !== before) update(); }
+    raf = requestAnimationFrame(tick);
+  };
+  const onMove = ev => { curY = ev.clientY; update(); };
+  const finish = commit => {
+    document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey, true);
+    cancelAnimationFrame(raf);
+    const target = tgt, at = idx;
+    clear();
+    row.classList.remove('dragging'); row.style.transform = ''; document.body.classList.remove('is-dragging');
+    dragging = false; secDrag = false;
+    if (commit && target) moveTaskTo(t.id, target.dataset.sec || null, at);
+    redraw();
+  };
+  const onUp = () => finish(true), onCancel = () => finish(false);
+  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+  document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey, true);
+  raf = requestAnimationFrame(tick);
+  update();
+}
+/** put a task in section `secId` of its list at visible position `idx` (manual order is updated in manual mode) */
+function moveTaskTo(taskId, secId, idx) {
+  const t = S.get(taskId);
+  if (!t) return false;
+  const lid = t.listId, secs = L.sections(lid);
+  const before = secIdOf(t, secs);
+  if ((before || null) !== (secId || null)) T.setSection(taskId, secId || null);
+  if (sortModeOf(lid) === 'manual') {
+    const rest = T.filter(lid === 'inbox' ? { smart: 'inbox' } : { listId: lid }).filter(x => !x.done && x.id !== taskId && (secIdOf(x, secs) || null) === (secId || null)).sort(byOrder);
+    const ord = orderAt(rest, Math.max(0, Math.min(rest.length, idx)));
+    if (ord !== t.order) T.update(taskId, { order: ord });
+  }
+  if ((before || null) !== (secId || null)) {
+    const nm = secId ? (secs.find(x => x.id === secId) || {}).name : 'Sem seção';
+    live((t.title || 'Tarefa') + ' movida para ' + nm);
+  }
+  return true;
+}
+ui.moveTaskToSection = (taskId, secId) => moveTaskTo(taskId, secId || null, 1e9);
+
 function buildContent(tasks, q) {
   const r = ui.route, frag = document.createDocumentFragment();
   if (r.filterId && !q) {
@@ -4586,13 +5109,19 @@ function buildContent(tasks, q) {
   }
   const undone = tasks.filter(t => !t.done), done = tasks.filter(t => t.done);
   const lid = routeListId(), top = lid ? App.notes.topLevel(lid) : [];
+  const hdrList = curListId();
+  if (hdrList) frag.append(buildListHeader(hdrList, (T.counts()[hdrList] || 0), done.length));
   if (top.length) {
     frag.append(buildNotesSection('notes', 'Notas', top.length, rows => appendTree(rows, top, 0)));
   }
-  if (!undone.length && !top.length) {
+  if (!undone.length && !top.length && !(lid && hasSections(lid))) {
     frag.append(emptyMsg(lid && !done.length ? 'Lista vazia. Adicione uma tarefa ou uma nota.' : r.listId ? 'Esta lista está vazia.' : r.filterId ? 'Nenhuma tarefa corresponde a este filtro.' : r.tag ? 'Nenhuma tarefa com esta etiqueta.' : (EMPTY[r.smart] || EMPTY.all), !!done.length));
   }
   const manualList = !q && (r.listId || r.smart === 'inbox') ? (r.listId || 'inbox') : null;
+  if (manualList && hasSections(manualList)) {
+    buildSections(frag, manualList, undone, done);
+    return frag;
+  }
   if (manualList && sortModeOf(manualList) === 'manual') {
     manualTasks = undone.slice().sort(byOrder);
     if (manualTasks.length) frag.append(buildSection('manual', 'Tarefas', manualTasks, '', t => rowFor(t, 0, { handle: true })));
@@ -4669,6 +5198,51 @@ ui.noteQuickAdd = (id, mode) => {
   pendingQa = true; setTimeout(() => { pendingQa = false; }, 1500);
   ui.openNote(id);
 };
+
+/** "Tornar subtarefa de…": simple search dialog listing open tasks; the chosen one receives this task as a checklist item. */
+function openMakeSubDialog(task) {
+  const prev = document.activeElement;
+  const host = h('div', 'dialog np-move');
+  const card = h('div', 'dialog-card np-card', null, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ms-title' });
+  const inp = h('input', 'ms-in', null, { type: 'text', placeholder: 'Buscar tarefa…', 'aria-label': 'Buscar tarefa', autocomplete: 'off' });
+  const list = h('div', 'mv-list', null, { role: 'list' });
+  const close = () => { host.remove(); if (prev && prev.focus && document.contains(prev)) prev.focus(); };
+  const draw = () => {
+    const f = fold(inp.value).trim();
+    list.textContent = '';
+    const cands = S.tasks().filter(t => !t.deleted && t.id !== task.id && (!f || fold(t.title).includes(f)))
+      .sort((a, b) => (a.listId === task.listId ? 0 : 1) - (b.listId === task.listId ? 0 : 1) || (a.done ? 1 : 0) - (b.done ? 1 : 0)).slice(0, 40);
+    if (!cands.length) list.append(h('p', 'mv-none', 'Nenhuma tarefa encontrada.'));
+    cands.forEach(t => {
+      const dot = h('span', 'sb-dot'); dot.style.setProperty('--dot', T.listColor(t.listId));
+      const b = h('button', 'mv-row', [dot, h('span', 'nt', t.title || 'Sem título'), h('small', '', T.listName(t.listId))], { type: 'button', role: 'listitem', 'data-task': t.id });
+      b.addEventListener('click', () => {
+        const sub = T.makeSubtask(task.id, t.id);
+        close();
+        if (!sub) { ui.toast('Não foi possível converter a tarefa'); return; }
+        if (ui.selectedTaskId === task.id) ui.closeTask();
+        subOpen.add(t.id);
+        ui.toast('Agora é subtarefa de “' + (t.title || 'Sem título') + '”', { actionLabel: 'Desfazer', action() {
+          T.restore(task.id);
+          const p = S.get(t.id);
+          if (p) T.update(t.id, { subtasks: p.subtasks.filter(x => x.id !== sub.id) });
+        } });
+      });
+      list.append(b);
+    });
+  };
+  inp.addEventListener('input', draw);
+  const cancel = h('button', 'btn ghost', 'Cancelar', { type: 'button' });
+  cancel.addEventListener('click', close);
+  card.append(h('h2', '', 'Tornar subtarefa de…', { id: 'ms-title' }), h('p', '', '“' + (task.title || 'Sem título') + '” vira uma subtarefa da tarefa escolhida.'), inp, list, h('div', 'dialog-actions', cancel));
+  host.append(card);
+  host.addEventListener('click', e => { if (e.target === host) close(); });
+  host.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } e.stopPropagation(); });
+  document.body.append(host);
+  draw();
+  inp.focus();
+}
+ui.makeSubtaskDialog = id => { const t = S.get(id); if (t && t.kind === 'task' && !t.deleted) openMakeSubDialog(t); };
 
 function deleteNote(id) {
   const n = S.get(id);
@@ -4825,6 +5399,58 @@ function syncSortMenu() {
 document.addEventListener('click', e => { if (SORT.menu && !SORT.menu.hidden && !(e.target.closest && e.target.closest('.sortwrap'))) setSortMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SORT.menu && !SORT.menu.hidden) { e.preventDefault(); setSortMenu(false); SORT.btn.focus(); } });
 
+
+/* ---------------------------------------------------------------- v5: keyboard navigation between rows + detail ‹ › */
+const visibleRows = () => (document.getElementById('view-list') && !document.getElementById('view-list').hidden && content
+  ? Array.from(content.querySelectorAll('.trow[data-id]:not(.trash)')) : []);
+const rowMains = () => visibleRows().map(r => r.querySelector(':scope > .tmain')).filter(Boolean);
+function navTask(delta) {
+  const rows = visibleRows().map(r => r.dataset.id), i = rows.indexOf(ui.selectedTaskId);
+  if (ui.selectedTaskId == null) return false;
+  const to = i + delta;
+  if (i < 0 || to < 0 || to >= rows.length) { live(to < 0 ? 'Primeira tarefa' : 'Última tarefa'); return false; }
+  ui.openTask(rows[to]);
+  return true;
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+  if (ui.selectedTaskId == null) return;
+  const dlg = document.getElementById('dialog');
+  if (dlg && !dlg.hidden && dlg.childNodes.length) return;
+  if (document.querySelector('.ctx-menu')) return;
+  let d = 0;
+  if (e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) d = e.key === 'ArrowDown' ? 1 : -1;
+  else if (!e.altKey && !isTyping(e.target) && (e.key === 'j' || e.key === 'J' || e.key === 'k' || e.key === 'K')) d = /j/i.test(e.key) ? 1 : -1;
+  if (!d) return;
+  e.preventDefault();
+  navTask(d);
+});
+function listKeydown(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const el = e.target;
+  if (!el || !el.classList || !el.classList.contains('tmain')) return;
+  const id = el.closest('.trow') && el.closest('.trow').dataset.id;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const mains = rowMains(), i = mains.indexOf(el), to = i + (e.key === 'ArrowDown' ? 1 : -1);
+    e.preventDefault();
+    if (i >= 0 && to >= 0 && to < mains.length) { mains[to].focus(); reveal(mains[to]); }
+  } else if (e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    if (id) toggleTask(id);
+  }
+}
+function listKeyup(e) { if ((e.key === ' ' || e.key === 'Spacebar') && e.target && e.target.classList && e.target.classList.contains('tmain')) e.preventDefault(); }
+
+/** Create an empty sibling task (same list / section / note) right after `id` and open it with the title focused. */
+function newSibling(id) {
+  const cur = S.get(id);
+  if (!cur) return null;
+  const t = T.create({ title: '', listId: cur.listId, sectionId: cur.sectionId || null, parentId: cur.parentId || null, order: (cur.order || Date.now()) + 0.5 });
+  if (t) { lastSig = ''; ui.openTask(t.id); }
+  return t;
+}
+ui.newSiblingTask = newSibling;
+
 const view = {
   mount(el) {
     root = el; el.classList.add('tv');
@@ -4843,7 +5469,9 @@ const view = {
     qaForm = h('form', 'qa', [h('div', 'qa-box', [btn, qaInput, qaSeg]), qaPrev]);
     qaForm.addEventListener('submit', e => { e.preventDefault(); quickAdd(); });
     qaInput.addEventListener('input', updatePreview);
+    qaInput.addEventListener('keydown', qaKeydown);
     content = h('div', 'tv-content');
+    content.addEventListener('keydown', listKeydown); content.addEventListener('keyup', listKeyup);
     buildSortMenu();
     NP = buildNotePage();
     notePage = NP.el; notePage.hidden = true;
@@ -4858,25 +5486,38 @@ const view = {
     const nrec = onNote ? S.get(r.noteId) : null;
     qaForm.hidden = !!q || r.smart === 'trash' || r.smart === 'completed' || !!r.filterId || (onNote && (!nrec || nrec.deleted));
     syncSortMenu();
-    syncQaMode();
+    syncQaMode(); syncQaSub();
     if (!qaForm.hidden) updatePreview();
     if (pendingQa && onNote && !qaForm.hidden) { pendingQa = false; qaInput.focus(); }
     if (onNote) { renderNotePage(r.noteId); return; }
+    const rk = ui.hashFor(r) + '|' + q;
+    if (rk !== routeKey) { routeKey = rk; inl = null; inlFocus = false; lastQaId = null; qaAsSub = false; syncQaSub(); } // chain / inline inputs belong to one screen
     if (dragging) return; // never rebuild rows under a drag in progress
     const fl = !q && r.filterId ? S.get(r.filterId) : null;
     const tasks = q ? searchTasks(q) : r.filterId ? (fl && fl.kind === 'filter' ? T.applyFilter(fl) : []) : T.filter(r);
     const lists = S.lists().map(l => [l.id, l.name, l.color]);
     const sorter = r.listId || r.smart === 'inbox' ? sortModeOf(r.listId || 'inbox') : '';
     const sig = JSON.stringify([ui.hashFor(r), q, ui.selectedTaskId, coll, U.todayStr(), S.mode, S.tasks().map(t => t.id + ':' + t.updatedAt),
-      notesAll().map(n => n.id + ':' + n.updatedAt), lists, sorter, fl ? [fl.name, fl.updatedAt] : null]);
+      notesAll().map(n => n.id + ':' + n.updatedAt), lists, sorter, fl ? [fl.name, fl.updatedAt] : null,
+      S.lists().map(l => l.sections || null), S.settings().inboxSections || null, inl, Array.from(subOpen), T.counts()]);
     if (sig === lastSig) return;
     lastSig = sig;
     const a = document.activeElement;
     const fk = a && content.contains(a) ? a.dataset.fk : null;
+    const keep = a && a.classList && a.classList.contains('inl-in') && content.contains(a) ? { v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+    const sp = scrollParent(content), st = sp.scrollTop;
     content.textContent = '';
     content.append(buildContent(tasks, q));
     flash = null;
-    if (fk) { const n = Array.from(content.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
+    let fel = null;
+    if (inlFocus) { fel = content.querySelector('.inl-in'); inlFocus = false; }
+    if (!fel && fk) fel = Array.from(content.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk) || null;
+    if (fel) {
+      if (keep && fel.classList.contains('inl-in')) { fel.value = keep.v; try { fel.setSelectionRange(keep.s, keep.e); } catch (e) { /* ignore */ } }
+      fel.focus({ preventScroll: true });
+      if (fel.classList.contains('inl-in') && !keep) reveal(fel);
+    }
+    if (sp.scrollTop !== st) sp.scrollTop = st;
   },
   title() {
     const r = ui.route;
@@ -4915,7 +5556,10 @@ function buildDetail(el, task) {
   // header
   const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar detalhes' });
   close.addEventListener('click', () => ui.closeTask());
-  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Detalhes da tarefa')]);
+  R.prev = h('button', 'btn icon ghost dt-nav', ico('chevron-left', 'up'), { type: 'button', 'aria-label': 'Tarefa anterior', title: 'Tarefa anterior (Alt+↑ ou K)', 'data-fk': 'dt-prev' });
+  R.next = h('button', 'btn icon ghost dt-nav', ico('chevron-right', 'dn'), { type: 'button', 'aria-label': 'Próxima tarefa', title: 'Próxima tarefa (Alt+↓ ou J)', 'data-fk': 'dt-next' });
+  R.prev.addEventListener('click', () => navTask(-1)); R.next.addEventListener('click', () => navTask(1));
+  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Detalhes da tarefa'), h('span', 'dt-navs', [R.prev, R.next])]);
 
   // title row
   R.cb = h('button', 'tcheck', ico('check'), { type: 'button', role: 'checkbox', 'aria-label': 'Concluir tarefa' });
@@ -4971,6 +5615,8 @@ function buildDetail(el, task) {
   // list + repeat
   R.list = h('select', '', null, { id: 'dt-list' });
   R.list.addEventListener('change', () => upd({ listId: R.list.value, parentId: null }));
+  R.sec = h('select', '', null, { id: 'dt-sec' });
+  R.sec.addEventListener('change', () => T.setSection(id, R.sec.value || null));
   R.note = h('select', '', null, { id: 'dt-note' });
   R.note.addEventListener('change', () => upd({ parentId: R.note.value || null }));
   R.repeat = h('select', '', REPEATS.map(([v, l]) => h('option', '', l, { value: v })), { id: 'dt-repeat' });
@@ -5014,6 +5660,15 @@ function buildDetail(el, task) {
     R.subInp.value = '';
     upd({ subtasks: cur.subtasks.concat({ id: U.id('s'), title: v, done: false }) });
   });
+  R.subInp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || (e.key === 'Backspace' && !R.subInp.value)) {
+      const cur = S.get(id), last = cur && cur.subtasks[cur.subtasks.length - 1];
+      if (!last) return;
+      e.preventDefault();
+      const inp = Array.from(R.subList.querySelectorAll('.st-in')).pop();
+      if (inp) inp.focus();
+    }
+  });
   const subAdd = h('div', 'st-add', [ico('plus'), R.subInp]);
 
   const body = h('div', 'dt-body', [
@@ -5023,6 +5678,7 @@ function buildDetail(el, task) {
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('bell-plus'), 'Lembretes'], { for: 'dt-remadd' }), R.remChips, R.remAdd, R.remHint]),
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('flag'), 'Prioridade']), R.prio]),
     field('Lista', 'list', R.list, 'dt-list'),
+    (R.secField = field('Seção', 'folder', R.sec, 'dt-sec')),
     field('Nota', 'file-text', R.note, 'dt-note'),
     field('Repetir', 'repeat', R.repeat, 'dt-repeat'),
     h('div', 'dt-field', [R.cd, R.cdHint]),
@@ -5038,9 +5694,16 @@ function buildDetail(el, task) {
   focus.addEventListener('click', () => { ui.focusTaskId = id; ui.navigate('#focus'); });
   const del = h('button', 'btn ghost warn', [ico('trash'), 'Excluir'], { type: 'button' });
   del.addEventListener('click', () => trashTask(id));
-  const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.created, R.pomos]), focus, del]);
+  const sib = h('button', 'btn', [ico('plus'), 'Nova tarefa irmã'], { type: 'button', title: 'Salvar e criar outra na mesma lista/seção (Ctrl+Enter)', 'data-fk': 'dt-sibling' });
+  sib.addEventListener('click', () => newSibling(id));
+  const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.created, R.pomos]), sib, focus, del]);
 
-  el.append(h('div', 'dt', [head, body, foot]));
+
+  const dt = h('div', 'dt', [head, body, foot]);
+  dt.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); if (D && D.id === id) newSibling(id); }
+  });
+  el.append(dt);
   D = { el, id, refs: R, sig: {} };
   setTimeout(() => { if (D && D.id === id && !S.get(id).title) R.title.focus(); }, 0); // brand-new empty task: type right away
 }
@@ -5048,26 +5711,91 @@ function buildDetail(el, task) {
 function renderSubs(task, R) {
   const id = task.id, list = R.subList;
   const sig = JSON.stringify(task.subtasks);
-  if (D.sig.subs === sig) return;
+  const want = D.focusSub; // {id} to focus after a structural change (Enter / Backspace / drag)
+  const force = D.forceSubs; D.forceSubs = false;
+  if (D.sig.subs === sig && !want) return;
   const a = document.activeElement;
-  if (a && list.contains(a) && a.tagName === 'INPUT') return; // user is editing a subtask: keep caret
-  D.sig.subs = sig;
+  if (!want && !force && a && list.contains(a) && a.tagName === 'INPUT') return; // user is editing a subtask: keep caret
+  D.sig.subs = sig; D.focusSub = null;
   const fk = a && list.contains(a) ? a.dataset.fk : null;
   list.textContent = '';
-  const save = (fn, o) => { const cur = S.get(id); if (!cur) return; T.update(id, { subtasks: fn(cur.subtasks.map(s => Object.assign({}, s))) }, o); };
-  task.subtasks.forEach(s => {
+  const cur = () => S.get(id);
+  const save = (fn, o) => { const c = cur(); if (!c) return; T.update(id, { subtasks: fn(c.subtasks.map(s => Object.assign({}, s))) }, o); };
+  const focusSub = (sid, atEnd) => { D.focusSub = { id: sid, end: atEnd !== false }; D.sig.subs = null; };
+  const inputs = () => Array.from(list.querySelectorAll('.st-in'));
+  task.subtasks.forEach((s, idx) => {
+    const hd = h('button', 'st-hd', ico('drag'), { type: 'button', 'aria-label': 'Reordenar subtarefa. Arraste.', title: 'Arraste para reordenar', tabindex: '-1' });
     const cb = h('button', 'tcheck sm', ico('check'), { type: 'button', role: 'checkbox', 'aria-checked': String(!!s.done), 'aria-label': (s.done ? 'Reabrir subtarefa: ' : 'Concluir subtarefa: ') + s.title, 'data-fk': s.id + ':c' });
     cb.addEventListener('click', () => save(arr => { const x = arr.find(v => v.id === s.id); if (x) x.done = !x.done; return arr; }));
-    const inp = h('input', 'st-in', null, { type: 'text', 'aria-label': 'Subtarefa', 'data-fk': s.id + ':i', maxlength: '300' });
+    const inp = h('input', 'st-in', null, { type: 'text', 'aria-label': 'Subtarefa', 'data-fk': s.id + ':i', maxlength: '300', 'data-sub': s.id });
     inp.value = s.title;
     inp.addEventListener('input', () => { const v = inp.value; save(arr => { const x = arr.find(q => q.id === s.id); if (x) x.title = v; return arr; }, { debounce: true }); });
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); R.subInp.focus(); } });
-    inp.addEventListener('blur', () => { if (!inp.value.trim()) save(arr => arr.filter(q => q.id !== s.id)); });
+    inp.addEventListener('keydown', e => {
+      const k = e.key;
+      if (k === 'Enter') {
+        e.preventDefault();
+        const v = inp.value;
+        if (!v.trim()) return;
+        const nid = U.id('s');
+        focusSub(nid);
+        save(arr => { const x = arr.find(q => q.id === s.id); if (x) x.title = v; const i = arr.findIndex(q => q.id === s.id); arr.splice(i + 1, 0, { id: nid, title: '', done: false }); return arr; });
+      } else if (k === 'Backspace' && !inp.value) {
+        e.preventDefault();
+        const prev = idx > 0 ? task.subtasks[idx - 1].id : null;
+        if (prev) focusSub(prev); else { D.focusSub = null; D.sig.subs = null; R.subInp.focus(); }
+        save(arr => arr.filter(q => q.id !== s.id));
+        if (!prev) R.subInp.focus();
+      } else if (k === 'ArrowUp' || k === 'ArrowDown') {
+        e.preventDefault();
+        const ins = inputs(), i = ins.indexOf(inp), to = i + (k === 'ArrowUp' ? -1 : 1);
+        if (to >= 0 && to < ins.length) ins[to].focus(); else if (to >= ins.length) R.subInp.focus();
+      } else if (k === 'Tab') { /* no indentation levels in the checklist: keep the browser's focus move */ }
+    });
+    inp.addEventListener('blur', () => { if (!inp.value.trim()) setTimeout(() => { const c = cur(); if (c && c.subtasks.some(q => q.id === s.id && !q.title.trim()) && document.activeElement !== inp) save(arr => arr.filter(q => q.id !== s.id)); }, 0); });
+    const conv = h('button', 'btn icon ghost st-conv', ico('list'), { type: 'button', 'aria-label': 'Converter em tarefa: ' + (s.title || 'subtarefa'), title: 'Converter em tarefa', 'data-fk': s.id + ':t' });
+    conv.addEventListener('click', () => {
+      const c = cur(); if (!c) return;
+      const snap = JSON.stringify(c.subtasks), t = T.promoteSubtask(id, s.id);
+      if (t) ui.toast('Subtarefa convertida em tarefa', { actionLabel: 'Desfazer', action() { T.purge(t.id); if (S.get(id)) T.update(id, { subtasks: JSON.parse(snap) }); } });
+    });
     const del = h('button', 'btn icon ghost', ico('close'), { type: 'button', 'aria-label': 'Excluir subtarefa', 'data-fk': s.id + ':d' });
     del.addEventListener('click', () => save(arr => arr.filter(q => q.id !== s.id)));
-    list.append(h('div', 'sub-row' + (s.done ? ' done' : ''), [cb, inp, del], { role: 'listitem' }));
+    const row = h('div', 'sub-row' + (s.done ? ' done' : ''), [hd, cb, inp, conv, del], { role: 'listitem', 'data-sub': s.id });
+    hd.addEventListener('pointerdown', e => {
+      if (e.button != null && e.button > 0) return;
+      e.preventDefault();
+      const rows = () => Array.from(list.querySelectorAll('.sub-row')), startY = e.clientY;
+      let to = idx;
+      row.classList.add('dragging');
+      try { hd.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      const calc = y => {
+        row.style.transform = 'translateY(' + (y - startY) + 'px)';
+        const rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
+        const others = rows().filter(r => r !== row);
+        to = others.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < mid; }).length;
+        others.forEach(r => r.classList.remove('drop-above', 'drop-below'));
+        if (others.length) { if (to < others.length) others[to].classList.add('drop-above'); else others[others.length - 1].classList.add('drop-below'); }
+      };
+      const mv = ev => calc(ev.clientY);
+      const end = commit => {
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cn);
+        rows().forEach(r => r.classList.remove('drop-above', 'drop-below', 'dragging')); row.style.transform = '';
+        if (commit && to !== idx) { D.sig.subs = null; D.forceSubs = true; save(arr => { const i = arr.findIndex(q => q.id === s.id), it = arr.splice(i, 1)[0]; arr.splice(to, 0, it); return arr; }); live('Subtarefa movida para a posição ' + (to + 1)); }
+      };
+      const up = () => end(true), cn = () => end(false);
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cn);
+    });
+    hd.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const to = idx + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= task.subtasks.length) return;
+      D.sig.subs = null; D.forceSubs = true; save(arr => { const it = arr.splice(idx, 1)[0]; arr.splice(to, 0, it); return arr; });
+    });
+    list.append(row);
   });
-  if (fk) { const n = Array.from(list.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
+  if (want) { const el = inputs().find(x => x.dataset.sub === want.id); if (el) { el.focus(); if (want.end) el.setSelectionRange(el.value.length, el.value.length); } }
+  else if (fk) { const n = Array.from(list.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
 }
 
 function syncDetail(task) {
@@ -5109,6 +5837,21 @@ function syncDetail(task) {
   }
   R.pbtns.forEach(b => b.setAttribute('aria-checked', String(+b.dataset.p === (task.priority || 0))));
 
+  { // ‹ › : neighbours in the order shown on screen
+    const rows = visibleRows().map(r => r.dataset.id), i = rows.indexOf(id);
+    R.prev.disabled = i <= 0; R.next.disabled = i < 0 || i >= rows.length - 1;
+  }
+  { // section select (only when the task's list has sections)
+    const secs = L.sections(task.listId), ssig = JSON.stringify([task.listId, secs.map(x => [x.id, x.name])]);
+    R.secField.hidden = !secs.length;
+    if (D.sig.secs !== ssig && act !== R.sec) {
+      D.sig.secs = ssig;
+      R.sec.textContent = '';
+      R.sec.append(h('option', '', 'Sem seção', { value: '' }));
+      secs.forEach(x => R.sec.append(h('option', '', x.name, { value: x.id })));
+    }
+    if (act !== R.sec) R.sec.value = secs.some(x => x.id === task.sectionId) ? task.sectionId : '';
+  }
   const lists = S.lists(), lsig = JSON.stringify(lists.map(l => [l.id, l.name]));
   if (D.sig.lists !== lsig && act !== R.list) {
     D.sig.lists = lsig;
