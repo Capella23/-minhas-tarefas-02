@@ -964,6 +964,56 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   };
   const foldTxt = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+  // ---- v7: task-in-task tree helpers (Task.parentId may point to another task; any depth, cycle safe) ----
+  const isTask = x => !!x && x.kind === 'task';
+  const liveTask = x => isTask(x) && !x.deleted;
+  const cmpSib = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
+  const kidsMap = includeDeleted => {
+    const m = new Map();
+    S.tasks().forEach(t => { if (!t.parentId || (!includeDeleted && t.deleted)) return; const a = m.get(t.parentId); if (a) a.push(t); else m.set(t.parentId, [t]); });
+    m.forEach(a => a.sort(cmpSib));
+    return m;
+  };
+  /** descendant tasks of id in pre-order (parents before children); iterative + visited set, so cycles / very deep chains are safe */
+  const subtreeOf = (id, includeDeleted) => {
+    const m = kidsMap(includeDeleted), out = [], seen = new Set([id]), stack = [id];
+    const order = [];
+    while (stack.length) {
+      const cur = stack.pop();
+      if (cur !== id) order.push(cur);
+      const ks = m.get(cur) || [];
+      for (let i = ks.length - 1; i >= 0; i--) if (!seen.has(ks[i].id)) { seen.add(ks[i].id); stack.push(ks[i].id); }
+    }
+    order.forEach(x => out.push(S.get(x)));
+    return out;
+  };
+  const sameLevel = (t, parentId, listId, sectionId) => (t.parentId || null) === (parentId || null) && (parentId || (t.listId === listId && (t.sectionId || null) === (sectionId || null)));
+  const siblingsOf = (parentId, listId, sectionId, excludeId) => S.tasks().filter(t => !t.deleted && t.id !== excludeId && sameLevel(t, parentId, listId, sectionId)).sort(cmpSib);
+  /** push list / section of a task to its whole subtree (any state) */
+  const cascadeLoc = (id, listChanged) => {
+    const cur = S.get(id);
+    if (!cur) return;
+    subtreeOf(id, true).forEach(d => {
+      if (d.listId !== cur.listId || (d.sectionId || null) !== (cur.sectionId || null)) {
+        const f = { listId: cur.listId, sectionId: cur.sectionId || null };
+        if (listChanged) f.column = null;
+        S.patch(d.id, f);
+      }
+    });
+  };
+  /** an `order` value that puts a task at index idx of `seq` (siblings without it); renumbers the siblings when there is no room left */
+  const orderFor = (seq, idx) => {
+    const prev = seq[idx - 1], next = seq[idx];
+    if (!prev && !next) return Date.now();
+    if (!prev) return (next.order || 0) - 1000;
+    if (!next) return (prev.order || 0) + 1000;
+    const a = prev.order || 0, b = next.order || 0, o = (a + b) / 2;
+    if (o > a && o < b && b - a > 0.001) return o;
+    const base = seq[0].order || 0;
+    seq.forEach((t, i) => { const v = base + (i < idx ? i : i + 1) * 1000; if (t.order !== v) S.patch(t.id, { order: v }); });
+    return base + idx * 1000;
+  };
+
   const T = App.tasks = {
     create(fields) {
       const now = Date.now();
@@ -976,18 +1026,31 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       t.tags = normTags(t.tags);
       t.reminders = normReminders(t.reminders);
       if (t.parentId === undefined) t.parentId = null;
+      const par = t.parentId ? S.get(t.parentId) : null;
+      if (liveTask(par)) { t.listId = par.listId; t.sectionId = par.sectionId || null; } // v7: children live where the parent lives
       return S.put(t);
     },
     update(id, fields, opts) {
       const cur = S.get(id);
       if (!cur) return null;
       const f = Object.assign({}, fields);
+      if (f.parentId !== undefined && (f.parentId || null) !== (cur.parentId || null)) { // v7: re-parenting under a task
+        const np = f.parentId ? S.get(f.parentId) : null;
+        if (isTask(np)) {
+          if (np.deleted || np.id === id || subtreeOf(id, true).some(d => d.id === np.id)) delete f.parentId; // never create a cycle
+          else { f.listId = np.listId; f.sectionId = np.sectionId || null; }
+        }
+      }
       if (f.tags) f.tags = normTags(f.tags);
       if (f.reminders !== undefined) f.reminders = normReminders(f.reminders);
+      if (f.listId !== undefined && f.listId !== cur.listId && f.parentId === undefined && liveTask(S.get(cur.parentId))) f.parentId = null; // a child sent to another list leaves its parent
       if (f.listId !== undefined && f.listId !== cur.listId && f.column === undefined) f.column = null; // columns belong to a list
       if (f.listId !== undefined && f.listId !== cur.listId && f.sectionId === undefined) f.sectionId = null; // sections belong to a list too
       if (f.done !== undefined && f.done !== cur.done && f.doneAt === undefined) f.doneAt = f.done ? Date.now() : null;
-      return S.patch(id, f, opts);
+      const out = S.patch(id, f, opts);
+      const lc = f.listId !== undefined && f.listId !== cur.listId, sc = f.sectionId !== undefined && (f.sectionId || null) !== (cur.sectionId || null);
+      if (lc || sc) cascadeLoc(id, lc); // the subtree follows its parent
+      return out;
     },
     nextDue(task) {
       const base = task.due || U.todayStr();
@@ -1028,7 +1091,10 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (!cur || cur.kind !== 'task') return null;
       const ok = sectionId && App.lists.sections(cur.listId).some(x => x.id === sectionId);
       const next = ok ? sectionId : null;
-      return (cur.sectionId || null) === next ? cur : S.patch(taskId, { sectionId: next });
+      if ((cur.sectionId || null) === next) return cur;
+      const out = S.patch(taskId, { sectionId: next });
+      cascadeLoc(taskId, false);
+      return out;
     },
     /** v5: append (or insert after `afterId`) a checklist item to a task. Returns the new subtask or null. */
     addSubtask(taskId, title, afterId) {
@@ -1040,36 +1106,176 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       S.patch(taskId, { subtasks: arr });
       return sub;
     },
-    /** v5: promote a checklist item to a task (same list/section, keeps done state). Returns the new task or null. */
+    /** v5/v7: promote a checklist item to a task: it becomes a CHILD task of that task (same list/section, keeps done state). Returns the new task or null. */
     promoteSubtask(taskId, subId) {
       const cur = S.get(taskId);
       const sub = cur && (cur.subtasks || []).find(x => x.id === subId);
       if (!sub) return null;
-      const t = T.create({ title: sub.title || 'Sem título', listId: cur.listId, sectionId: cur.sectionId || null, parentId: cur.parentId || null,
-        done: !!sub.done, doneAt: sub.done ? Date.now() : null, order: (cur.order || Date.now()) + 0.5 });
-      S.patch(taskId, { subtasks: cur.subtasks.filter(x => x.id !== subId) });
+      const kids = siblingsOf(cur.id);
+      const t = T.create({ title: sub.title || 'Sem título', listId: cur.listId, sectionId: cur.sectionId || null, parentId: cur.id,
+        done: !!sub.done, doneAt: sub.done ? Date.now() : null, order: kids.length ? (kids[kids.length - 1].order || 0) + 1000 : Date.now() });
+      S.patch(taskId, { subtasks: cur.subtasks.filter(x => x.id !== subId), collapsed: false });
       return t;
     },
-    /** v5: turn a task into a checklist item of another task (its own checklist is appended flat). The task goes to the trash. Returns the new subtask or null. */
+    /** v7: make a task a child task of another one (its own subtree follows). Returns the moved task or null (self / descendant / deleted / not a task). */
     makeSubtask(taskId, parentTaskId) {
       const t = S.get(taskId), p = S.get(parentTaskId);
-      if (!t || !p || t.kind !== 'task' || p.kind !== 'task' || taskId === parentTaskId || t.deleted || p.deleted) return null;
-      const sub = { id: U.id('s'), title: t.title || 'Sem título', done: !!t.done };
-      const extra = (t.subtasks || []).map(x => ({ id: U.id('s'), title: x.title, done: !!x.done }));
-      S.patch(parentTaskId, { subtasks: (p.subtasks || []).map(x => Object.assign({}, x)).concat(sub, extra) });
-      T.trash(taskId);
-      return sub;
+      if (!liveTask(t) || !liveTask(p) || taskId === parentTaskId) return null;
+      return T.moveInto(taskId, parentTaskId) || null;
     },
-    trash: id => S.patch(id, { deleted: true, deletedAt: Date.now(), trashRoot: null }),
+    /** v7: direct live child tasks (by manual order) */
+    children: id => S.tasks().filter(t => t.parentId === id && !t.deleted).sort(cmpSib),
+    /** v7: live descendants in pre-order (opts.includeDeleted for every state) */
+    descendants: (id, opts) => subtreeOf(id, !!(opts && opts.includeDeleted)),
+    /** v7: ancestor tasks from the root down to the direct parent (notes / missing parents end the chain) */
+    ancestors(id) {
+      const out = [], seen = new Set([id]);
+      let cur = S.get(id);
+      while (cur && cur.parentId && !seen.has(cur.parentId)) {
+        const p = S.get(cur.parentId);
+        if (!isTask(p)) break;
+        seen.add(p.id); out.unshift(p); cur = p;
+      }
+      return out;
+    },
+    depth: id => T.ancestors(id).length,
+    /** live parent task of t (null when it has none, or the parent is a note / deleted) */
+    parentOf(t) { const p = t && t.parentId ? S.get(t.parentId) : null; return liveTask(p) ? p : null; },
+    isDescendant: (id, ofId) => subtreeOf(ofId, true).some(d => d.id === id),
+    /** v7: {done,total,pct, direct:{done,total}} over the live subtree of a task */
+    progress(id) {
+      const all = subtreeOf(id, false), kids = T.children(id);
+      const done = all.filter(x => x.done).length, kd = kids.filter(x => x.done).length;
+      return { done, total: all.length, pct: all.length ? Math.round(done * 100 / all.length) : 0, direct: { done: kd, total: kids.length } };
+    },
+    /** v7: collapse / expand the children of a task (v omitted = toggle); persisted as Task.collapsed. Returns the new flag or null */
+    toggleCollapse(id, v) {
+      const cur = S.get(id);
+      if (!liveTask(cur)) return null;
+      const next = v === undefined ? !cur.collapsed : !!v;
+      if (!!cur.collapsed !== next) S.patch(id, { collapsed: next });
+      return next;
+    },
+    /** v7: nested tree [{task, depth, children:[...]}] of a list id ('inbox' ok), a route object ({smart}|{listId}|{tag}...) or an array of tasks.
+     *  Roots = results whose parent is not part of the results; children come from Task.parentId ordered by `order`. opts.includeDone (default true). */
+    tree(arg, opts) {
+      opts = opts || {};
+      const res = Array.isArray(arg) ? arg : T.filter(typeof arg === 'string' ? (arg === 'inbox' ? { smart: 'inbox' } : { listId: arg }) : (arg || { smart: 'all' }));
+      const ids = new Set(res.map(t => t.id)), m = kidsMap(false), seen = new Set();
+      const roots = res.filter(t => !ids.has(t.parentId) || t.parentId === t.id);
+      const build = (t, depth) => {
+        seen.add(t.id);
+        const kids = (m.get(t.id) || []).filter(c => !seen.has(c.id) && (opts.includeDone !== false || !c.done));
+        return { task: t, depth, children: kids.map(c => build(c, depth + 1)) };
+      };
+      return roots.filter(t => opts.includeDone !== false || !t.done).map(t => build(t, 0));
+    },
+    /** v7: general move. to = {before|after: taskId} (sibling of that task) | {parentId: taskId|null [, listId, sectionId]} (last child / last root). Returns the task or false. */
+    move(id, to) {
+      const cur = S.get(id);
+      to = to || {};
+      if (!liveTask(cur)) return false;
+      let parentId, listId, sectionId, beforeId = null, afterId = null;
+      const ref = to.before ? S.get(to.before) : to.after ? S.get(to.after) : null;
+      if (to.before || to.after) {
+        if (!liveTask(ref) || ref.id === id || subtreeOf(id, true).some(d => d.id === ref.id)) return false;
+        parentId = ref.parentId || null; listId = ref.listId; sectionId = ref.sectionId || null;
+        if (to.before) beforeId = ref.id; else afterId = ref.id;
+      } else if (to.parentId) {
+        const p = S.get(to.parentId);
+        if (!p || p.deleted) return false;
+        if (isTask(p) && (p.id === id || subtreeOf(id, true).some(d => d.id === p.id))) return false;
+        if (p.kind !== 'task' && p.kind !== 'note') return false;
+        parentId = p.id; listId = p.listId; sectionId = isTask(p) ? (p.sectionId || null) : (cur.sectionId || null);
+      } else {
+        parentId = null; listId = to.listId || cur.listId; sectionId = to.sectionId !== undefined ? (to.sectionId || null) : (cur.sectionId || null);
+        if (listId !== 'inbox' && !S.get(listId)) return false;
+      }
+      if (parentId && !isTask(S.get(parentId)) && S.get(parentId).kind === 'note') sectionId = cur.sectionId || null;
+      const seq = siblingsOf(parentId, listId, sectionId, id);
+      let idx = seq.length;
+      if (beforeId) idx = seq.findIndex(x => x.id === beforeId);
+      else if (afterId) idx = seq.findIndex(x => x.id === afterId) + 1;
+      if (idx < 0) idx = seq.length;
+      const order = orderFor(seq, idx);
+      const lc = listId !== cur.listId, sc = (sectionId || null) !== (cur.sectionId || null);
+      const f = { parentId, listId, sectionId, order };
+      if (lc) f.column = null;
+      const out = S.patch(id, f);
+      if (lc || sc) cascadeLoc(id, lc);
+      if (isTask(S.get(parentId)) && S.get(parentId).collapsed && to.expand !== false) S.patch(parentId, { collapsed: false });
+      return out;
+    },
+    moveBefore: (id, refId) => T.move(id, { before: refId }),
+    moveAfter: (id, refId) => T.move(id, { after: refId }),
+    /** v7: become the last child of `parentId` (task or note) */
+    moveInto: (id, parentId) => T.move(id, { parentId }),
+    /** v7: Tab = become a child of the sibling just above (prevId overrides which one: the one shown above on screen). Returns the task or false */
+    indent(id, prevId) {
+      const cur = S.get(id);
+      if (!liveTask(cur)) return false;
+      let prev = prevId ? S.get(prevId) : null;
+      if (!prev) { const seq = siblingsOf(cur.parentId, cur.listId, cur.sectionId || null).filter(x => !x.done || cur.done); const i = seq.findIndex(x => x.id === id); prev = i > 0 ? seq[i - 1] : null; }
+      if (!liveTask(prev) || prev.id === id) return false;
+      return T.moveInto(id, prev.id);
+    },
+    /** v7: Shift+Tab = become a sibling right after the parent (a task directly under a note goes to the list root). Returns the task or false */
+    outdent(id) {
+      const cur = S.get(id);
+      if (!liveTask(cur) || !cur.parentId) return false;
+      const p = S.get(cur.parentId);
+      if (isTask(p)) return T.moveAfter(id, p.id);
+      return T.move(id, { parentId: null, listId: cur.listId, sectionId: cur.sectionId || null });
+    },
+    /** v7: Ctrl+Up/Down = swap with the neighbouring sibling (delta -1 / +1). Returns the task or false */
+    reorder(id, delta) {
+      const cur = S.get(id);
+      if (!liveTask(cur)) return false;
+      const seq = siblingsOf(cur.parentId, cur.listId, cur.sectionId || null, null), i = seq.findIndex(x => x.id === id), j = i + (delta < 0 ? -1 : 1);
+      if (i < 0 || j < 0 || j >= seq.length) return false;
+      return delta < 0 ? T.moveBefore(id, seq[j].id) : T.moveAfter(id, seq[j].id);
+    },
+    /** v7: copy a task with its whole live subtree (ids remapped, open again, no attachments). rootFields overrides the copy of the root; mapFn(copyFields, source) tweaks each copy. Returns the new root */
+    cloneTree(id, rootFields, mapFn) {
+      const src = S.get(id);
+      if (!liveTask(src)) return null;
+      const idMap = new Map();
+      let root = null;
+      [src].concat(subtreeOf(id, false)).forEach(s => {
+        const c = JSON.parse(JSON.stringify(s));
+        ['id', 'createdAt', 'updatedAt'].forEach(k => delete c[k]);
+        Object.assign(c, { done: false, doneAt: null, pomos: 0, deleted: false, deletedAt: null, trashRoot: null, attachments: [],
+          subtasks: (c.subtasks || []).map(x => Object.assign({}, x, { id: U.id('s'), done: false })) });
+        if (s.id === id) Object.assign(c, rootFields || {}); else c.parentId = idMap.get(s.parentId) || null;
+        if (mapFn) mapFn(c, s);
+        const n = T.create(c);
+        idMap.set(s.id, n.id);
+        if (s.id === id) root = n;
+      });
+      return root;
+    },
+    duplicate: id => T.cloneTree(id, { order: Date.now() }),
+    /** v7: the task and its whole live subtree go to the trash together (trashRoot = the task when it has descendants) */
+    trash(id) {
+      const cur = S.get(id);
+      if (!cur) return null;
+      const now = Date.now(), d = isTask(cur) ? subtreeOf(id, false) : [];
+      const root = S.patch(id, { deleted: true, deletedAt: now, trashRoot: d.length ? id : null });
+      d.forEach(x => S.patch(x.id, { deleted: true, deletedAt: now, trashRoot: id }));
+      return root;
+    },
     restore(id) {
       const cur = S.get(id);
       if (!cur) return null;
       const f = { deleted: false, deletedAt: null, trashRoot: null };
       if (cur.parentId) { const p = S.get(cur.parentId); if (!p || p.deleted) f.parentId = null; }
-      if (cur.listId !== 'inbox' && !S.get(cur.listId)) { f.listId = 'inbox'; f.sectionId = null; }
-      return S.patch(id, f);
+      const fix = {};
+      if (cur.listId !== 'inbox' && !S.get(cur.listId)) { f.listId = 'inbox'; f.sectionId = null; fix.listId = 'inbox'; fix.sectionId = null; }
+      const out = S.patch(id, f);
+      S.tasks().forEach(x => { if (x.id !== id && x.trashRoot === id) S.patch(x.id, Object.assign({ deleted: false, deletedAt: null, trashRoot: null }, fix)); });
+      return out;
     },
-    purge(id) { purgeFiles(S.get(id)); S.remove(id); },
+    purge(id) { const d = subtreeOf(id, true); d.forEach(x => { purgeFiles(x); S.remove(x.id); }); purgeFiles(S.get(id)); S.remove(id); },
     emptyTrash() {
       const gone = S.tasks().filter(t => t.deleted), goneN = S.notes().filter(n => n.deleted);
       gone.forEach(t => { purgeFiles(t); S.remove(t.id); }); goneN.forEach(n => { purgeFiles(n); S.remove(n.id); });
@@ -1153,7 +1359,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const live = all.filter(t => !t.deleted);
       if (route.smart === 'completed') return live.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
       let pred = () => true;
-      const top = t => !t.parentId || !T.noteOf(t); // top level of its list (parent missing/deleted counts as top)
+      const top = t => { const p = t.parentId ? S.get(t.parentId) : null; return !p || p.deleted || (p.kind !== 'note' && p.kind !== 'task'); }; // top level of its list (a live note / task parent means "nested"; missing/deleted parent counts as top)
       if (route.listId) pred = t => t.listId === route.listId && top(t);
       else if (route.tag) pred = t => t.tags.includes(route.tag);
       else if (route.smart === 'inbox') pred = t => t.listId === 'inbox' && top(t);
@@ -1245,6 +1451,12 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const cur = queue.shift();
       allN.forEach(n => { if (n.parentId === cur && !seen.has(n.id) && (!liveOnly || !n.deleted)) { seen.add(n.id); notes.push(n); queue.push(n.id); } });
       allT.forEach(t => { if (t.parentId === cur && (!liveOnly || !t.deleted)) tasks.push(t); });
+    }
+    // v7: tasks nested inside those tasks (any depth)
+    const have = new Set(tasks.map(t => t.id));
+    for (let i = 0; i < tasks.length; i++) {
+      const pid = tasks[i].id;
+      allT.forEach(t => { if (t.parentId === pid && !have.has(t.id) && (!liveOnly || !t.deleted)) { have.add(t.id); tasks.push(t); } });
     }
     return { notes, tasks };
   };
@@ -1619,11 +1831,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const map = {};
       const secs = L.sections(listId).map(x => { const id = U.id('sec'); map[x.id] = id; return Object.assign({}, x, { id }); });
       S.patch(copy.id, { sections: secs });
-      S.tasks().filter(t => t.listId === listId && !t.deleted && !t.parentId).forEach(t => {
-        const c = JSON.parse(JSON.stringify(t));
-        ['id', 'createdAt', 'updatedAt'].forEach(k => delete c[k]);
-        T_create(Object.assign(c, { listId: copy.id, sectionId: c.sectionId && map[c.sectionId] || null, done: false, doneAt: null, pomos: 0, attachments: [],
-          subtasks: (c.subtasks || []).map(x => Object.assign({}, x, { done: false })) }));
+      S.tasks().filter(t => t.listId === listId && !t.deleted && !t.parentId).forEach(t => { // v7: roots with their whole subtree of child tasks
+        App.tasks.cloneTree(t.id, { listId: copy.id, sectionId: t.sectionId && map[t.sectionId] || null });
       });
       return S.get(copy.id);
     }
@@ -2099,9 +2308,25 @@ App.parseQuickAdd = function (text, ctx) {
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   };
+  /* v7: on desktop the detail column stays in place on list views; with nothing selected it shows a quiet empty state (so the layout never jumps) */
+  const keepCol = () => wide() && ui.route.view === 'list';
+  const syncEmptyDetail = () => {
+    const el = $('detail');
+    if (ui.selectedTaskId != null) return;
+    if (keepCol()) {
+      if (!el.querySelector(':scope > .dt-empty')) {
+        el.textContent = '';
+        const box = document.createElement('div'); box.className = 'dt-empty';
+        const p1 = document.createElement('p'); p1.className = 'dt-empty-t'; p1.textContent = 'Selecione uma tarefa';
+        const p2 = document.createElement('p'); p2.className = 'dt-empty-s'; p2.textContent = 'Os detalhes aparecem aqui. Use as setas para navegar e ? para ver os atalhos.';
+        box.append(p1, p2); el.append(box);
+      }
+      el.hidden = false; $('app').classList.add('has-detail');
+    } else if (!el.hidden) { el.hidden = true; el.textContent = ''; $('app').classList.remove('has-detail'); }
+  };
   const renderDetail = () => {
     const el = $('detail');
-    if (ui.selectedTaskId == null) return;
+    if (ui.selectedTaskId == null) { syncEmptyDetail(); return; }
     const task = App.store.get(ui.selectedTaskId);
     if (!task) { ui.closeTask(); return; }
     if (detailHandler && detailHandler.render) safe(() => detailHandler.render(el, task), 'detail render');
@@ -2150,12 +2375,13 @@ App.parseQuickAdd = function (text, ctx) {
       doRender(); // synchronous so the detail handler can focus fields right away
     },
     closeTask() {
-      if (ui.selectedTaskId == null && $('detail').hidden) return;
+      if (ui.selectedTaskId == null && ($('detail').hidden || $('detail').querySelector(':scope > .dt-empty'))) return;
       if (detailHandler && detailHandler.close) safe(() => detailHandler.close(), 'detail close');
       ui.selectedTaskId = null;
       const el = $('detail');
       el.hidden = true; el.textContent = '';
       $('app').classList.remove('has-detail');
+      syncEmptyDetail();
       updateScrim();
       ui.render();
     },
@@ -3170,15 +3396,12 @@ const taskItems = id => {
       label: l.name, icon: l.icon, mark: l.rec, checked: t.listId === l.id && !t.parentId, disabled: t.listId === l.id && !t.parentId,
       onClick() { T.update(id, { listId: l.id, parentId: null }); ui.toast('Tarefa movida para “' + l.name + '”'); } })) },
     { label: 'Adicionar subtarefa', icon: 'subtask', onClick() { if (ui.addSubtaskInline) ui.addSubtaskInline(id); else ui.openTask(id); } },
-  ].concat(secItems, [
+    { label: 'Nova tarefa filha', icon: 'plus', onClick() { if (ui.addChildTask) ui.addChildTask(id); else ui.openTask(id); } },
+  ].concat(T.parentOf(t) ? [{ label: 'Promover (sair da tarefa pai)', icon: 'chevron-left', onClick() { T.outdent(id); ui.toast('Tarefa promovida'); } }] : [], secItems, [
     { label: 'Tornar subtarefa de…', icon: 'subtask', onClick() { if (ui.makeSubtaskDialog) ui.makeSubtaskDialog(id); } },
     { label: 'Iniciar foco', icon: 'timer', onClick() { ui.focusTaskId = id; ui.navigate('#focus'); } },
     { label: 'Duplicar', icon: 'copy', onClick() {
-      const c = JSON.parse(JSON.stringify(S.get(id) || t));
-      ['id', 'createdAt', 'updatedAt'].forEach(k => delete c[k]);
-      Object.assign(c, { done: false, doneAt: null, pomos: 0, order: Date.now(), deleted: false, deletedAt: null, trashRoot: null,
-        subtasks: (c.subtasks || []).map(s => Object.assign({}, s, { done: false })) });
-      T.create(c);
+      T.duplicate(id); // v7: copies the whole subtree of child tasks too
       ui.toast('Tarefa duplicada');
     } },
     { sep: true },
@@ -3982,6 +4205,61 @@ input.inl-in:focus-visible{outline:none}
 .sub-row.drop-above{box-shadow:0 -2px 0 0 var(--accent)}
 .sub-row.drop-below{box-shadow:0 2px 0 0 var(--accent)}
 .st-conv .ic{width:16px;height:16px}
+/* ============ v7: task tree, live side panel, keyboard ============ */
+.trow .tchev{flex:none;width:24px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:none;color:var(--mute)}
+.trow .tchev .ic{width:14px;height:14px;transition:transform .15s}
+.trow .tchev[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.trow .tchev:hover{background:var(--hover);color:var(--ink)}
+.trow .tchev.sp{pointer-events:none;visibility:hidden}
+.kids-ct{flex:none;display:inline-flex;align-items:center;gap:3px;align-self:flex-start;margin:10px 4px 0 0;font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap}
+.kids-ct .ic{width:13px;height:13px}
+.trow.hasadd:not(.trash)>.kids-ct{margin-right:4px}
+.tmeta .m-par{color:var(--mute);max-width:100%}
+.tmeta .m-par span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.tv-content .trow{scroll-margin-top:70px;scroll-margin-bottom:16px}
+.tmain:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px}
+.trow.sel>.tmain:focus-visible{outline-width:2px}
+.trow.drop-into{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.trow.dragsub{opacity:.45}
+.trow.ted{align-items:center}
+.tmain.ted{flex-direction:row;align-items:center;min-height:40px;padding:0 6px 0 0}
+.tmain.ted input.inl-in{border:1px solid var(--accent)!important;border-radius:8px!important;background:var(--bg)!important;font-size:16px}
+.dt-empty{display:grid;align-content:center;justify-items:center;gap:6px;min-height:60%;padding:80px 28px;text-align:center;color:var(--mute)}
+.dt-empty-t{margin:0;font-weight:700;font-size:16px;color:var(--ink)}
+.dt-empty-s{margin:0;font-size:13px;max-width:240px}
+.dt-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:0;margin:-6px 0 -10px -6px;font-size:13px;color:var(--mute)}
+.dt-crumbs .cr{max-width:180px;min-height:32px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--mute);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-crumbs button.cr:hover{background:var(--hover);color:var(--ink)}
+.dt-crumbs .cr.lst{display:inline-flex;align-items:center;gap:6px}
+.dt-crumbs .cr.lst .sb-dot{margin:0;width:8px;height:8px}.dt-crumbs .cr.lst .sb-ico{margin:0;width:14px;height:14px}.dt-crumbs .cr.lst span.sb-ico .ic{width:13px;height:13px}
+.dt-crumbs .sep{width:14px;height:14px;flex:none}
+.dt-kids{display:flex;flex-direction:column}
+.dt-krow{display:flex;align-items:center;gap:0;min-height:38px;padding-left:calc(var(--d,0)*20px);border-bottom:1px solid var(--line);margin-left:-8px}
+.dt-krow .tcheck{width:36px;height:36px}
+.dt-krow .tchev{flex:none;width:24px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:none;color:var(--mute)}
+.dt-krow .tchev .ic{width:14px;height:14px;transition:transform .15s}
+.dt-krow .tchev[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.dt-krow .tchev.sp{pointer-events:none;visibility:hidden}
+.dt-kt{flex:1;min-width:0;min-height:36px;padding:0 6px;border:0;border-radius:6px;background:none;text-align:left;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-kt:hover{background:var(--hover)}
+.dt-krow.done .dt-kt{color:var(--mute);text-decoration:line-through}
+.dt-kct{flex:none;margin:0 6px;font-size:12px;font-weight:700;color:var(--mute)}
+.dt-kadd{display:flex;align-items:center;gap:2px;margin-left:-8px}
+.dt-kadd .ic{flex:none;width:18px;height:18px;color:var(--mute);margin:0 9px}
+.dt-kadd input{flex:1;min-width:0;min-height:40px!important;padding:6px 4px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.dt-lfoot{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-weight:600}
+.dt-lfoot .sb-dot{margin:0;width:8px;height:8px}.dt-lfoot .sb-ico{margin:0;width:14px;height:14px}.dt-lfoot span.sb-ico .ic{width:13px;height:13px}
+.md-pv:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.kb-help{width:min(560px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;padding:0}
+.kb-help>h2{padding:18px 20px 4px;margin:0}
+.kb-body{flex:1;min-height:0;overflow:auto;padding:4px 20px 8px}
+.kb-body h3{margin:14px 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.kb-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:34px;border-bottom:1px solid var(--line);font-size:14px}
+.kb-row kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--bg);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:center}
+.kb-keys{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.kb-help .dialog-actions{padding:12px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.kb-btn{display:none}
+@media (min-width:1100px){.kb-btn{display:inline-flex}}
 input.ms-in{width:100%;margin-bottom:10px}
 .mv-none{padding:8px 10px;color:var(--mute);font-size:14px}
 </style>
@@ -4030,7 +4308,8 @@ const remindLabel = m => { const r = REMIND.find(x => x[0] === m); return r ? r[
 function mdField(o) {
   const F = { mode: 'auto', rendered: null };
   F.ta = h('textarea', o.cls, null, { id: o.id, rows: '3', placeholder: o.placeholder, 'aria-label': o.aria, spellcheck: 'true' });
-  F.pv = h('div', 'md-pv md' + (o.flat ? ' flat' : ''), null, { 'data-md-preview': '1' });
+  F.pv = h('div', 'md-pv md' + (o.flat ? ' flat' : ''), null, { 'data-md-preview': '1', tabindex: '0', 'aria-label': o.aria + ' (Enter para editar)' });
+  F.pv.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === F.pv) { e.preventDefault(); e.stopPropagation(); F.edit(); } });
   F.bEdit = h('button', '', 'Editar', { type: 'button', 'aria-pressed': 'true', 'data-md': 'edit' });
   F.bView = h('button', '', 'Visualizar', { type: 'button', 'aria-pressed': 'false', 'data-md': 'view' });
   F.bar = h('div', 'md-bar', [h('div', 'md-seg', [F.bEdit, F.bView], { role: 'group', 'aria-label': 'Modo: ' + o.aria }), h('span', 'md-hint', 'Markdown')]);
@@ -4425,31 +4704,6 @@ const setSortMode = (lid, mode) => {
   else S.patch(lid, { sortMode: mode });
 };
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
-/** Move task `id` to position `idx` among `seq` (tasks in manual order, including the moved one). Returns true if something changed. */
-function moveInOrder(seq, id, idx) {
-  const cur = seq.findIndex(t => t.id === id);
-  if (cur < 0) return false;
-  const rest = seq.filter(t => t.id !== id);
-  idx = Math.max(0, Math.min(rest.length, idx));
-  if (idx === cur) return false;
-  const prev = rest[idx - 1], next = rest[idx], me = seq[cur];
-  let ord;
-  if (!prev && !next) return false;
-  else if (!prev) ord = next.order - 1000;
-  else if (!next) ord = prev.order + 1000;
-  else {
-    ord = (prev.order + next.order) / 2;
-    if (!(ord > prev.order && ord < next.order && next.order - prev.order > 0.01)) { // no room left: renumber the whole sequence
-      const seqNew = rest.slice(); seqNew.splice(idx, 0, me);
-      const base = Math.min.apply(null, seq.map(t => t.order || 0));
-      seqNew.forEach((t, i) => { const o = base + i * 1000; if (t.order !== o) T.update(t.id, { order: o }); });
-      return true;
-    }
-  }
-  T.update(id, { order: ord });
-  return true;
-}
-
 let flash = null; // id of the task whose checkbox should play the check animation on next render
 
 /** Toggle done state with undo toast (shared by rows and detail). */
@@ -4464,9 +4718,10 @@ function toggleTask(id) {
 }
 
 function trashTask(id) {
+  const n = T.descendants(id).length;
   T.trash(id);
-  if (ui.selectedTaskId === id) ui.closeTask();
-  ui.toast('Tarefa movida para a lixeira', { actionLabel: 'Desfazer', action() { T.restore(id); } });
+  if (ui.selectedTaskId === id || (ui.selectedTaskId && S.get(ui.selectedTaskId) && S.get(ui.selectedTaskId).deleted)) ui.closeTask();
+  ui.toast(n ? 'Tarefa e ' + plural(n, 'subtarefa', 'subtarefas') + ' movidas para a lixeira' : 'Tarefa movida para a lixeira', { actionLabel: 'Desfazer', action() { T.restore(id); } });
 }
 
 /* ================================================================ SIDEBAR */
@@ -4852,8 +5107,12 @@ function buildSubPanel(t, adding) {
 
 /** Task row. depth > 0 indents it inside a note tree. */
 function rowFor(t, depth, opts) {
+  opts = opts || {};
   const r = ui.route, today = U.todayStr(), pr = prioOf(t.priority), q = ui.search;
   const sel = ui.selectedTaskId === t.id;
+  const kidList = opts.tree ? (opts.kids || kidsOf(t)) : [];
+  const parentT = !opts.tree ? T.parentOf(t) : null;
+  const editing = !!ed && ed.id === t.id;
   const cb = h('button', 'tcheck' + (flash === t.id ? ' flash' : ''), ico('check'), {
     type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'data-fk': t.id + ':c',
     'aria-label': (t.done ? 'Reabrir tarefa: ' : 'Concluir tarefa: ') + t.title
@@ -4870,6 +5129,10 @@ function rowFor(t, depth, opts) {
     m('m-due' + state, U.dueLabel(t.due, t.time));
   }
   if (t.repeat) m('', ico('repeat'), 'Repete');
+  if (parentT) { // v7: a sub-task shown outside its tree (Hoje, Próximos, busca...): short breadcrumb of the parent
+    const anc = T.ancestors(t.id), names = anc.slice(-2).map(a => a.title || 'Sem título');
+    m('m-par', [ico('subtask'), h('span', '', (anc.length > 2 ? '… › ' : '') + names.join(' › '))], 'Subtarefa de ' + anc.map(a => a.title || 'Sem título').join(' › '));
+  }
   if (t.listId !== curList && (t.listId !== 'inbox' || r.smart !== 'inbox')) {
     m('', [ui.listMark(t.listId), T.listName(t.listId)]);
   }
@@ -4877,14 +5140,21 @@ function rowFor(t, depth, opts) {
   if ((t.notes || '').trim()) m('', ico('note'), 'Tem notas');
   if (t.pomos > 0) m('', [ico('timer'), t.pomos], plural(t.pomos, 'pomodoro', 'pomodoros'));
 
-  const main = h('button', 'tmain', [
-    h('span', 'ttitle' + (t.title ? '' : ' empty'), t.title || 'Sem título'),
-    meta.length ? h('span', 'tmeta', meta) : null
-  ], { type: 'button', 'data-fk': t.id + ':m', 'aria-label': t.title || 'Sem título' });
-  main.setAttribute('aria-label', (t.title || 'Sem título') + (meta.length ? ', ' + meta.map(x => x.textContent).filter(Boolean).join(', ') : ''));
-  main.addEventListener('click', () => ui.openTask(t.id));
+  const kDone = kidList.filter(x => x.done).length;
+  let main;
+  if (editing) main = h('div', 'tmain ted', inlineTitleInput(t));
+  else {
+    main = h('button', 'tmain', [
+      h('span', 'ttitle' + (t.title ? '' : ' empty'), t.title || 'Sem título'),
+      meta.length ? h('span', 'tmeta', meta) : null
+    ], { type: 'button', 'data-fk': t.id + ':m', 'aria-label': t.title || 'Sem título', tabindex: opts.tree ? '-1' : null });
+    main.setAttribute('aria-label', (t.title || 'Sem título') + (meta.length ? ', ' + meta.map(x => x.textContent).filter(Boolean).join(', ') : '')
+      + (kidList.length ? ', ' + kDone + ' de ' + kidList.length + ' subtarefas concluídas' : ''));
+    main.addEventListener('click', () => ui.openTask(t.id));
+  }
 
   const kids = [cb, main];
+  if (kidList.length) kids.push(h('span', 'kids-ct', [ico('subtask'), kDone + '/' + kidList.length], { title: plural(kidList.length, 'subtarefa', 'subtarefas') + ' (' + kDone + ' concluídas)' }));
   let badge = null;
   if (!inList && r.smart !== 'trash' && t.parentId && T.noteOf) {
     const n = T.noteOf(t);
@@ -4909,72 +5179,133 @@ function rowFor(t, depth, opts) {
   addBtn.addEventListener('click', () => startSubAdd(t.id));
   kids.push(addBtn);
   if (open || adding) kids.push(buildSubPanel(t, adding));
-  const row = h('div', 'trow hasadd' + (t.done ? ' done' : '') + (sel ? ' sel' : '') + (depth ? ' ind' : '') + (badge ? ' hasnote' : '') + (open || adding ? ' haspanel' : ''), kids,
-    { role: 'listitem', 'data-id': t.id, 'data-ctx-kind': 'task', 'data-ctx-id': t.id });
+  const row = h('div', 'trow hasadd' + (t.done ? ' done' : '') + (sel ? ' sel' : '') + (depth ? ' ind' : '') + (badge ? ' hasnote' : '') + (open || adding ? ' haspanel' : '') + (editing ? ' ted' : ''), kids,
+    { role: opts.tree ? 'treeitem' : 'listitem', 'data-id': t.id, 'data-ctx-kind': 'task', 'data-ctx-id': t.id, 'data-parent': t.parentId || '', 'data-depth': depth || 0,
+      'aria-level': opts.tree ? (depth || 0) + 1 : null, 'aria-selected': opts.tree ? String(sel) : null,
+      'aria-expanded': opts.tree && kidList.length ? String(!t.collapsed) : null });
   if (depth) row.style.setProperty('--d', depth);
-  if (opts && opts.handle) {
+  if (opts.tree) { // chevron (or a spacer so checkboxes line up across levels)
+    let chev;
+    if (kidList.length) {
+      chev = h('button', 'tchev', ico('chevron-down'), { type: 'button', 'aria-expanded': String(!t.collapsed), 'data-fk': t.id + ':v', tabindex: '-1',
+        'aria-label': (t.collapsed ? 'Expandir' : 'Recolher') + ' subtarefas: ' + (t.title || 'Sem título') });
+      chev.addEventListener('click', e => { e.stopPropagation(); T.toggleCollapse(t.id); });
+    } else chev = h('span', 'tchev sp', null, { 'aria-hidden': 'true' });
+    row.insertBefore(chev, row.firstChild);
+    if (!editing) bindRowDrag(main, row, t);
+  }
+  if (opts.handle) {
     const hd = h('button', 'rhandle', ico('drag'), { type: 'button', 'data-fk': t.id + ':h', 'aria-label': 'Reordenar: ' + (t.title || 'Sem título') + '. Arraste, ou use as setas para cima e para baixo.', title: 'Arraste para reordenar' });
-    if (opts.secRow) bindSecDrag(hd, row, t, opts.seq);
-    else bindDrag(hd, row, t);
+    hd.addEventListener('pointerdown', e => {
+      if (dragging || (e.button != null && e.button > 0)) return;
+      e.preventDefault();
+      startTreeDrag(e.clientY, e.clientY, e.pointerId, row, t, hd);
+    });
+    hd.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      if (reorderTask(t.id, e.key === 'ArrowUp' ? -1 : 1)) live((t.title || 'Tarefa') + ' movida');
+    });
     row.insertBefore(hd, row.firstChild);
   }
   return row;
 }
 const buildRow = t => rowFor(t, 0);
 
-/* ---- manual sort: drag handle (pointer events, touch on the handle only) + keyboard ---- */
-let dragging = false, manualTasks = [];
+/* ---- v7: tree helpers ---- */
+let kmap = null; // parentId -> live children (manual order); valid while a list is being built
+const kidsOf = t => (kmap ? (kmap.get(t.id) || []) : T.children(t.id));
+const buildKmap = () => {
+  const m = new Map();
+  S.tasks().forEach(x => { if (x.deleted || !x.parentId) return; const a = m.get(x.parentId); if (a) a.push(x); else m.set(x.parentId, [x]); });
+  m.forEach(a => a.sort(byOrder));
+  return m;
+};
+/** a task row followed by the rows of its (expanded) descendants. o.handle: drag handles on every level */
+function treeRows(t, depth, o) {
+  o = o || {};
+  const out = [], seen = new Set();
+  const walk = (x, d, opt) => {
+    if (seen.has(x.id) || d > 60) return;
+    seen.add(x.id);
+    const ks = kidsOf(x).filter(k => !seen.has(k.id));
+    out.push(rowFor(x, d, Object.assign({}, opt, { tree: true, kids: ks })));
+    if (ks.length && !x.collapsed) ks.forEach(c => walk(c, d + 1, { handle: o.handle, secRow: o.secRow }));
+  };
+  walk(t, depth, o);
+  return out;
+}
+const hasOpenKid = (t, d) => (d || 0) < 60 && kidsOf(t).some(k => !k.done || hasOpenKid(k, (d || 0) + 1));
+const appendAll = (parent, rows) => { [].concat(rows).forEach(r => parent.append(r)); };
+
+/* ---- v7: drag & drop in the task tree (pointer events: mouse and touch on the handle, mouse on the row) + keyboard reorder ----
+   Drop on the top/bottom third of a row = sibling above/below, on the middle = child of that row, on a section's empty space = end of that section. */
+let dragging = false, clickGuard = false;
 const scrollParent = el => {
   for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; }
   return document.scrollingElement || document.documentElement;
 };
-function bindDrag(hd, row, t) {
-  hd.addEventListener('pointerdown', e => {
-    if (dragging || (e.button != null && e.button > 0)) return;
-    e.preventDefault();
-    startDrag(e, row, t, hd);
-  });
-  hd.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    e.preventDefault();
-    const seq = manualTasks, i = seq.findIndex(x => x.id === t.id), to = i + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || to < 0 || to >= seq.length) return;
-    if (moveInOrder(seq, t.id, to)) live((t.title || 'Tarefa') + ': posição ' + (to + 1) + ' de ' + seq.length);
-  });
+/** Ctrl+Up/Down and the handle's arrows: swap with the neighbouring sibling. Roots follow `order` only in manual mode. */
+function reorderTask(id, delta) {
+  const cur = S.get(id);
+  if (!cur) return false;
+  const root = !T.parentOf(cur) && !T.noteOf(cur);
+  if (root && sortModeOf(cur.listId) !== 'manual') { live('Ative a ordem manual para reordenar'); ui.toast('Ative a ordem manual (menu Ordenar) para reordenar tarefas do nível raiz'); return false; }
+  const seq = rowSiblings(cur);
+  const i = seq.findIndex(x => x.id === id), j = i + (delta < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= seq.length) { live(delta < 0 ? 'Já é a primeira' : 'Já é a última'); return false; }
+  return !!(delta < 0 ? T.moveBefore(id, seq[j].id) : T.moveAfter(id, seq[j].id));
 }
-function bindSecDrag(hd, row, t, seqFn) {
-  hd.addEventListener('pointerdown', e => {
-    if (dragging || (e.button != null && e.button > 0)) return;
-    e.preventDefault();
-    startSecDrag(e, row, t, hd);
-  });
-  hd.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    e.preventDefault();
-    if (sortModeOf(t.listId) !== 'manual') { live('Ative a ordem manual para reordenar dentro da seção'); return; }
-    const seq = seqFn().slice().sort(byOrder), i = seq.findIndex(x => x.id === t.id), to = i + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || to < 0 || to >= seq.length) return;
-    if (moveInOrder(seq, t.id, to)) live((t.title || 'Tarefa') + ': posição ' + (to + 1) + ' de ' + seq.length);
-  });
+/** siblings as shown (same parent / list / section), open tasks only for roots, in manual order */
+function rowSiblings(cur) {
+  const par = cur.parentId || null;
+  return S.tasks().filter(x => !x.deleted && (x.parentId || null) === par && (par || (x.listId === cur.listId && (x.sectionId || null) === (cur.sectionId || null)))
+    && (par || !!x.done === !!cur.done)).sort(byOrder);
 }
-function startDrag(e, row, t, hd) {
-  const box = row.parentNode, startY = e.clientY, sp = scrollParent(box), startScroll = sp.scrollTop;
-  const others = () => Array.from(box.children).filter(x => x !== row && x.classList.contains('trow'));
-  let curY = startY, idx = others().length ? Array.from(box.children).indexOf(row) : 0, raf = 0;
-  dragging = true;
+
+function startTreeDrag(startY, nowY, pointerId, row, t, capEl) {
+  const sp = scrollParent(content), startScroll = sp.scrollTop;
+  let curY = nowY, raf = 0, tgt = null;
+  const sub = new Set(T.descendants(t.id, { includeDeleted: true }).map(x => x.id));
+  dragging = true; clickGuard = true;
   row.classList.add('dragging'); document.body.classList.add('is-dragging');
-  try { hd.setPointerCapture(e.pointerId); } catch (x) { /* not supported */ }
-  const mark = () => {
-    const os = others();
-    os.forEach(o => o.classList.remove('drop-above', 'drop-below'));
-    if (!os.length) return;
-    if (idx < os.length) os[idx].classList.add('drop-above'); else os[os.length - 1].classList.add('drop-below');
-  };
+  const subRows = Array.from(content.querySelectorAll('.trow[data-id]')).filter(r => sub.has(r.dataset.id));
+  subRows.forEach(r => r.classList.add('dragsub'));
+  try { capEl.setPointerCapture(pointerId); } catch (x) { /* not supported */ }
+  const cands = () => Array.from(content.querySelectorAll('.trow[data-id]:not(.trash)')).filter(r => r !== row && !sub.has(r.dataset.id));
+  const clear = () => { content.querySelectorAll('.drop-above,.drop-below,.drop-into,.sec-drop').forEach(x => x.classList.remove('drop-above', 'drop-below', 'drop-into', 'sec-drop')); };
   const update = () => {
     row.style.transform = 'translateY(' + (curY - startY + (sp.scrollTop - startScroll)) + 'px)';
-    const rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
-    idx = others().filter(o => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < mid; }).length;
-    mark();
+    const rs = cands(), y = curY;
+    tgt = null; clear();
+    let hit = null;
+    for (const r of rs) { const b = r.getBoundingClientRect(); if (y >= b.top && y <= b.bottom) { hit = { r, b }; break; } }
+    if (hit) {
+      const f = (y - hit.b.top) / Math.max(1, hit.b.height), id = hit.r.dataset.id;
+      const hs = hit.r.closest('.sec'); if (hs) hs.classList.add('sec-drop');
+      if (f < 0.3) { tgt = { type: 'before', id }; hit.r.classList.add('drop-above'); }
+      else if (f > 0.7) { tgt = { type: 'after', id }; hit.r.classList.add('drop-below'); }
+      else { tgt = { type: 'into', id }; hit.r.classList.add('drop-into'); }
+      return;
+    }
+    // not over a row: the section under the pointer, or the nearest end of the list
+    const secs = Array.from(content.querySelectorAll('.sec'));
+    const sec = secs.find(el => { const b = el.getBoundingClientRect(); return y >= b.top && y <= b.bottom; });
+    if (sec) {
+      const mine = rs.filter(r => sec.contains(r));
+      sec.classList.add('sec-drop');
+      if (!mine.length) { tgt = { type: 'section', secId: sec.dataset.sec || null }; return; }
+      const f = mine[0].getBoundingClientRect();
+      if (y < f.top) { tgt = { type: 'before', id: mine[0].dataset.id }; return; }
+      const roots = mine.filter(r => +r.dataset.depth === 0);
+      tgt = { type: 'section', secId: sec.dataset.sec || null, last: (roots[roots.length - 1] || mine[mine.length - 1]).dataset.id };
+      return;
+    }
+    if (rs.length) {
+      const f = rs[0].getBoundingClientRect(), l = rs[rs.length - 1].getBoundingClientRect();
+      if (y < f.top) { tgt = { type: 'before', id: rs[0].dataset.id }; rs[0].classList.add('drop-above'); }
+      else if (y > l.bottom) { tgt = { type: 'after', id: rs[rs.length - 1].dataset.id }; rs[rs.length - 1].classList.add('drop-below'); }
+    }
   };
   const tick = () => {
     const r = sp === document.scrollingElement || sp === document.documentElement ? { top: 0, bottom: window.innerHeight } : sp.getBoundingClientRect();
@@ -4987,12 +5318,12 @@ function startDrag(e, row, t, hd) {
     document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
     document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey, true);
     cancelAnimationFrame(raf);
-    others().forEach(o => o.classList.remove('drop-above', 'drop-below'));
+    const target = tgt;
+    clear(); subRows.forEach(r => r.classList.remove('dragsub'));
     row.classList.remove('dragging'); row.style.transform = ''; document.body.classList.remove('is-dragging');
     dragging = false;
-    let moved = false;
-    if (commit) moved = moveInOrder(manualTasks, t.id, idx);
-    if (moved) live((t.title || 'Tarefa') + ' movida');
+    setTimeout(() => { clickGuard = false; }, 60);
+    if (commit && target) dropTask(t.id, target);
     redraw();
   };
   const onUp = () => finish(true), onCancel = () => finish(false);
@@ -5001,6 +5332,46 @@ function startDrag(e, row, t, hd) {
   document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey, true);
   raf = requestAnimationFrame(tick);
   update();
+}
+
+/** apply a drop target computed by the drag: {type:'before'|'after'|'into', id} | {type:'section', secId, last?} */
+function dropTask(id, tg) {
+  const cur = S.get(id);
+  if (!cur) return false;
+  const before = { parentId: cur.parentId || null, sectionId: cur.sectionId || null };
+  let ok = false;
+  if (tg.type === 'before') ok = T.moveBefore(id, tg.id);
+  else if (tg.type === 'after') {
+    const ref = S.get(tg.id), ks = ref && !ref.collapsed ? T.children(ref.id).filter(k => k.id !== id) : [];
+    ok = ks.length ? T.moveBefore(id, ks[0].id) : T.moveAfter(id, tg.id); // just below an open parent = its first child (what the line shows)
+  } else if (tg.type === 'into') ok = T.moveInto(id, tg.id);
+  else if (tg.type === 'section') {
+    const lid = cur.listId, secs = L.sections(lid), sid = tg.secId && secs.some(x => x.id === tg.secId) ? tg.secId : null;
+    const last = tg.last && S.get(tg.last);
+    ok = last && !last.deleted && last.id !== id && (last.sectionId || null) === sid && !T.parentOf(last) ? T.moveAfter(id, last.id) : T.move(id, { parentId: null, listId: lid, sectionId: sid });
+  }
+  if (!ok) return false;
+  const now = S.get(id), moved = (now.parentId || null) !== before.parentId || (now.sectionId || null) !== before.sectionId;
+  const par = T.parentOf(now);
+  live((now.title || 'Tarefa') + (par ? ' agora é subtarefa de ' + (par.title || 'Sem título') : moved ? ' movida' : ' reordenada'));
+  if (!par && !moved && sortModeOf(now.listId) !== 'manual' && !ui.route.filterId) ui.toast('Ordem automática: ative a ordem manual para fixar a posição entre tarefas');
+  return true;
+}
+
+/** mouse: press and move on a row starts a drag (a plain click still selects) */
+function bindRowDrag(main, row, t) {
+  main.addEventListener('click', e => { if (clickGuard) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  main.addEventListener('pointerdown', e => {
+    if (dragging || ed || e.pointerType !== 'mouse' || e.button !== 0) return;
+    const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId;
+    const off = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', off); document.removeEventListener('pointercancel', off); };
+    const mv = ev => {
+      if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 7) return;
+      off();
+      startTreeDrag(y0, ev.clientY, pid, row, t, main);
+    };
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', off); document.addEventListener('pointercancel', off);
+  });
 }
 
 /** Note row. opts.flat: no chevron (search / sub-note list rows still use chevron when they have content). */
@@ -5024,7 +5395,7 @@ function buildNoteRow(n, depth, opts) {
     { type: 'button', 'data-fk': 'n:' + n.id + ':o', 'aria-label': label + (cnt ? ', ' + cnt + ' tarefas' : '') });
   tb.addEventListener('click', () => ui.openNote(n.id));
   kids.push(tb, moreBtn(label, 'n:' + n.id + ':x'));
-  const row = h('div', 'nrow', kids, { role: 'listitem', 'data-note': n.id, 'data-ctx-kind': 'note', 'data-ctx-id': n.id });
+  const row = h('div', 'nrow', kids, { role: 'treeitem', 'aria-level': depth + 1, 'data-note': n.id, 'data-ctx-kind': 'note', 'data-ctx-id': n.id });
   row.style.setProperty('--d', depth);
   return row;
 }
@@ -5036,7 +5407,7 @@ function appendTree(parent, notes, depth) {
     if (!n.collapsed && depth < 30) {
       const ch = App.notes.children(n.id, n.listId);
       appendTree(parent, ch.notes, depth + 1);
-      ch.tasks.forEach(t => parent.append(rowFor(t, depth + 1)));
+      ch.tasks.forEach(t => appendAll(parent, treeRows(t, depth + 1)));
     }
   });
 }
@@ -5045,10 +5416,11 @@ function buildTrashRow(t) {
   const restore = h('button', 'btn', [ico('undo'), 'Restaurar'], { type: 'button', 'data-fk': t.id + ':r' });
   restore.addEventListener('click', () => { T.restore(t.id); ui.toast('Tarefa restaurada'); });
   const purge = h('button', 'btn ghost warn', [ico('trash'), 'Excluir definitivamente'], { type: 'button', 'data-fk': t.id + ':p' });
+  const inside = trashInside(t);
   purge.addEventListener('click', () => ui.confirm({
-    title: 'Excluir definitivamente?', message: '“' + (t.title || 'Sem título') + '” será removida para sempre.', okLabel: 'Excluir', danger: true
+    title: 'Excluir definitivamente?', message: '“' + (t.title || 'Sem título') + '”' + (inside ? ' e ' + plural(inside, 'subtarefa', 'subtarefas') : '') + (inside ? ' serão removidas' : ' será removida') + ' para sempre.', okLabel: 'Excluir', danger: true
   }).then(ok => { if (ok) T.purge(t.id); }));
-  return h('div', 'trow trash', [h('span', 'ttitle', t.title || 'Sem título'), h('div', 'tact', [restore, purge])], { role: 'listitem', 'data-ctx-kind': 'task', 'data-ctx-id': t.id });
+  return h('div', 'trow trash', [h('span', 'ttitle', t.title || 'Sem título'), inside ? h('span', 'tmeta', plural(inside, 'subtarefa junto', 'subtarefas juntas')) : null, h('div', 'tact', [restore, purge])], { role: 'listitem', 'data-ctx-kind': 'task', 'data-ctx-id': t.id });
 }
 
 const trashInside = n => S.all().filter(x => x.trashRoot === n.id && x.id !== n.id && (x.kind === 'task' || x.kind === 'note')).length;
@@ -5073,7 +5445,7 @@ function buildSection(key, label, tasks, cls, rowFn) {
     { type: 'button', 'aria-expanded': String(open), 'data-fk': 'sec:' + key });
   hd.addEventListener('click', () => { coll[key] = open; redraw(); });
   const sec = h('section', 'tv-sec', hd);
-  if (open) sec.append(h('div', 'tv-rows', tasks.map(t => (rowFn || buildRow)(t)), { role: 'list' }));
+  if (open) { const rows = h('div', 'tv-rows', null, { role: rowFn ? 'tree' : 'list' }); tasks.forEach(t => appendAll(rows, (rowFn || buildRow)(t))); sec.append(rows); }
   return sec;
 }
 
@@ -5084,7 +5456,7 @@ function buildNotesSection(key, label, count, fill) {
     { type: 'button', 'aria-expanded': String(open), 'data-fk': 'sec:' + key });
   hd.addEventListener('click', () => { coll[key] = open; redraw(); });
   const sec = h('section', 'tv-sec', hd);
-  if (open) { const rows = h('div', 'tv-rows', null, { role: 'list' }); fill(rows); sec.append(rows); }
+  if (open) { const rows = h('div', 'tv-rows', null, { role: 'tree' }); fill(rows); sec.append(rows); }
   return sec;
 }
 
@@ -5099,7 +5471,7 @@ function welcome() {
 
 /** Trash entries: tasks/notes trashed on their own, plus root notes (their contents are summarised). */
 function trashEntries() {
-  const tasks = T.filter({ smart: 'trash' }).filter(t => !t.trashRoot);
+  const tasks = T.filter({ smart: 'trash' }).filter(t => !t.trashRoot || t.trashRoot === t.id);
   const notes = notesAll().filter(n => n.deleted && (!n.trashRoot || n.trashRoot === n.id));
   return tasks.map(x => ({ k: 't', x })).concat(notes.map(x => ({ k: 'n', x }))).sort((a, b) => (b.x.deletedAt || 0) - (a.x.deletedAt || 0));
 }
@@ -5162,10 +5534,10 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
   if (sec) hdKids.push(h('button', 'sec-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'secmore:' + id, 'aria-label': 'Mais opções da seção: ' + label, 'aria-haspopup': 'menu' }));
   el.append(h('div', 'sec-hd', hdKids, { 'data-ctx-kind': 'section', 'data-ctx-id': lid, 'data-ctx-sec': id }));
   if (!collapsed) {
-    const rows = h('div', 'sec-rows', null, { role: 'list', 'data-sec': id });
+    const rows = h('div', 'sec-rows', null, { role: 'tree', 'data-sec': id });
     const handle = true;
-    mine.forEach(t => rows.append(rowFor(t, 0, { handle, seq: () => mine, secRow: true })));
-    myDone.forEach(t => rows.append(rowFor(t, 0)));
+    mine.forEach(t => appendAll(rows, treeRows(t, 0, { handle, secRow: true })));
+    myDone.forEach(t => appendAll(rows, treeRows(t, 0)));
     if (inl && inl.type === 'task' && (inl.secId || '') === id) {
       rows.append(h('div', 'sec-inl', [ico('plus'), inlInput({ ph: 'Nova tarefa em ' + label, label: 'Nova tarefa em ' + label, keep: true, onSubmit: v => { createFromText(v, lid, id || null); } })]));
     }
@@ -5190,87 +5562,17 @@ function buildSections(frag, lid, undone, done) {
   }
 }
 
-/* drag a task between sections / within a section (pointer events: mouse and touch, on the handle) */
-let secDrag = false;
-function orderAt(rest, idx) {
-  const prev = rest[idx - 1], next = rest[idx];
-  if (!prev && !next) return Date.now();
-  if (!prev) return (next.order || 0) - 1000;
-  if (!next) return (prev.order || 0) + 1000;
-  const o = ((prev.order || 0) + (next.order || 0)) / 2;
-  if (o > prev.order && o < next.order) return o;
-  const base = rest[0].order || 0;
-  rest.forEach((t, i) => { const v = base + (i < idx ? i : i + 1) * 1000; if (t.order !== v) T.update(t.id, { order: v }); });
-  return base + idx * 1000;
-}
-function startSecDrag(e, row, t, hd) {
-  const startY = e.clientY, sp = scrollParent(content), startScroll = sp.scrollTop;
-  let curY = startY, raf = 0, tgt = null, idx = 0;
-  secDrag = true; dragging = true;
-  row.classList.add('dragging'); document.body.classList.add('is-dragging');
-  try { hd.setPointerCapture(e.pointerId); } catch (x) { /* not supported */ }
-  const secEls = () => Array.from(content.querySelectorAll('.sec'));
-  const clear = () => {
-    content.querySelectorAll('.drop-above,.drop-below,.sec-drop').forEach(x => x.classList.remove('drop-above', 'drop-below', 'sec-drop'));
-  };
-  const update = () => {
-    row.style.transform = 'translateY(' + (curY - startY + (sp.scrollTop - startScroll)) + 'px)';
-    const rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
-    const els = secEls();
-    tgt = null;
-    for (const el of els) { const r = el.getBoundingClientRect(); if (mid >= r.top && mid <= r.bottom) { tgt = el; break; } }
-    if (!tgt && els.length) { const f = els[0].getBoundingClientRect(); tgt = mid < f.top ? els[0] : els[els.length - 1]; }
-    clear();
-    if (!tgt) return;
-    tgt.classList.add('sec-drop');
-    const rows = Array.from(tgt.querySelectorAll('.sec-rows > .trow')).filter(x => x !== row && !x.classList.contains('done'));
-    idx = rows.filter(o => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < mid; }).length;
-    if (rows.length) { if (idx < rows.length) rows[idx].classList.add('drop-above'); else rows[rows.length - 1].classList.add('drop-below'); }
-  };
-  const tick = () => {
-    const r = sp === document.scrollingElement || sp === document.documentElement ? { top: 0, bottom: window.innerHeight } : sp.getBoundingClientRect();
-    const sv = curY < r.top + 56 ? -14 : curY > r.bottom - 56 ? 14 : 0;
-    if (sv) { const before = sp.scrollTop; sp.scrollTop += sv; if (sp.scrollTop !== before) update(); }
-    raf = requestAnimationFrame(tick);
-  };
-  const onMove = ev => { curY = ev.clientY; update(); };
-  const finish = commit => {
-    document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
-    document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey, true);
-    cancelAnimationFrame(raf);
-    const target = tgt, at = idx;
-    clear();
-    row.classList.remove('dragging'); row.style.transform = ''; document.body.classList.remove('is-dragging');
-    dragging = false; secDrag = false;
-    if (commit && target) moveTaskTo(t.id, target.dataset.sec || null, at);
-    redraw();
-  };
-  const onUp = () => finish(true), onCancel = () => finish(false);
-  const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
-  document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);
-  document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey, true);
-  raf = requestAnimationFrame(tick);
-  update();
-}
-/** put a task in section `secId` of its list at visible position `idx` (manual order is updated in manual mode) */
-function moveTaskTo(taskId, secId, idx) {
+/** put a task in section `secId` of its list (end of that section; root level) */
+function moveTaskTo(taskId, secId) {
   const t = S.get(taskId);
   if (!t) return false;
-  const lid = t.listId, secs = L.sections(lid);
-  const before = secIdOf(t, secs);
-  if ((before || null) !== (secId || null)) T.setSection(taskId, secId || null);
-  if (sortModeOf(lid) === 'manual') {
-    const rest = T.filter(lid === 'inbox' ? { smart: 'inbox' } : { listId: lid }).filter(x => !x.done && x.id !== taskId && (secIdOf(x, secs) || null) === (secId || null)).sort(byOrder);
-    const ord = orderAt(rest, Math.max(0, Math.min(rest.length, idx)));
-    if (ord !== t.order) T.update(taskId, { order: ord });
-  }
-  if ((before || null) !== (secId || null)) {
-    const nm = secId ? (secs.find(x => x.id === secId) || {}).name : 'Sem seção';
-    live((t.title || 'Tarefa') + ' movida para ' + nm);
-  }
-  return true;
+  const lid = t.listId, secs = L.sections(lid), sid = secId && secs.some(x => x.id === secId) ? secId : null;
+  if ((secIdOf(t, secs) || null) === sid && !T.parentOf(t)) return true;
+  const ok = T.move(taskId, { parentId: null, listId: lid, sectionId: sid });
+  if (ok) live((t.title || 'Tarefa') + ' movida para ' + (sid ? (secs.find(x => x.id === sid) || {}).name : 'Sem seção'));
+  return !!ok;
 }
-ui.moveTaskToSection = (taskId, secId) => moveTaskTo(taskId, secId || null, 1e9);
+ui.moveTaskToSection = (taskId, secId) => moveTaskTo(taskId, secId || null);
 
 function buildContent(tasks, q) {
   const r = ui.route, frag = document.createDocumentFragment();
@@ -5305,7 +5607,9 @@ function buildContent(tasks, q) {
     byDay.forEach((list, day) => frag.append(buildSection('day:' + day, U.dueLabel(day), list)));
     return frag;
   }
-  const undone = tasks.filter(t => !t.done), done = tasks.filter(t => t.done);
+  const treeRoute = !!(r.listId || r.smart === 'inbox'); // v7: lists / inbox show the task tree; smart views stay flat (sub-tasks with a date appear with a parent breadcrumb)
+  const trFn = treeRoute ? (t => treeRows(t, 0)) : null;
+  const undone = tasks.filter(t => !t.done || (treeRoute && hasOpenKid(t))), done = tasks.filter(t => !undone.includes(t));
   const lid = routeListId(), top = lid ? App.notes.topLevel(lid) : [];
   const hdrList = curListId();
   if (hdrList) frag.append(buildListHeader(hdrList, (T.counts()[hdrList] || 0), done.length));
@@ -5321,19 +5625,19 @@ function buildContent(tasks, q) {
     return frag;
   }
   if (manualList && sortModeOf(manualList) === 'manual') {
-    manualTasks = undone.slice().sort(byOrder);
-    if (manualTasks.length) frag.append(buildSection('manual', 'Tarefas', manualTasks, '', t => rowFor(t, 0, { handle: true })));
+    const manualTasks = undone.slice().sort(byOrder);
+    if (manualTasks.length) frag.append(buildSection('manual', 'Tarefas', manualTasks, '', t => treeRows(t, 0, { handle: true })));
   } else if (r.smart === 'tomorrow') {
-    if (undone.length) frag.append(h('div', 'tv-rows', undone.map(buildRow), { role: 'list' }));
+    if (undone.length) { const rows = h('div', 'tv-rows', null, { role: 'list' }); undone.forEach(t => rows.append(buildRow(t))); frag.append(rows); }
   } else {
     const today = U.todayStr(), tom = U.addDays(today, 1), end = U.addDays(today, 7);
     const key = t => !t.due ? 'none' : t.due < today ? 'over' : t.due === today ? 'today' : t.due === tom ? 'tom' : t.due <= end ? 'next' : 'later';
     GROUPS.forEach(([k, label]) => {
       const list = undone.filter(t => key(t) === k);
-      if (list.length) frag.append(buildSection(k, label, list, k === 'over' ? 'over' : ''));
+      if (list.length) frag.append(buildSection(k, label, list, k === 'over' ? 'over' : '', trFn));
     });
   }
-  if (done.length) frag.append(buildSection('done', 'Concluídas', done));
+  if (done.length) frag.append(buildSection('done', 'Concluídas', done, '', trFn));
   return frag;
 }
 
@@ -5408,21 +5712,18 @@ function openMakeSubDialog(task) {
   const draw = () => {
     const f = fold(inp.value).trim();
     list.textContent = '';
-    const cands = S.tasks().filter(t => !t.deleted && t.id !== task.id && (!f || fold(t.title).includes(f)))
+    const cands = S.tasks().filter(t => !t.deleted && t.id !== task.id && !T.isDescendant(t.id, task.id) && (!f || fold(t.title).includes(f)))
       .sort((a, b) => (a.listId === task.listId ? 0 : 1) - (b.listId === task.listId ? 0 : 1) || (a.done ? 1 : 0) - (b.done ? 1 : 0)).slice(0, 40);
     if (!cands.length) list.append(h('p', 'mv-none', 'Nenhuma tarefa encontrada.'));
     cands.forEach(t => {
       const b = h('button', 'mv-row', [ui.listMark(t.listId), h('span', 'nt', t.title || 'Sem título'), h('small', '', T.listName(t.listId))], { type: 'button', role: 'listitem', 'data-task': t.id });
       b.addEventListener('click', () => {
+        const was = { parentId: task.parentId || null, listId: task.listId, sectionId: task.sectionId || null, order: task.order };
         const sub = T.makeSubtask(task.id, t.id);
         close();
         if (!sub) { ui.toast('Não foi possível converter a tarefa'); return; }
-        if (ui.selectedTaskId === task.id) ui.closeTask();
-        subOpen.add(t.id);
         ui.toast('Agora é subtarefa de “' + (t.title || 'Sem título') + '”', { actionLabel: 'Desfazer', action() {
-          T.restore(task.id);
-          const p = S.get(t.id);
-          if (p) T.update(t.id, { subtasks: p.subtasks.filter(x => x.id !== sub.id) });
+          if (S.get(task.id)) T.update(task.id, was);
         } });
       });
       list.append(b);
@@ -5431,7 +5732,7 @@ function openMakeSubDialog(task) {
   inp.addEventListener('input', draw);
   const cancel = h('button', 'btn ghost', 'Cancelar', { type: 'button' });
   cancel.addEventListener('click', close);
-  card.append(h('h2', '', 'Tornar subtarefa de…', { id: 'ms-title' }), h('p', '', '“' + (task.title || 'Sem título') + '” vira uma subtarefa da tarefa escolhida.'), inp, list, h('div', 'dialog-actions', cancel));
+  card.append(h('h2', '', 'Tornar subtarefa de…', { id: 'ms-title' }), h('p', '', '“' + (task.title || 'Sem título') + '” vira uma subtarefa (tarefa filha) da tarefa escolhida.'), inp, list, h('div', 'dialog-actions', cancel));
   host.append(card);
   host.addEventListener('click', e => { if (e.target === host) close(); });
   host.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } e.stopPropagation(); });
@@ -5542,19 +5843,23 @@ function renderNotePage(id) {
   const ch = App.notes.children(id, note.listId);
   const sig = JSON.stringify([id, notesAll().map(n => n.id + ':' + n.updatedAt + ':' + (n.deleted ? 1 : 0)), S.tasks().map(t => t.id + ':' + t.updatedAt),
     coll, ui.selectedTaskId, S.lists().map(l => [l.id, l.name]), U.todayStr()]);
-  if (sig === npSig) return;
+  if (sig === npSig) { syncSel(); return; }
   npSig = sig;
   const a = document.activeElement;
   const fk = a && R.kids.contains(a) ? a.dataset.fk : null;
   R.kids.textContent = '';
   const frag = document.createDocumentFragment();
-  if (ch.notes.length) frag.append(buildNotesSection('nsub', 'Subnotas', ch.notes.length, rows => appendTree(rows, ch.notes, 0)));
-  const undone = ch.tasks.filter(t => !t.done), done = ch.tasks.filter(t => t.done);
-  if (undone.length) frag.append(buildSection('ntasks', 'Tarefas', undone));
-  if (done.length) frag.append(buildSection('done', 'Concluídas', done));
+  kmap = buildKmap();
+  try {
+    if (ch.notes.length) frag.append(buildNotesSection('nsub', 'Subnotas', ch.notes.length, rows => appendTree(rows, ch.notes, 0)));
+    const undone = ch.tasks.filter(t => !t.done || hasOpenKid(t)), done = ch.tasks.filter(t => !undone.includes(t)), trF = t => treeRows(t, 0);
+    if (undone.length) frag.append(buildSection('ntasks', 'Tarefas', undone, '', trF));
+    if (done.length) frag.append(buildSection('done', 'Concluídas', done, '', trF));
+  } finally { kmap = null; }
   if (!ch.notes.length && !ch.tasks.length) frag.append(emptyMsg('Nada aqui ainda. Adicione uma tarefa ou uma subnota acima.', true));
   R.kids.append(frag);
   if (fk) { const n = Array.from(R.kids.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
+  syncSel();
 }
 
 /* ---- list header: "Ordenar" menu (Automático | Manual) in the topbar ---- */
@@ -5597,23 +5902,51 @@ document.addEventListener('click', e => { if (SORT.menu && !SORT.menu.hidden && 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SORT.menu && !SORT.menu.hidden) { e.preventDefault(); setSortMenu(false); SORT.btn.focus(); } });
 
 
-/* ---------------------------------------------------------------- v5: keyboard navigation between rows + detail ‹ › */
-const visibleRows = () => (document.getElementById('view-list') && !document.getElementById('view-list').hidden && content
-  ? Array.from(content.querySelectorAll('.trow[data-id]:not(.trash)')) : []);
+/* ---------------------------------------------------------------- v5/v7: keyboard navigation in the task tree + detail ‹ › */
+const viewHost = () => (notePage && !notePage.hidden ? notePage : content);
+const visibleRows = () => (document.getElementById('view-list') && !document.getElementById('view-list').hidden && viewHost()
+  ? Array.from(viewHost().querySelectorAll('.trow[data-id]:not(.trash)')) : []);
 const rowMains = () => visibleRows().map(r => r.querySelector(':scope > .tmain')).filter(Boolean);
+const rowEl = id => visibleRows().find(r => r.dataset.id === id) || null;
+const mainOf = id => { const r = rowEl(id); return r ? r.querySelector(':scope > .tmain') : null; };
+const isWide = () => !!(window.matchMedia && window.matchMedia('(min-width: 1100px)').matches);
+let focusRow = null; // task id whose row gets the focus after the next rebuild
+
+/** selection mirrors ui.selectedTaskId without rebuilding the rows (class, aria-selected, roving tabindex) */
+function syncSel() {
+  const host = viewHost();
+  if (!host) return;
+  const sel = ui.selectedTaskId, rows = Array.from(host.querySelectorAll('.trow[data-id]:not(.trash)'));
+  const cur = rows.some(r => r.dataset.id === sel) ? sel : (rows[0] ? rows[0].dataset.id : null);
+  rows.forEach(r => {
+    const on = r.dataset.id === sel;
+    if (r.classList.contains('sel') !== on) r.classList.toggle('sel', on);
+    if (r.hasAttribute('aria-selected')) r.setAttribute('aria-selected', String(on));
+    const m = r.querySelector(':scope > .tmain');
+    if (m && m.tagName === 'BUTTON' && r.getAttribute('role') === 'treeitem') m.tabIndex = r.dataset.id === cur ? 0 : -1;
+  });
+}
+/** select a row: on desktop the side panel follows at once (no close/open), elsewhere only the focus moves */
+function applyFocusRow() { const m = focusRow && mainOf(focusRow); focusRow = null; if (m && m.tagName === 'BUTTON') { m.focus({ preventScroll: true }); reveal(m); } }
+function selectRow(id, focus) {
+  if (isWide()) ui.openTask(id);
+  if (focus !== false) { const m = mainOf(id); if (m) { m.focus({ preventScroll: true }); reveal(m); } }
+}
 function navTask(delta) {
   const rows = visibleRows().map(r => r.dataset.id), i = rows.indexOf(ui.selectedTaskId);
   if (ui.selectedTaskId == null) return false;
   const to = i + delta;
   if (i < 0 || to < 0 || to >= rows.length) { live(to < 0 ? 'Primeira tarefa' : 'Última tarefa'); return false; }
   ui.openTask(rows[to]);
+  const a = document.activeElement, host = viewHost();
+  if (a === document.body || (host && host.contains(a))) { const m = mainOf(rows[to]); if (m) { m.focus({ preventScroll: true }); reveal(m); } }
   return true;
 }
-document.addEventListener('keydown', e => {
+const dialogOpen = () => { const dlg = document.getElementById('dialog'); return !!(dlg && !dlg.hidden && dlg.childNodes.length) || !!document.querySelector('.np-move, .kb-help-host'); };
+document.addEventListener('keydown', e => { // legacy V5 shortcuts: Alt+↑/↓ and J/K walk the on-screen order while a task is selected
   if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
   if (ui.selectedTaskId == null) return;
-  const dlg = document.getElementById('dialog');
-  if (dlg && !dlg.hidden && dlg.childNodes.length) return;
+  if (dialogOpen()) return;
   if (document.querySelector('.ctx-menu')) return;
   let d = 0;
   if (e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) d = e.key === 'ArrowDown' ? 1 : -1;
@@ -5622,21 +5955,214 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   navTask(d);
 });
-function listKeydown(e) {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
-  const el = e.target;
-  if (!el || !el.classList || !el.classList.contains('tmain')) return;
-  const id = el.closest('.trow') && el.closest('.trow').dataset.id;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    const mains = rowMains(), i = mains.indexOf(el), to = i + (e.key === 'ArrowDown' ? 1 : -1);
-    e.preventDefault();
-    if (i >= 0 && to >= 0 && to < mains.length) { mains[to].focus(); reveal(mains[to]); }
-  } else if (e.key === ' ' || e.key === 'Spacebar') {
-    e.preventDefault();
-    if (id) toggleTask(id);
-  }
+
+/* ---- inline title edit in the list (Enter): Enter saves + opens a sibling below, Tab / Shift+Tab indent / promote, Esc cancels ---- */
+let ed = null; // {id, isNew}
+const edSelect = el => { try { el.select(); } catch (e) { /* ignore */ } };
+function startEdit(id, isNew) {
+  const t = S.get(id);
+  if (!t || t.deleted) return;
+  inl = null; inlFocus = false; ed = { id, isNew: !!isNew };
+  if (isWide() && ui.selectedTaskId !== id) ui.openTask(id);
+  redraw();
 }
+function prevSiblingId(id) { // the row right above at the same level, under the same parent (as shown on screen)
+  const row = rowEl(id);
+  if (!row) return null;
+  const depth = +row.dataset.depth, par = row.dataset.parent;
+  for (let r = row.previousElementSibling; r; r = r.previousElementSibling) {
+    if (!r.classList.contains('trow') || !r.dataset.id) continue;
+    const d = +r.dataset.depth;
+    if (d < depth) return null;
+    if (d === depth && r.dataset.parent === par) return r.dataset.id;
+  }
+  return null;
+}
+function edCommit(id, value, mode) {
+  const cur = S.get(id);
+  if (!cur || !ed || ed.id !== id) return;
+  const v = String(value || '').replace(/\s+/g, ' ').trim(), wasNew = ed.isNew;
+  if (!v && wasNew && !(cur.title || '').trim()) { // an empty new task is not kept: Enter on it ends the chain
+    const all = visibleRows().map(r => r.dataset.id), at = all.indexOf(id), back = at > 0 ? all[at - 1] : null;
+    ed = null; T.purge(id);
+    if (back) { focusRow = back; if (isWide()) ui.openTask(back); } else if (ui.selectedTaskId === id) ui.closeTask();
+    redraw(); return;
+  }
+  if (v && v !== cur.title) T.update(id, { title: v });
+  if (mode === 'next') {
+    const sib = T.create({ title: '', parentId: cur.parentId || null, listId: cur.listId, sectionId: cur.sectionId || null, order: Date.now() });
+    if (sib) { T.moveAfter(sib.id, id); ed = { id: sib.id, isNew: true }; if (isWide()) ui.openTask(sib.id); } else ed = null;
+  } else if (mode === 'in' || mode === 'out') {
+    const ok = mode === 'in' ? (prevSiblingId(id) ? T.indent(id, prevSiblingId(id)) : false) : T.outdent(id);
+    if (!ok) live(mode === 'in' ? 'Não há tarefa acima para indentar' : 'Já está no nível raiz');
+    ed = { id, isNew: wasNew && !v };
+  } else { ed = null; focusRow = id; }
+  redraw();
+}
+function edCancel(id) {
+  const cur = S.get(id), wasNew = ed && ed.isNew;
+  ed = null;
+  if (cur && wasNew && !(cur.title || '').trim()) { T.purge(id); if (ui.selectedTaskId === id) ui.closeTask(); } else focusRow = id;
+  redraw();
+}
+function inlineTitleInput(t) {
+  const i = h('input', 'inl-in ted-in', null, { type: 'text', placeholder: 'Título da tarefa', 'aria-label': 'Título da tarefa', maxlength: '500', autocomplete: 'off', 'data-fk': t.id + ':e', enterkeyhint: 'done' });
+  i.value = t.title || '';
+  i.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); edCommit(t.id, i.value, 'next'); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); edCancel(t.id); }
+    else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); edCommit(t.id, i.value, e.shiftKey ? 'out' : 'in'); }
+  });
+  i.addEventListener('focus', () => reveal(i));
+  i.addEventListener('blur', () => setTimeout(() => { if (ed && ed.id === t.id && i.isConnected && document.activeElement !== i) edCommit(t.id, i.value, 'blur'); }, 120));
+  return i;
+}
+
+/** new empty task right below `id` (same parent / list / section) typed inline; asChild: first make it the last child of `id` */
+function newInline(id, asChild) {
+  const cur = S.get(id);
+  if (!cur || cur.deleted) return null;
+  const t = T.create({ title: '', listId: cur.listId, sectionId: cur.sectionId || null, parentId: asChild ? cur.id : (cur.parentId || null), order: Date.now() });
+  if (!t) return null;
+  if (asChild) T.moveInto(t.id, cur.id); else T.moveAfter(t.id, cur.id);
+  startEdit(t.id, true);
+  return t;
+}
+
+/** Delete / Backspace: the task and its subtree go to the trash (toast "Desfazer"); the neighbour gets selected */
+function deleteSelected(id) {
+  const cur = S.get(id);
+  if (!cur || cur.deleted) return;
+  const rows = visibleRows().map(r => r.dataset.id), i = rows.indexOf(id), sub = new Set(T.descendants(id).map(x => x.id));
+  let next = null;
+  for (let j = i + 1; j < rows.length && !next; j++) if (!sub.has(rows[j])) next = rows[j];
+  for (let j = i - 1; j >= 0 && !next; j--) next = rows[j];
+  const n = sub.size;
+  T.trash(id);
+  if (next) selectRow(next); else if (ui.selectedTaskId === id) ui.closeTask();
+  else if (ui.selectedTaskId != null && S.get(ui.selectedTaskId) && S.get(ui.selectedTaskId).deleted) ui.closeTask();
+  ui.toast(n ? 'Tarefa e ' + plural(n, 'subtarefa', 'subtarefas') + ' movidas para a lixeira' : 'Tarefa movida para a lixeira', { actionLabel: 'Desfazer', action() { T.restore(id); } });
+}
+
+/** Alt+Shift+↑/↓: move a root task to the previous / next section of its list (end of that section) */
+function moveSection(id, delta) {
+  const cur = S.get(id);
+  if (!cur) return false;
+  if (T.parentOf(cur) || T.noteOf(cur)) { live('Só tarefas do nível raiz mudam de seção'); return false; }
+  const secs = L.sections(cur.listId);
+  if (!secs.length) { live('Esta lista não tem seções'); return false; }
+  const ids = [''].concat(secs.map(x => x.id)), i = ids.indexOf(secIdOf(cur, secs) || ''), j = i + (delta < 0 ? -1 : 1);
+  if (j < 0 || j >= ids.length) { live(delta < 0 ? 'Já está na primeira seção' : 'Já está na última seção'); return false; }
+  if (j > 0) L.toggleSection(cur.listId, ids[j], false);
+  return moveTaskTo(id, ids[j] || null);
+}
+
+/** the main keyboard handler of the task tree (desktop). Never steals keys from inputs / dialogs / menus. */
+function treeKeydown(e) {
+  if (e.defaultPrevented || e.metaKey || e.isComposing) return;
+  const tg = e.target;
+  if (isTyping(tg) || dialogOpen() || document.querySelector('.ctx-menu')) return;
+  const k = e.key;
+  // global helpers
+  if (k === '?' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleHelp(); return; }
+  if (k === '/' && !e.ctrlKey && !e.altKey && isWide()) { const si = document.getElementById('side-search'); if (si) { e.preventDefault(); si.focus(); si.select && si.select(); } return; }
+  if (ui.route.view !== 'list' || ui.route.noteId && notePage.hidden) return;
+  const host = viewHost();
+  if (!host || host.hidden) return;
+  const rowOfT = tg && tg.closest ? tg.closest('.trow[data-id]') : null;
+  const onBody = tg === document.body || tg === document.documentElement;
+  const onMain = !!(tg && tg.classList && tg.classList.contains('tmain'));
+  if (!onBody && !(rowOfT && host.contains(rowOfT))) return;
+  if (tg && tg.classList && tg.classList.contains('rhandle') && (k === 'ArrowUp' || k === 'ArrowDown')) return; // the handle has its own arrows
+  const rows = visibleRows().map(r => r.dataset.id);
+  if (!rows.length) return;
+  const id = rowOfT ? rowOfT.dataset.id : (rows.includes(ui.selectedTaskId) ? ui.selectedTaskId : null);
+  const i = id ? rows.indexOf(id) : -1;
+  const go = idx => { idx = Math.max(0, Math.min(rows.length - 1, idx)); if (rows[idx] === id && rows[idx] === ui.selectedTaskId) { live(idx === 0 ? 'Primeira tarefa' : 'Última tarefa'); return; } selectRow(rows[idx]); };
+  const plain = !e.ctrlKey && !e.altKey && !e.shiftKey;
+  const cur = id ? S.get(id) : null;
+
+  if (plain && (k === 'ArrowDown' || k === 'ArrowUp' || k === 'j' || k === 'k' || k === 'J' || k === 'K')) {
+    if (!onMain && !onBody && !rowOfT) return;
+    e.preventDefault();
+    const down = k === 'ArrowDown' || /j/i.test(k);
+    go(i < 0 ? (down ? 0 : rows.length - 1) : i + (down ? 1 : -1));
+    return;
+  }
+  if (plain && (k === 'Home' || k === 'End')) { e.preventDefault(); go(k === 'Home' ? 0 : rows.length - 1); return; }
+  if (!cur) return;
+  const hasKids = T.children(id).length > 0;
+  if (plain && k === 'ArrowLeft' && onMain) {
+    e.preventDefault();
+    if (hasKids && !cur.collapsed) { T.toggleCollapse(id, true); focusRow = id; }
+    else { const p = T.parentOf(cur); if (p && rows.includes(p.id)) selectRow(p.id); }
+    return;
+  }
+  if (plain && k === 'ArrowRight' && onMain) {
+    e.preventDefault();
+    if (hasKids && cur.collapsed) { T.toggleCollapse(id, false); focusRow = id; }
+    else if (hasKids) { const c = T.children(id).find(x => rows.includes(x.id)); if (c) selectRow(c.id); }
+    return;
+  }
+  if ((k === ' ' || k === 'Spacebar') && plain && onMain) { e.preventDefault(); toggleTask(id); return; }
+  if (k === 'Enter' && plain && onMain && isWide()) { e.preventDefault(); startEdit(id, false); return; }
+  if (k === 'Enter' && e.ctrlKey && !e.altKey) { e.preventDefault(); newInline(id, e.shiftKey); return; }
+  if (k === 'Tab' && onMain && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    if (e.shiftKey) { if (T.outdent(id)) { focusRow = id; live('Promovida para o nível acima'); } else live('Já está no nível raiz'); }
+    else { const prev = prevSiblingId(id); if (prev && T.indent(id, prev)) { focusRow = id; live('Agora é subtarefa de ' + (S.get(prev).title || 'Sem título')); } else live('Não há tarefa acima para indentar'); }
+    return;
+  }
+  if ((k === 'ArrowUp' || k === 'ArrowDown') && e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); if (reorderTask(id, k === 'ArrowUp' ? -1 : 1)) { focusRow = id; live((cur.title || 'Tarefa') + ' movida'); } return; }
+  if ((k === 'ArrowUp' || k === 'ArrowDown') && e.altKey && e.shiftKey && !e.ctrlKey) { e.preventDefault(); if (moveSection(id, k === 'ArrowUp' ? -1 : 1)) focusRow = id; return; }
+  if ((k === 'Delete' || k === 'Backspace') && plain && onMain) { e.preventDefault(); deleteSelected(id); return; }
+}
+document.addEventListener('keydown', treeKeydown);
 function listKeyup(e) { if ((e.key === ' ' || e.key === 'Spacebar') && e.target && e.target.classList && e.target.classList.contains('tmain')) e.preventDefault(); }
+
+/* ---- "?" : keyboard shortcut help ---- */
+const SHORTCUTS = [
+  ['Navegação', [
+    [['↑', '↓'], 'Selecionar a tarefa anterior / seguinte (J e K também)'], [['←'], 'Recolher; se já estiver recolhida, ir à tarefa pai'],
+    [['→'], 'Expandir; se já estiver expandida, ir à primeira subtarefa'], [['Home', 'End'], 'Primeira / última tarefa'],
+    [['Alt', '↑ ↓'], 'Anterior / seguinte com o detalhe aberto'], [['Esc'], 'Fechar o detalhe (ou cancelar a edição)']]],
+  ['Editar', [
+    [['Enter'], 'Editar o título; Enter de novo salva e cria uma irmã abaixo'], [['Espaço'], 'Concluir ou reabrir'],
+    [['Tab'], 'Indentar: vira subtarefa da tarefa acima'], [['Shift', 'Tab'], 'Promover um nível'],
+    [['Ctrl', '↑ ↓'], 'Reordenar entre irmãs'], [['Alt', 'Shift', '↑ ↓'], 'Mover para a seção anterior / seguinte'],
+    [['Del'], 'Mandar para a lixeira (com Desfazer)'], [['Ctrl', 'Enter'], 'Nova tarefa irmã'], [['Ctrl', 'Shift', 'Enter'], 'Nova subtarefa']]],
+  ['Geral', [
+    [['N'], 'Adicionar tarefa (foca a barra de cima)'], [['/'], 'Buscar'], [['?'], 'Mostrar / ocultar esta ajuda'],
+    [['Mouse'], 'Arraste uma linha: no meio de outra vira subtarefa, entre linhas vira irmã']]]
+];
+let helpEl = null, helpPrev = null;
+function closeHelp() { if (!helpEl) return; helpEl.remove(); helpEl = null; if (helpPrev && helpPrev.focus && document.contains(helpPrev)) helpPrev.focus(); helpPrev = null; }
+function toggleHelp() {
+  if (helpEl) { closeHelp(); return; }
+  helpPrev = document.activeElement;
+  const host = h('div', 'dialog kb-help-host');
+  const card = h('div', 'dialog-card kb-help', null, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'kb-title' });
+  const body = h('div', 'kb-body');
+  SHORTCUTS.forEach(([title, rows]) => {
+    body.append(h('h3', '', title));
+    rows.forEach(([keys, label]) => body.append(h('div', 'kb-row', [h('span', '', label), h('span', 'kb-keys', keys.map(x => h('kbd', '', x)))])));
+  });
+  const close = h('button', 'btn primary', 'Fechar', { type: 'button' });
+  close.addEventListener('click', closeHelp);
+  card.append(h('h2', '', 'Atalhos de teclado', { id: 'kb-title' }), body, h('div', 'dialog-actions', close));
+  host.append(card);
+  host.addEventListener('click', e => { if (e.target === host) closeHelp(); });
+  host.addEventListener('keydown', e => {
+    if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); closeHelp(); }
+    else if (e.key === 'Tab') { e.preventDefault(); close.focus(); }
+    e.stopPropagation();
+  });
+  helpEl = host;
+  document.body.append(host);
+  close.focus();
+}
+ui.showShortcuts = toggleHelp;
 
 /** Create an empty sibling task (same list / section / note) right after `id` and open it with the title focused. */
 function newSibling(id) {
@@ -5647,6 +6173,17 @@ function newSibling(id) {
   return t;
 }
 ui.newSiblingTask = newSibling;
+ui.addChildTask = id => { const t = S.get(id); if (!t || t.deleted || t.kind !== 'task') return; if (ui.route.view !== 'list') ui.navigate(listHash(t.listId)); T.toggleCollapse(id, false); newInline(id, true); };
+/** v7: empty child task of `id`, opened in the side panel with the title focused */
+function newChildOpen(id) {
+  const cur = S.get(id);
+  if (!cur) return null;
+  const t = T.create({ title: '', listId: cur.listId, sectionId: cur.sectionId || null, order: Date.now() });
+  if (!t) return null;
+  T.moveInto(t.id, id);
+  lastSig = ''; ui.openTask(t.id);
+  return t;
+}
 
 const view = {
   mount(el) {
@@ -5668,8 +6205,9 @@ const view = {
     qaInput.addEventListener('input', updatePreview);
     qaInput.addEventListener('keydown', qaKeydown);
     content = h('div', 'tv-content');
-    content.addEventListener('keydown', listKeydown); content.addEventListener('keyup', listKeyup);
+    content.addEventListener('keyup', listKeyup);
     buildSortMenu();
+    { const kb = h('button', 'btn ghost kb-btn', '?', { type: 'button', title: 'Atalhos de teclado (?)', 'aria-label': 'Atalhos de teclado', 'data-fk': 'kb-help' }); kb.addEventListener('click', () => toggleHelp()); const th = document.getElementById('topbar-actions'); if (th) th.append(kb); }
     NP = buildNotePage();
     notePage = NP.el; notePage.hidden = true;
     el.append(qaForm, content, notePage);
@@ -5694,27 +6232,34 @@ const view = {
     const tasks = q ? searchTasks(q) : r.filterId ? (fl && fl.kind === 'filter' ? T.applyFilter(fl) : []) : T.filter(r);
     const lists = S.lists().map(l => [l.id, l.name, l.color, l.icon || '']);
     const sorter = r.listId || r.smart === 'inbox' ? sortModeOf(r.listId || 'inbox') : '';
-    const sig = JSON.stringify([ui.hashFor(r), q, ui.selectedTaskId, coll, U.todayStr(), S.mode, S.tasks().map(t => t.id + ':' + t.updatedAt),
+    if (ed && (!S.get(ed.id) || S.get(ed.id).deleted)) ed = null;
+    const sig = JSON.stringify([ui.hashFor(r), q, coll, U.todayStr(), S.mode, S.tasks().map(t => t.id + ':' + t.updatedAt),
       notesAll().map(n => n.id + ':' + n.updatedAt), lists, sorter, fl ? [fl.name, fl.updatedAt] : null,
-      S.lists().map(l => l.sections || null), S.settings().inboxSections || null, inl, Array.from(subOpen), T.counts()]);
-    if (sig === lastSig) return;
+      S.lists().map(l => l.sections || null), S.settings().inboxSections || null, inl, ed, Array.from(subOpen), T.counts()]);
+    if (sig === lastSig) { syncSel(); applyFocusRow(); return; }
     lastSig = sig;
     const a = document.activeElement;
     const fk = a && content.contains(a) ? a.dataset.fk : null;
-    const keep = a && a.classList && a.classList.contains('inl-in') && content.contains(a) ? { v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+    const keep0 = a && a.classList && a.classList.contains('inl-in') && content.contains(a) ? { v: a.value, s: a.selectionStart, e: a.selectionEnd, fk: a.dataset.fk } : null;
     const sp = scrollParent(content), st = sp.scrollTop;
     content.textContent = '';
-    content.append(buildContent(tasks, q));
+    kmap = buildKmap();
+    try { content.append(buildContent(tasks, q)); } finally { kmap = null; }
     flash = null;
     let fel = null;
-    if (inlFocus) { fel = content.querySelector('.inl-in'); inlFocus = false; }
+    if (inlFocus || ed) { fel = content.querySelector('.inl-in'); inlFocus = false; }
+    const keep = keep0 && fel && fel.dataset.fk === keep0.fk ? keep0 : null; // typed text only carries over to the same input (not to the next sibling in an Enter chain)
+    if (ed && fel && !keep) edSelect(fel);
     if (!fel && fk) fel = Array.from(content.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk) || null;
+    const fr = focusRow && mainOf(focusRow); focusRow = null;
+    if (fr && fr.tagName === 'BUTTON') fel = fr;
     if (fel) {
       if (keep && fel.classList.contains('inl-in')) { fel.value = keep.v; try { fel.setSelectionRange(keep.s, keep.e); } catch (e) { /* ignore */ } }
       fel.focus({ preventScroll: true });
       if (fel.classList.contains('inl-in') && !keep) reveal(fel);
     }
     if (sp.scrollTop !== st) sp.scrollTop = st;
+    syncSel();
   },
   title() {
     const r = ui.route;
@@ -5869,41 +6414,115 @@ function buildDetail(el, task) {
   });
   const subAdd = h('div', 'st-add', [ico('plus'), R.subInp]);
 
+  // v7: breadcrumb (parents), tree of child tasks, add child
+  R.crumbs = h('nav', 'dt-crumbs', null, { 'aria-label': 'Caminho da tarefa' });
+  R.kidCount = h('span', 'dt-sub');
+  R.kidTree = h('div', 'dt-kids', null, { role: 'tree', 'aria-label': 'Subtarefas' });
+  R.kidInp = h('input', '', null, { type: 'text', id: 'dt-kidadd', placeholder: 'Adicionar subtarefa', 'aria-label': 'Adicionar subtarefa (tarefa filha)', autocomplete: 'off', maxlength: '500', enterkeyhint: 'done' });
+  R.kidInp.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault(); e.stopPropagation();
+      const v = R.kidInp.value.replace(/\s+/g, ' ').trim(), cur = S.get(id);
+      if (!v || !cur) return;
+      R.kidInp.value = '';
+      const c = T.create({ title: v, listId: cur.listId, sectionId: cur.sectionId || null, order: Date.now() });
+      if (c) { T.moveInto(c.id, id); live('Subtarefa adicionada: ' + v); } // stays focused: Enter chains the next one
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); R.kidInp.value = ''; R.kidInp.blur(); }
+  });
+  const kidAdd = h('div', 'dt-kadd', [ico('plus'), R.kidInp]);
+
   const body = h('div', 'dt-body', [
+    R.crumbs,
     h('div', 'dt-titlerow', [R.cb, R.title]),
+    h('div', 'dt-field', [h('label', 'dt-lab', [ico('note'), 'Descrição'], { for: 'dt-notes' }), R.md.el]),
+    (R.kidField = h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Subtarefas', R.kidCount]), R.kidTree, kidAdd])),
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('calendar'), 'Data e hora']), h('div', 'dt-when', [R.due, R.time, R.clear])]),
+    h('div', 'dt-field', [h('div', 'dt-lab', [ico('flag'), 'Prioridade']), R.prio]),
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('timeline'), 'Início (linha do tempo)'], { for: 'dt-start' }), h('div', 'dt-start', [R.start, R.startClear])]),
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('bell-plus'), 'Lembretes'], { for: 'dt-remadd' }), R.remChips, R.remAdd, R.remHint]),
-    h('div', 'dt-field', [h('div', 'dt-lab', [ico('flag'), 'Prioridade']), R.prio]),
     field('Lista', 'list', h('div', 'dt-listsel', [R.listMark, R.list]), 'dt-list'),
     (R.secField = field('Seção', 'folder', R.sec, 'dt-sec')),
-    field('Nota', 'file-text', R.note, 'dt-note'),
+    (R.noteField = field('Nota', 'file-text', R.note, 'dt-note')),
     field('Repetir', 'repeat', R.repeat, 'dt-repeat'),
     h('div', 'dt-field', [R.cd, R.cdHint]),
     field('Etiquetas', 'tag', tagBox, 'dt-tag'),
-    h('div', 'dt-field', [h('label', 'dt-lab', [ico('note'), 'Notas'], { for: 'dt-notes' }), R.md.el]),
     R.att.el,
-    h('div', 'dt-field', [h('div', 'dt-lab', [ico('subtask'), 'Subtarefas', R.subCount]), R.subList, subAdd])
+    h('div', 'dt-field', [h('div', 'dt-lab', [ico('list'), 'Checklist', R.subCount]), R.subList, subAdd])
   ]);
 
   // footer
-  R.created = h('span'); R.pomos = h('span');
+  R.created = h('span'); R.pomos = h('span'); R.lfoot = h('span', 'dt-lfoot', null, { title: 'Lista' });
   const focus = h('button', 'btn', [ico('timer'), 'Iniciar foco'], { type: 'button' });
   focus.addEventListener('click', () => { ui.focusTaskId = id; ui.navigate('#focus'); });
   const del = h('button', 'btn ghost warn', [ico('trash'), 'Excluir'], { type: 'button' });
   del.addEventListener('click', () => trashTask(id));
-  const sib = h('button', 'btn', [ico('plus'), 'Nova tarefa irmã'], { type: 'button', title: 'Salvar e criar outra na mesma lista/seção (Ctrl+Enter)', 'data-fk': 'dt-sibling' });
+  const sib = h('button', 'btn', [ico('plus'), 'Nova tarefa irmã'], { type: 'button', title: 'Salvar e criar outra na mesma lista/seção (Ctrl+Enter); Ctrl+Shift+Enter cria uma subtarefa', 'data-fk': 'dt-sibling' });
   sib.addEventListener('click', () => newSibling(id));
-  const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.created, R.pomos]), sib, focus, del]);
+  const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.lfoot, R.created, R.pomos]), sib, focus, del]);
 
 
   const dt = h('div', 'dt', [head, body, foot]);
   dt.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); if (D && D.id === id) newSibling(id); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); if (D && D.id === id) { if (e.shiftKey) newChildOpen(id); else newSibling(id); } }
   });
   el.append(dt);
   D = { el, id, refs: R, sig: {} };
-  setTimeout(() => { if (D && D.id === id && !S.get(id).title) R.title.focus(); }, 0); // brand-new empty task: type right away
+  setTimeout(() => { if (D && D.id === id && S.get(id) && !S.get(id).title && !ed) R.title.focus(); }, 0); // brand-new empty task: type right away (not while it is being typed inline in the list)
+}
+
+/** v7: breadcrumb above the title: list › parent › grandparent (click to climb) */
+function renderCrumbs2(task, R) {
+  const anc = T.ancestors(task.id), note = T.noteOf(task);
+  const sig = JSON.stringify([task.id, task.listId, anc.map(a => [a.id, a.title]), note ? [note.id, note.title] : null, S.get(task.listId) ? S.get(task.listId).name : '']);
+  if (D.sig.crumbs === sig) return;
+  D.sig.crumbs = sig;
+  R.crumbs.textContent = '';
+  R.crumbs.hidden = !anc.length && !note;
+  if (R.crumbs.hidden) return;
+  const sep = () => ico('chevron-right', 'sep');
+  R.crumbs.append(h('span', 'cr lst', [ui.listMark(task.listId), h('span', '', T.listName(task.listId))]));
+  if (note) { R.crumbs.append(sep()); const b = h('button', 'cr', note.title || 'Nota sem título', { type: 'button', 'data-fk': 'cr:' + note.id, title: 'Abrir nota' }); b.addEventListener('click', () => ui.openNote(note.id)); R.crumbs.append(b); }
+  anc.forEach(a => {
+    R.crumbs.append(sep());
+    const b = h('button', 'cr', a.title || 'Sem título', { type: 'button', 'data-fk': 'cr:' + a.id, title: 'Ir para a tarefa pai: ' + (a.title || 'Sem título') });
+    b.addEventListener('click', () => ui.openTask(a.id));
+    R.crumbs.append(b);
+  });
+}
+/** v7: tree of child tasks in the panel (checkbox + title, collapsible); clicking a child selects it */
+function renderKids(task, R) {
+  const id = task.id, kids = T.children(id);
+  const tree = T.tree(kids), flat = [];
+  const walk = (n, d) => { flat.push([n.task.id, n.task.title, n.task.done, n.task.collapsed ? 1 : 0, d, n.children.length, n.children.filter(c => c.task.done).length]); if (!n.task.collapsed && d < 40) n.children.forEach(c => walk(c, d + 1)); };
+  tree.forEach(n => walk(n, 0));
+  const total = T.descendants(id).length, done = T.descendants(id).filter(x => x.done).length;
+  R.kidCount.textContent = total ? done + '/' + total : '';
+  const sig = JSON.stringify([id, flat]);
+  if (D.sig.kids === sig) return;
+  D.sig.kids = sig;
+  const a = document.activeElement, fk = a && R.kidTree.contains(a) ? a.dataset.fk : null;
+  R.kidTree.textContent = '';
+  const draw = (n, d) => {
+    const c = n.task, has = n.children.length > 0;
+    const cb = h('button', 'tcheck sm', ico('check'), { type: 'button', role: 'checkbox', 'aria-checked': String(!!c.done), 'data-fk': 'k:' + c.id + ':c', 'aria-label': (c.done ? 'Reabrir subtarefa: ' : 'Concluir subtarefa: ') + (c.title || 'Sem título') });
+    cb.style.setProperty('--pc', prioOf(c.priority).color);
+    cb.addEventListener('click', () => toggleTask(c.id));
+    let chev;
+    if (has) { chev = h('button', 'tchev', ico('chevron-down'), { type: 'button', 'aria-expanded': String(!c.collapsed), 'data-fk': 'k:' + c.id + ':v', 'aria-label': (c.collapsed ? 'Expandir' : 'Recolher') + ': ' + (c.title || 'Sem título') }); chev.addEventListener('click', () => T.toggleCollapse(c.id)); }
+    else chev = h('span', 'tchev sp', null, { 'aria-hidden': 'true' });
+    const tt = h('button', 'dt-kt', c.title || 'Sem título', { type: 'button', 'data-fk': 'k:' + c.id + ':o', title: 'Abrir esta subtarefa' });
+    tt.addEventListener('click', () => ui.openTask(c.id));
+    const kids2 = [chev, cb, tt];
+    if (has) kids2.push(h('span', 'dt-kct', n.children.filter(x => x.task.done).length + '/' + n.children.length));
+    const row = h('div', 'dt-krow' + (c.done ? ' done' : ''), kids2, { role: 'treeitem', 'aria-level': d + 1, 'aria-expanded': has ? String(!c.collapsed) : null, 'data-kid': c.id });
+    if (d) row.style.setProperty('--d', d);
+    R.kidTree.append(row);
+    if (has && !c.collapsed && d < 40) n.children.forEach(x => draw(x, d + 1));
+  };
+  tree.forEach(n => draw(n, 0));
+  R.kidTree.hidden = !kids.length;
+  if (fk) { const n = Array.from(R.kidTree.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
 }
 
 function renderSubs(task, R) {
@@ -6004,6 +6623,8 @@ function syncDetail(task) {
   R.cb.setAttribute('aria-label', task.done ? 'Reabrir tarefa' : 'Concluir tarefa');
   R.cb.style.setProperty('--pc', prioOf(task.priority).color);
   setVal(R.title, task.title); fit(R.title);
+  renderCrumbs2(task, R);
+  renderKids(task, R);
   setVal(R.due, task.due || ''); setVal(R.time, task.time || '');
   R.clear.hidden = !task.due && !task.time;
   setVal(R.start, task.startDate || ''); R.startClear.hidden = !task.startDate;
@@ -6041,7 +6662,7 @@ function syncDetail(task) {
   }
   { // section select (only when the task's list has sections)
     const secs = L.sections(task.listId), ssig = JSON.stringify([task.listId, secs.map(x => [x.id, x.name])]);
-    R.secField.hidden = !secs.length;
+    R.secField.hidden = !secs.length || !!T.parentOf(task); // a child lives in its parent's section
     if (D.sig.secs !== ssig && act !== R.sec) {
       D.sig.secs = ssig;
       R.sec.textContent = '';
@@ -6061,6 +6682,8 @@ function syncDetail(task) {
   { const lk = R.list.value + '|' + (S.get(R.list.value) ? S.get(R.list.value).color + (S.get(R.list.value).icon || '') : ''); if (R.listMark.dataset.k !== lk) { R.listMark.dataset.k = lk; R.listMark.textContent = ''; R.listMark.append(ui.listMark(R.list.value)); } }
   if (act !== R.repeat) R.repeat.value = task.repeat || '';
 
+  R.noteField.hidden = !!T.parentOf(task);
+  { const lk = task.listId + '|' + (S.get(task.listId) ? S.get(task.listId).name + S.get(task.listId).color + (S.get(task.listId).icon || '') : ''); if (R.lfoot.dataset.k !== lk) { R.lfoot.dataset.k = lk; R.lfoot.textContent = ''; R.lfoot.append(ui.listMark(task.listId), T.listName(task.listId)); } }
   // note select: notes of the task's list, indented by depth
   if (App.notes) {
     const opts = [];
@@ -7628,7 +8251,8 @@ const routeList = () => {
   return id && listExists(id) ? id : 'inbox';
 };
 const columnsOf = listId => { const c = App.lists && App.lists.columns ? App.lists.columns(listId) : null; return c && c.length ? c : [{ id: 'c_todo', name: 'A fazer' }, { id: 'c_doing', name: 'Fazendo' }, { id: 'c_done', name: 'Feito' }]; };
-const tasksOf = listId => S.tasks().filter(t => !t.deleted && (t.listId || 'inbox') === listId);
+const tasksOf = listId => S.tasks().filter(t => !t.deleted && (t.listId || 'inbox') === listId && !T.parentOf(t)); // v7: cards = root-level tasks only (child tasks live inside their parent)
+const kidStats = id => { const k = T.children(id); return { n: k.length, done: k.filter(x => x.done).length }; };
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
 /* group tasks by column id; unknown/missing column -> first column. returns {colId: {open:[], done:[]}} */
 const grouped = (cols, tasks) => {
@@ -7769,6 +8393,8 @@ const cardEl = (t, noteTitle) => {
   }
   const subs = t.subtasks || [];
   if (subs.length) { const m = mk('span', 'kb-m kb-sub'); m.appendChild(ico('subtask')); m.appendChild(mk('span', null, subs.filter(s => s.done).length + '/' + subs.length)); meta.appendChild(m); }
+  const ks = kidStats(t.id);
+  if (ks.n) { const m = mk('span', 'kb-m kb-sub kb-kids', null, { title: ks.n + ' ' + U.pluralize(ks.n, 'tarefa filha', 'tarefas filhas') }); m.appendChild(ico('subtask')); m.appendChild(mk('span', null, ks.done + '/' + ks.n)); meta.appendChild(m); }
   const att = (t.attachments || []).length;
   if (att) { const m = mk('span', 'kb-m kb-att', null, { title: att + ' ' + U.pluralize(att, 'anexo', 'anexos') }); m.appendChild(ico('paperclip')); m.appendChild(mk('span', null, String(att))); meta.appendChild(m); }
   if (noteTitle != null) { const m = mk('span', 'kb-m kb-note', null, { title: 'Nota: ' + noteTitle }); m.appendChild(ico('file-text')); m.appendChild(mk('span', null, noteTitle || 'Nota sem título')); meta.appendChild(m); }
@@ -7893,7 +8519,7 @@ function render(force) {
   const cols = columnsOf(curList), tasks = tasksOf(curList);
   const noteTitles = {};
   tasks.forEach(t => { if (t.parentId) { const n = T.noteOf(t); if (n) noteTitles[t.id] = n.title; } });
-  const compact = tasks.map(t => [t.id, t.title, t.done, t.column, t.order, t.priority, t.due, t.time, t.repeat, (t.tags || []).join(','), (t.subtasks || []).map(s => s.done ? 1 : 0).join(''), (t.attachments || []).length, t.doneAt]);
+  const compact = tasks.map(t => [t.id, t.title, t.done, t.column, t.order, t.priority, t.due, t.time, t.repeat, (t.tags || []).join(','), (t.subtasks || []).map(s => s.done ? 1 : 0).join(''), (t.attachments || []).length, t.doneAt, (() => { const k = kidStats(t.id); return k.n + ':' + k.done; })()]);
   const ns = JSON.stringify([curList, cols, compact, noteTitles, isMobile(), ui.selectedTaskId, editing, addingCol, S.lists().map(l => [l.id, l.name, l.color, l.icon || ''])]);
   if (!force && ns === sig) return;
   sig = ns;
