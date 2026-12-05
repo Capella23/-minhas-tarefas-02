@@ -163,6 +163,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 #topbar-actions{display:flex;align-items:center;gap:6px;flex:none}
 #btn-menu{display:none;margin-left:-8px}
 .view{flex:1;min-height:0;overflow:auto;padding:0 24px 32px}
+@media (min-width:1100px){.view{padding:0 clamp(24px,3vw,56px) 40px}.topbar{padding-left:clamp(24px,3vw,56px);padding-right:clamp(24px,3vw,56px)}}
 
 .detail{grid-area:detail;min-height:0;overflow:auto;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-left:1px solid var(--line)}
 .tabbar{display:none}
@@ -3554,6 +3555,8 @@ input.sb-input{flex:1;min-height:36px!important;padding:4px 8px!important}
 
 /* ============ list view ============ */
 .tv{max-width:860px}
+@media (min-width:1100px){.tv{max-width:min(100%,1180px)}}
+@media (min-width:1700px){.tv{max-width:min(100%,1400px)}}
 .qa{position:sticky;top:0;z-index:3;background:var(--bg);padding:6px 0 8px}
 .qa-box{display:flex;align-items:center;background:var(--side);border:1px solid var(--line);border-radius:var(--radius);
   transition:border-color .15s,box-shadow .15s,background-color .15s}
@@ -6919,7 +6922,7 @@ App.ui.registerView('calendar', {
 <style>
 /* Pomodoro ("Foco") module. Core tokens only; every selector is prefixed .pomo- */
 #view-pomodoro{--pomo-c:var(--accent)}
-.pomo-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:20px;align-items:start;max-width:1080px;padding-top:8px}
+.pomo-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:20px;align-items:start;max-width:min(100%,1280px);padding-top:8px}
 .pomo-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 .pomo-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
 .pomo-card h2{font-size:18px;font-weight:700;margin-bottom:12px}
@@ -7894,7 +7897,7 @@ App.ui.registerView('kanban', {
 }</script>
 <style>
 /* Countdown view (v4). Selectors prefixed .cd- */
-.cd-wrap{max-width:1100px;padding-top:4px}
+.cd-wrap{max-width:min(100%,1400px);padding-top:4px}
 .cd-sum{font-size:15px;color:var(--mute);margin-bottom:16px}
 .cd-sum b{color:var(--ink);font-weight:700}
 .cd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
@@ -8028,7 +8031,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ro
 }</script>
 <style>
 /* Stats view (v4). Selectors prefixed .st- ; charts are inline SVG drawn at the container's real width */
-.st-wrap{max-width:1000px;display:flex;flex-direction:column;gap:18px;padding-top:2px}
+.st-wrap{max-width:min(100%,1300px);display:flex;flex-direction:column;gap:18px;padding-top:2px}
 .st-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .st-head h2{font-size:22px;font-weight:800;letter-spacing:-.015em;line-height:1.25;overflow-wrap:anywhere}
 .st-head p{margin-top:4px;color:var(--mute);font-size:14px}
