@@ -281,6 +281,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16l-6.2 7.2v5.6l-3.6 2v-7.6z"/></symbol>
 <symbol id="i-bell-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 9.5-4.9"/><path d="M6 16.5l-1.5 2h15l-1-1.3"/><path d="M10 21h4"/><path d="M18.5 3.5v6M15.5 6.5h6"/></symbol>
 </defs>
+<symbol id="i-md-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V5.5h12V7M12 5.5V19M9.5 19h5"/></symbol>
+<symbol id="i-md-h1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12M4 12h8M12 6v12"/><path d="M16.5 9.5L19 8v10"/></symbol>
+<symbol id="i-md-h2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12M4 12h8M12 6v12"/><path d="M16 10a2 2 0 1 1 3.4 1.4L16 18h4.5"/></symbol>
+<symbol id="i-md-h3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12M4 12h8M12 6v12"/><path d="M16 9h4l-2.2 3a2.4 2.4 0 1 1-2 3.6"/></symbol>
+<symbol id="i-md-ul" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M10 7h10M10 12h10M10 17h10"/></symbol>
+<symbol id="i-md-ol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5l1.6-.8V10M4 14.5h3l-3 4h3.2M10 7h10M10 12h10M10 17h10"/></symbol>
+<symbol id="i-md-task" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><path d="M5.2 7l1.3 1.4L9 5.6"/><path d="M14 7h6.5M14 17h6.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
+<symbol id="i-md-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 17V12.5a4 4 0 0 1 3.5-4M12.5 17V12.5a4 4 0 0 1 3.5-4"/><path d="M5.5 17h3v-4.5h-3zM12.5 17h3v-4.5h-3z" fill="currentColor"/></symbol>
+<symbol id="i-md-hr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h17"/><path d="M7 6.5h10M7 17.5h10" opacity=".45"/></symbol>
 <symbol id="i-li-bug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z"/><path d="M12 8v11M8 12H4M16 12h4M8.5 7L6 4.5M15.5 7L18 4.5M8 17l-3 2M16 17l3 2"/></symbol>
 <symbol id="i-li-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
 <symbol id="i-li-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
@@ -456,7 +465,8 @@ const U = App.util = {
 App.icons = ['inbox', 'today', 'sun', 'week', 'all', 'check', 'trash', 'list', 'tag', 'plus', 'search', 'menu', 'close', 'calendar',
   'timer', 'flag', 'chevron-left', 'chevron-right', 'chevron-down', 'more', 'repeat', 'note', 'play', 'pause', 'skip', 'reset',
   'undo', 'sort', 'dot', 'clock', 'subtask', 'cloud', 'device', 'edit', 'bell', 'folder', 'file-text', 'alarm', 'copy',
-  'kanban', 'hourglass', 'chart', 'timeline', 'paperclip', 'drag', 'filter', 'bell-plus'];
+  'kanban', 'hourglass', 'chart', 'timeline', 'paperclip', 'drag', 'filter', 'bell-plus',
+  'md-text', 'md-h1', 'md-h2', 'md-h3', 'md-ul', 'md-ol', 'md-task', 'md-quote', 'md-hr'];
 App.PRIORITIES = [{ v: 5, label: 'Alta', color: 'var(--p-high)' }, { v: 3, label: 'Média', color: 'var(--p-med)' },
   { v: 1, label: 'Baixa', color: 'var(--p-low)' }, { v: 0, label: 'Nenhuma', color: 'var(--p-none)' }];
 App.LIST_COLORS = ['#4772fa', '#2fa86b', '#f0a020', '#d52b24', '#9b59d0', '#14a3b8', '#e5598f', '#7a7f88'];
@@ -2463,10 +2473,12 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const put = html => '\u0001' + (hold.push(html) - 1) + '\u0002';
     const unhold = t => { let g = 0; while (/\u0001\d+\u0002/.test(t) && g++ < 8) t = t.replace(/\u0001(\d+)\u0002/g, (_, i) => hold[+i]); return t; };
     s = s.replace(/`([^`\n]+)`/g, (_, c) => put('<code>' + c + '</code>'));
-    const fmt = t => t.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
+    const fmt = t => t.replace(/\*\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
     const link = (text, url) => put('<a href="' + url + '" target="_blank" rel="noopener">' + unhold(fmt(text)) + '</a>');
     // v10: pasted images: ![nome](att:ID) -> <img data-att="ID">; the URL is signed later by the preview (never from the text)
     s = s.replace(/!\[([^\]\n]{0,120})\]\(att:([A-Za-z0-9_-]{1,64})\)/g, (_, alt, id) => put('<img class="md-img" data-att="' + id + '" alt="' + alt + '" loading="lazy">'));
+    // v10: link to a non-image attachment: [nome](att:ID) -> <a data-att>; the signed URL is resolved on click (never stored in the text)
+    s = s.replace(/\[([^\]\n]{1,120})\]\(att:([A-Za-z0-9_-]{1,64})\)/g, (_, t, id) => put('<a class="md-att" data-att="' + id + '" href="#" role="button">' + unhold(fmt(t)) + '</a>'));
     s = s.replace(/\[([^\]\n]+)\]\((https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s)])+)\)/gi, (_, t, u) => link(t, u));
     s = s.replace(/(^|[^\w"'=>])(https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s])+)/gi, (m, pre, u) => {
       let tail = '';
@@ -2487,7 +2499,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     render(text) {
       const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n'), out = [];
       let i = 0;
-      const startsBlock = l => /^(#{1,3})\s+\S/.test(l) || /^\s*```/.test(l) || /^>/.test(l) || LI.test(l);
+      const HR = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
+      const startsBlock = l => HR.test(l) || /^(#{1,3})\s+\S/.test(l) || /^\s*```/.test(l) || /^>/.test(l) || LI.test(l);
       const list = () => { // consecutive list lines -> nested ul/ol by indentation
         const rows = [];
         while (i < lines.length && LI.test(lines[i])) {
@@ -2522,6 +2535,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
           while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
           i++;
           out.push('<pre><code>' + esc(body.join('\n')) + '</code></pre>');
+        } else if (HR.test(l)) { out.push('<hr>'); i++;
         } else if ((m = /^(#{1,3})\s+(.*\S)\s*$/.exec(l))) {
           const lv = m[1].length;
           out.push('<h' + (lv + 1) + ' class="md-h' + lv + '">' + inline(m[2]) + '</h' + (lv + 1) + '>'); i++;
@@ -4291,6 +4305,965 @@ document.addEventListener('click', e => {
 App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItems };
 }</script>
 <style>
+/* ============ v10: WYSIWYG Markdown editor (contenteditable that stores Markdown) ============ */
+.md-field{position:relative}
+.md-ed{position:relative;min-height:96px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);
+  outline:none;cursor:text;overflow-wrap:anywhere;white-space:normal;-webkit-user-modify:read-write}
+.md-ed:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.md-ed.flat{border-color:transparent;background:transparent;padding:6px 4px}
+.md-ed.flat:focus{border-color:transparent;box-shadow:0 0 0 3px var(--accent-soft)}
+.md-ed[data-empty]::before{content:attr(data-ph);position:absolute;left:10px;top:8px;right:10px;color:var(--mute);pointer-events:none;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-ed.flat[data-empty]::before{left:4px;top:6px}
+.md-ed p:empty,.md-ed p>br:only-child{min-height:1.55em}
+.md-ed pre{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.md-ed li.md-task{display:list-item}
+.md-ed li.md-task>input.md-check{vertical-align:-3px}
+.md-ed li.md-task:has(>input:checked){color:var(--mute);text-decoration:line-through}
+.md-ed li.md-task:has(>input:checked) ul,.md-ed li.md-task:has(>input:checked) ol{text-decoration:none}
+.md-ed img.md-img{cursor:default}
+.md-ed img.md-img-missing{outline:1px dashed var(--line)}
+.md-ed a{cursor:pointer}
+.md-ed a.md-att{display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:999px;background:var(--hover);text-decoration:none}
+.md-ed hr{cursor:default}
+.md-menu{position:fixed;z-index:300;width:min(280px,calc(100vw - 16px));max-height:min(500px,62vh);overflow:auto;padding:6px;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overscroll-behavior:contain}
+.md-menu[hidden]{display:none}
+.md-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:inherit;text-align:left;font-size:14px;font-weight:500;cursor:pointer}
+.md-mi .ic{flex:none;width:18px;height:18px;color:var(--mute)}
+.md-mi[aria-selected=true]{background:var(--accent-soft);color:var(--accent)}
+.md-mi[aria-selected=true] .ic{color:var(--accent)}
+.md-mi.sep{margin-top:7px;position:relative}
+.md-mi.sep::before{content:"";position:absolute;left:6px;right:6px;top:-4px;border-top:1px solid var(--line)}
+.md-menu-none{padding:10px;color:var(--mute);font-size:13px}
+.md-pop{position:fixed;z-index:300;display:flex;align-items:center;gap:6px;width:min(340px,calc(100vw - 16px));padding:8px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.md-pop input{flex:1;min-width:0;min-height:40px}
+.md-pop[hidden]{display:none}
+</style>
+<script>'use strict';{
+const App = window.App, U = App.util;
+const h = (tag, cls, kids, attrs) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (attrs) for (const k in attrs) if (attrs[k] != null && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+  (Array.isArray(kids) ? kids : [kids]).forEach(k => { if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k))); });
+  return e;
+};
+const ico = name => { const t = document.createElement('template'); t.innerHTML = U.icon(name); return t.content.firstChild; };
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/* ================================================================ Markdown <-> DOM (pure DOM, testable in jsdom) */
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// whole subtrees that are never read (also: never copied from pasted HTML)
+const SKIP = new Set(['script', 'style', 'template', 'iframe', 'frame', 'frameset', 'object', 'embed', 'noscript', 'svg', 'math', 'head', 'title',
+  'meta', 'link', 'textarea', 'select', 'option', 'button', 'canvas', 'audio', 'video', 'applet', 'base', 'datalist']);
+const BLOCK_TAGS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'figcaption', 'details', 'summary',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'dl', 'dt', 'dd', 'address', 'form', 'fieldset', 'center', 'blockquote', 'pre', 'ul', 'ol', 'li', 'hr',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'body', 'html']);
+const tagOf = n => n.nodeName.toLowerCase();
+const wsText = s => String(s).replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[ \t\r\n\f\u00a0]+/g, ' ');
+const styleOf = n => (n.getAttribute && n.getAttribute('style')) || '';
+const isBold = n => {
+  const t = tagOf(n), st = styleOf(n);
+  if (t === 'strong' || t === 'b') return !/font-weight\s*:\s*(normal|[1-5]00|lighter)/i.test(st); // Google Docs wraps everything in <b style="font-weight:normal">
+  return /font-weight\s*:\s*(bold|bolder|[6-9]00)/i.test(st);
+};
+const isItalic = n => { const t = tagOf(n); return t === 'em' || t === 'i' ? !/font-style\s*:\s*normal/i.test(styleOf(n)) : /font-style\s*:\s*italic/i.test(styleOf(n)); };
+const altOf = n => String(n.getAttribute('alt') || '').replace(/[\[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+const httpsUrl = u => { u = String(u || '').trim(); return /^https:\/\/[^\s<>"]+$/i.test(u) && u.length > 8 ? u : null; };
+
+/** inline Markdown of a list of nodes. o.nobr: line breaks become spaces (headings, list items). */
+function inlineNodes(nodes, o) {
+  const sep = o.nobr ? ' ' : '\n';
+  let out = '';
+  for (const n of Array.from(nodes)) {
+    if (n.nodeType === 3) { out += wsText(n.nodeValue); continue; }
+    if (n.nodeType !== 1) continue;
+    const t = tagOf(n);
+    if (SKIP.has(t) || t === 'ul' || t === 'ol') continue;
+    if (t === 'br') { out += sep; continue; }
+    if (t === 'input') continue;
+    if (t === 'img') { const id = n.getAttribute('data-att'); if (id && ID_RE.test(id)) out += '![' + altOf(n) + '](att:' + id + ')'; continue; }
+    if (t === 'code') { const c = n.textContent.replace(/[`\n\r]/g, ' ').trim(); if (c) out += '`' + c + '`'; continue; }
+    if (t === 'a') {
+      const inner = inlineNodes(n.childNodes, o), txt = inner.replace(/[\[\]]/g, '').trim();
+      const aid = n.getAttribute('data-att');
+      if (aid && ID_RE.test(aid)) { out += txt ? '[' + txt + '](att:' + aid + ')' : ''; continue; }
+      const href = httpsUrl(n.getAttribute('href'));
+      if (!href) { out += inner; continue; }
+      const enc = href.replace(/\)/g, '%29');
+      if (!txt) out += enc;
+      else if (txt === href && !/[.,;:!?)\]]$/.test(href) && !/\s/.test(href)) out += href;
+      else out += '[' + txt + '](' + enc + ')';
+      continue;
+    }
+    const bold = isBold(n), ital = isItalic(n);
+    if ((bold || ital) && t !== 'li') {
+      const inner = inlineNodes(n.childNodes, o), mark = (bold ? '**' : '') + (ital ? '*' : '');
+      const core = inner.trim();
+      if (!core) { out += inner.replace(/\n/g, sep); continue; }
+      const lead = /^\s/.test(inner) ? ' ' : '', trail = /\s$/.test(inner) ? ' ' : '';
+      out += lead + core.split('\n').map(l => (l.trim() ? mark + l.trim() + mark : l)).join('\n') + trail;
+      continue;
+    }
+    if (BLOCK_TAGS.has(t)) { // a block nested where only inline is expected (Chrome's <div> inside <li>, <p> in a quote…)
+      const inner = inlineNodes(n.childNodes, o);
+      if (inner.trim()) { if (out && !out.endsWith(sep)) out += sep; out += inner + sep; }
+      continue;
+    }
+    out += inlineNodes(n.childNodes, o);
+    if (t === 'td' || t === 'th') out += ' ';
+  }
+  return out;
+}
+/** paragraph text: trim every line, drop blank lines (a blank line would split the paragraph on reload) */
+const para = s => s.split('\n').map(l => l.replace(/ {2,}/g, ' ').trim()).filter(Boolean).join('\n');
+const hasBlockKid = n => Array.from(n.childNodes).some(c => c.nodeType === 1 && BLOCK_TAGS.has(tagOf(c)) && !SKIP.has(tagOf(c)));
+function preText(n) {
+  let s = '';
+  const walk = x => Array.from(x.childNodes).forEach(c => {
+    if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeType === 1) { const t = tagOf(c); if (t === 'br') s += '\n'; else if (!SKIP.has(t)) { walk(c); if ((t === 'div' || t === 'p') && c.nextSibling) s += '\n'; } }
+  });
+  walk(n);
+  s = s.replace(/[\u200b\ufeff\r]/g, '');
+  return s.endsWith('\n') ? s.slice(0, -1) : s;
+}
+function listLines(list, depth) {
+  const lines = [], ordered = tagOf(list) === 'ol';
+  let k = 0;
+  for (const li of Array.from(list.childNodes)) {
+    if (li.nodeType !== 1) continue;
+    const t = tagOf(li);
+    if (t === 'ul' || t === 'ol') { lines.push(...listLines(li, depth + 1)); continue; } // list put directly in a list (browser indent)
+    if (t !== 'li') continue;
+    const kids = Array.from(li.childNodes);
+    const cb = kids.find(c => c.nodeType === 1 && tagOf(c) === 'input' && String(c.getAttribute('type')).toLowerCase() === 'checkbox');
+    const task = !!cb || li.classList.contains('md-task');
+    const txt = inlineNodes(kids, { nobr: true }).replace(/\s+/g, ' ').trim();
+    if (txt) {
+      k++;
+      lines.push('  '.repeat(depth) + (ordered ? k + '.' : '-') + ' ' + (task ? (cb && (cb.checked || cb.hasAttribute('checked')) ? '[x] ' : '[ ] ') : '') + txt);
+    }
+    kids.filter(c => c.nodeType === 1 && (tagOf(c) === 'ul' || tagOf(c) === 'ol')).forEach(nl => lines.push(...listLines(nl, depth + 1)));
+  }
+  return lines;
+}
+function blocksOf(parent) {
+  const out = [];
+  let run = [];
+  const flush = () => { if (!run.length) return; const s = para(inlineNodes(run, {})); if (s) out.push(s); run = []; };
+  for (const n of Array.from(parent.childNodes)) {
+    if (n.nodeType === 3) { run.push(n); continue; }
+    if (n.nodeType !== 1) continue;
+    const t = tagOf(n);
+    if (SKIP.has(t)) continue;
+    if (!BLOCK_TAGS.has(t)) {
+      if (t !== 'a' && t !== 'code' && hasBlockKid(n)) { flush(); out.push(...blocksOf(n)); continue; } // e.g. Google Docs' <b><p>…</p></b>
+      run.push(n); continue;
+    }
+    flush();
+    if (t === 'hr') out.push('---');
+    else if (/^h[1-6]$/.test(t)) {
+      const txt = inlineNodes(n.childNodes, { nobr: true }).replace(/\s+/g, ' ').trim();
+      const cm = /\bmd-h([123])\b/.exec(n.className || '');
+      const lv = cm ? +cm[1] : Math.min(+t[1], 3);
+      if (txt) out.push('#'.repeat(lv) + ' ' + txt);
+    } else if (t === 'pre') {
+      const txt = preText(n);
+      if (txt.trim()) out.push('```\n' + txt + '\n```');
+    } else if (t === 'ul' || t === 'ol') {
+      const l = listLines(n, 0);
+      if (l.length) out.push(l.join('\n'));
+    } else if (t === 'li') {
+      const l = listLines({ childNodes: [n], nodeName: 'UL' }, 0);
+      if (l.length) out.push(l.join('\n'));
+    } else if (t === 'blockquote') {
+      const lines = blocksOf(n).join('\n').split('\n').filter(l => l.trim());
+      if (lines.length) out.push(lines.map(l => '> ' + l).join('\n'));
+    } else if (hasBlockKid(n)) out.push(...blocksOf(n));
+    else { const s = para(inlineNodes(n.childNodes, {})); if (s) out.push(s); }
+  }
+  flush();
+  return out;
+}
+/** DOM -> Markdown. Reads only what the editor itself produces (unknown elements/attributes are ignored, only https links). */
+const domToMd = root => blocksOf(root).join('\n\n');
+/** pasted HTML -> Markdown (never runs anything: DOMParser documents are inert; the result goes back through App.md.render) */
+const htmlToMd = html => {
+  let doc;
+  try { doc = new DOMParser().parseFromString(String(html || ''), 'text/html'); } catch (e) { return ''; }
+  return doc && doc.body ? domToMd(doc.body) : '';
+};
+const mkCheck = checked => {
+  const i = document.createElement('input');
+  i.type = 'checkbox'; i.className = 'md-check'; i.setAttribute('contenteditable', 'false'); i.setAttribute('aria-label', 'Item de verificação');
+  if (checked) { i.setAttribute('checked', ''); i.checked = true; }
+  return i;
+};
+const mkP = () => { const p = document.createElement('p'); p.append(document.createElement('br')); return p; };
+/** adapts App.md.render's HTML to something comfortable to edit */
+function fixup(root) {
+  const doc = root.ownerDocument || document;
+  Array.from(root.querySelectorAll('li.md-task')).forEach(li => {
+    const kids = Array.from(li.childNodes), inp = kids.find(k => k.nodeType === 1 && tagOf(k) === 'input'), span = kids.find(k => k.nodeType === 1 && tagOf(k) === 'span');
+    const nested = kids.filter(k => k.nodeType === 1 && (tagOf(k) === 'ul' || tagOf(k) === 'ol'));
+    const checked = !!(inp && inp.hasAttribute('checked'));
+    li.textContent = '';
+    li.append(mkCheck(checked));
+    if (span) while (span.firstChild) li.append(span.firstChild);
+    nested.forEach(n => li.append(n));
+  });
+  Array.from(root.querySelectorAll('pre')).forEach(pre => { // code blocks are plain text inside <pre> (a <code> child makes the caret drift out of it)
+    const c = pre.querySelector('code');
+    if (c) pre.textContent = c.textContent;
+    if (!pre.firstChild) pre.append(doc.createElement('br'));
+  });
+  Array.from(root.querySelectorAll('blockquote')).forEach(bq => {
+    if (Array.from(bq.children).some(c => tagOf(c) === 'p')) return;
+    const ps = [];
+    let cur = doc.createElement('p');
+    Array.from(bq.childNodes).forEach(n => { if (n.nodeType === 1 && tagOf(n) === 'br') { ps.push(cur); cur = doc.createElement('p'); } else cur.append(n); });
+    ps.push(cur);
+    bq.textContent = '';
+    ps.forEach(p => { if (!p.firstChild) p.append(doc.createElement('br')); bq.append(p); });
+  });
+}
+const ensureTail = root => { const l = root.lastElementChild; if (!l || tagOf(l) !== 'p') root.append(mkP()); };
+/** Markdown -> editable DOM inside `root` (App.md.render already escapes everything and only emits a closed set of tags) */
+function mdToDom(root, md) {
+  root.innerHTML = App.md.render(String(md == null ? '' : md));
+  fixup(root);
+  ensureTail(root);
+  return root;
+}
+
+App.mdEdit = { toMd: domToMd, fromHtml: htmlToMd, load: mdToDom, fixup, ensureTail, mkCheck, mkP };
+
+/* ================================================================ the editor widget */
+const SLASH = [
+  { id: 'p', label: 'Texto', icon: 'md-text', kw: 'texto paragrafo normal' },
+  { id: 'h1', label: 'Título 1', icon: 'md-h1', kw: 'titulo heading h1 grande' },
+  { id: 'h2', label: 'Título 2', icon: 'md-h2', kw: 'titulo heading h2 medio' },
+  { id: 'h3', label: 'Título 3', icon: 'md-h3', kw: 'titulo heading h3 pequeno' },
+  { id: 'ul', label: 'Lista com marcadores', icon: 'md-ul', kw: 'lista marcadores bullet topicos' },
+  { id: 'ol', label: 'Lista numerada', icon: 'md-ol', kw: 'lista numerada numeros ordenada' },
+  { id: 'task', label: 'Item de verificação', icon: 'md-task', kw: 'verificacao checklist check todo caixa' },
+  { id: 'quote', label: 'Cota (citação)', icon: 'md-quote', kw: 'cota citacao quote bloco' },
+  { id: 'hr', label: 'Linha horizontal', icon: 'md-hr', kw: 'linha horizontal divisor separador hr' },
+  { id: 'attach', label: 'Anexo', icon: 'paperclip', kw: 'anexo arquivo imagem foto upload', sep: true },
+  { id: 'subtask', label: 'Subtarefa', icon: 'subtask', kw: 'subtarefa tarefa filha' },
+  { id: 'tag', label: 'Tag', icon: 'tag', kw: 'tag etiqueta' }
+];
+const HEAD_TAG = { h1: ['h2', 'md-h1'], h2: ['h3', 'md-h2'], h3: ['h4', 'md-h3'] };
+let menuSeq = 0;
+
+/**
+ * o: { id, cls, placeholder, aria, flat, onInput(md, now), onImage(file)->Promise<att>, imageUrl(attId)->Promise<url>, openAtt(attId),
+ *      slash: { subtask(text)->bool, tag() }, onEsc() }
+ * returns F: { el, ed, set(md, reset), edit(), value(), insertMd(md), format(cmd), run(slashId), hydrate() }
+ */
+function createEditor(o) {
+  const F = { value: '', open: false };
+  const uid = ++menuSeq;
+  const ed = h('div', 'md-ed md' + (o.flat ? ' flat' : '') + (o.cls ? ' ' + o.cls : ''), null, {
+    id: o.id, contenteditable: 'true', tabindex: '0', role: 'textbox', 'aria-multiline': 'true', 'aria-label': o.aria, 'data-ph': o.placeholder || '', spellcheck: 'true',
+    'aria-placeholder': o.placeholder || null, 'data-md-editor': '1', autocapitalize: 'sentences'
+  });
+  F.ed = ed;
+  F.el = h('div', 'md-field', ed);
+  const win = () => window;
+  const selection = () => (win().getSelection ? win().getSelection() : null);
+  const range = () => { const s = selection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) ? r : null; };
+  const setCaret = (node, off) => { const s = selection(); if (!s || !node) return; const r = document.createRange(); r.setStart(node, off); r.collapse(true); s.removeAllRanges(); s.addRange(r); };
+  const startPoint = el => { // first editable spot of a block (after a task checkbox)
+    const f = el.firstChild;
+    if (f && f.nodeType === 1 && tagOf(f) === 'input') return [el, 1];
+    let n = el;
+    while (n.firstChild && n.firstChild.nodeType === 1 && !/^(BR|IMG|INPUT|HR)$/.test(n.firstChild.nodeName) && !/^(UL|OL)$/.test(n.firstChild.nodeName)) n = n.firstChild;
+    return n.firstChild && n.firstChild.nodeType === 3 ? [n.firstChild, 0] : [n, 0];
+  };
+  const endPoint = el => {
+    let n = el;
+    while (n.lastChild && n.lastChild.nodeType === 1 && !/^(BR|IMG|INPUT|HR|UL|OL)$/.test(n.lastChild.nodeName)) n = n.lastChild;
+    const l = n.lastChild;
+    if (l && l.nodeType === 3) return [l, l.nodeValue.length];
+    if (l && tagOf(l) === 'br') return [n, n.childNodes.length - 1];
+    const nest = Array.from(n.childNodes).findIndex(c => c.nodeType === 1 && /^(UL|OL)$/.test(c.nodeName));
+    return [n, nest >= 0 ? nest : n.childNodes.length];
+  };
+  const caretIn = (el, atEnd) => { const p = atEnd ? endPoint(el) : startPoint(el); setCaret(p[0], p[1]); };
+  /** run fn (which moves DOM nodes around) and put the caret back where it was */
+  const keepSel = fn => {
+    const r = range(), n = r && r.startContainer, o2 = r && r.startOffset;
+    fn();
+    if (n && ed.contains(n) && n.isConnected) setCaret(n, Math.min(o2, n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length));
+  };
+  const topBlock = node => { let n = node; while (n && n.parentNode !== ed) n = n.parentNode; return n && n !== ed ? n : null; };
+  const liOf = node => { let n = node && node.nodeType === 3 ? node.parentNode : node; while (n && n !== ed) { if (n.nodeName === 'LI') return n; n = n.parentNode; } return null; };
+  const closestTag = (node, re) => { let n = node && node.nodeType === 3 ? node.parentNode : node; while (n && n !== ed) { if (re.test(n.nodeName)) return n; n = n.parentNode; } return null; };
+  const nestedLists = li => Array.from(li.children).filter(c => /^(UL|OL)$/.test(c.nodeName));
+  const ownText = el => { const c = el.cloneNode(true); c.querySelectorAll('ul,ol').forEach(x => x.remove()); return c.textContent.replace(/[\u200b\ufeff]/g, ''); };
+  const hasMedia = el => { const c = el.cloneNode(true); c.querySelectorAll('ul,ol').forEach(x => x.remove()); return !!c.querySelector('img,hr'); };
+  const isEmptyBlock = el => !ownText(el).trim() && !hasMedia(el);
+  /** an empty block keeps a <br> so that it has a height and a caret */
+  const fixEmpty = blk => {
+    if (!blk || !blk.isConnected || !isEmptyBlock(blk) || Array.from(blk.childNodes).some(c => c.nodeType === 1 && c.nodeName === 'BR')) return;
+    Array.from(blk.childNodes).forEach(c => { if (c.nodeType === 3) c.remove(); });
+    blk.insertBefore(document.createElement('br'), Array.from(blk.children).find(c => /^(UL|OL)$/.test(c.nodeName)) || null);
+  };
+  const clearBlock = blk => {
+    Array.from(blk.childNodes).forEach(c => { if (!(c.nodeType === 1 && /^(INPUT|UL|OL)$/.test(c.nodeName))) c.remove(); });
+    fixEmpty(blk);
+  };
+  const hydrate = () => {
+    ed.querySelectorAll('img[data-att]').forEach(img => {
+      if (img.getAttribute('data-h') === '1' || !o.imageUrl) return;
+      img.setAttribute('data-h', '1');
+      const attId = img.getAttribute('data-att');
+      Promise.resolve().then(() => o.imageUrl(attId)).then(u => { if (u && img.isConnected) img.src = u; })
+        .catch(() => { img.classList.add('md-img-missing'); img.title = 'Imagem indisponível'; });
+    });
+  };
+  F.hydrate = hydrate;
+  const syncEmpty = () => {
+    const empty = !ed.querySelector('img,hr,input,pre,li,blockquote,h2,h3,h4') && !ed.textContent.replace(/[\u200b\ufeff]/g, '').trim();
+    if (empty) ed.setAttribute('data-empty', '1'); else ed.removeAttribute('data-empty');
+  };
+  /** stray text / inline nodes / <div>s at the root become paragraphs; a paragraph always ends the document */
+  const normalize = () => {
+    const bad = Array.from(ed.childNodes).some(n => n.nodeType === 3 || (n.nodeType === 1 && !/^(P|H[1-6]|UL|OL|PRE|BLOCKQUOTE|HR)$/.test(n.nodeName)));
+    if (bad || !ed.lastElementChild) keepSel(() => {
+      let cur = null;
+      Array.from(ed.childNodes).forEach(n => {
+        const blockish = n.nodeType === 1 && /^(P|H[1-6]|UL|OL|PRE|BLOCKQUOTE|HR)$/.test(n.nodeName);
+        if (blockish) { cur = null; return; }
+        if (n.nodeType === 1 && /^(DIV|SECTION|ARTICLE)$/.test(n.nodeName) && !Array.from(n.children).some(c => /^(P|H[1-6]|UL|OL|PRE|BLOCKQUOTE|HR|DIV)$/.test(c.nodeName))) {
+          const p = document.createElement('p');
+          while (n.firstChild) p.append(n.firstChild);
+          if (!p.firstChild) p.append(document.createElement('br'));
+          n.replaceWith(p); cur = null; return;
+        }
+        if (n.nodeType === 3 && !n.nodeValue.trim() && !cur) { n.remove(); return; }
+        if (n.nodeType === 1 && SKIP.has(tagOf(n))) { n.remove(); return; }
+        if (!cur) { cur = document.createElement('p'); n.before(cur); }
+        cur.append(n);
+      });
+    });
+    if (!ed.lastElementChild || tagOf(ed.lastElementChild) !== 'p') ed.append(mkP());
+  };
+  F.value = '';
+  const emit = now => {
+    syncEmpty();
+    const md = domToMd(ed);
+    if (md === F.value) return;
+    F.value = md;
+    hydrate();
+    o.onInput(md, !!now);
+  };
+
+  /* ---------------- block conversions ---------------- */
+  const replaceBlock = (old, neu, moveKids) => {
+    if (moveKids) while (old.firstChild) { const c = old.firstChild; if (c.nodeType === 1 && c.nodeName === 'INPUT') { c.remove(); continue; } neu.append(c); }
+    if (!neu.firstChild) neu.append(document.createElement('br'));
+    old.replaceWith(neu);
+  };
+  const mkHeading = lv => { const [tag, cls] = HEAD_TAG['h' + lv]; const e = document.createElement(tag); e.className = cls; return e; };
+  /** the textual block the caret is in (a top-level <p>/<h*>/<blockquote><p>) or null */
+  const curText = r => {
+    const li = liOf(r.startContainer); if (li) return li;
+    const t = topBlock(r.startContainer);
+    if (!t) return null;
+    if (tagOf(t) === 'blockquote') return closestTag(r.startContainer, /^P$/) || t;
+    return t;
+  };
+  const liToParagraph = li => {
+    const list = li.parentNode, topList = list.parentNode === ed;
+    if (!topList) return null;
+    const after = []; for (let s = li.nextSibling; s; s = s.nextSibling) after.push(s);
+    const nested = []; nestedLists(li).forEach(nl => Array.from(nl.children).forEach(x => nested.push(x)));
+    const p = document.createElement('p');
+    Array.from(li.childNodes).forEach(c => { if (c.nodeType === 1 && (/^(UL|OL)$/.test(c.nodeName) || c.nodeName === 'INPUT')) return; p.append(c); });
+    if (!p.firstChild) p.append(document.createElement('br'));
+    list.after(p);
+    const rest = nested.concat(after);
+    if (rest.length) { const nl = document.createElement(tagOf(list)); rest.forEach(x => nl.append(x)); p.after(nl); }
+    li.remove();
+    if (!list.querySelector('li')) list.remove();
+    return p;
+  };
+  const outdentLi = li => {
+    const list = li.parentNode, parentLi = list.parentNode && list.parentNode.nodeName === 'LI' ? list.parentNode : null;
+    if (!parentLi) return false;
+    const sibs = []; for (let s = li.nextSibling; s; s = s.nextSibling) sibs.push(s);
+    parentLi.parentNode.insertBefore(li, parentLi.nextSibling);
+    if (sibs.length) {
+      let nl = nestedLists(li)[0];
+      if (!nl) { nl = document.createElement(tagOf(list)); li.append(nl); }
+      sibs.forEach(s => nl.append(s));
+    }
+    if (!list.querySelector('li')) list.remove();
+    return true;
+  };
+  const indentLi = li => {
+    const prev = li.previousElementSibling;
+    if (!prev || prev.nodeName !== 'LI') return false;
+    let nl = nestedLists(prev).pop();
+    if (!nl) { nl = document.createElement(tagOf(li.parentNode)); prev.append(nl); }
+    nl.append(li);
+    return true;
+  };
+  /** turns the block that holds the caret into `kind` (also used by the "/" menu and the typing shortcuts) */
+  const setBlock = kind => {
+    const r = range(); if (!r) return false;
+    let blk = curText(r);
+    if (!blk) return false;
+    if (blk.nodeName === 'LI') {
+      const li = blk, list = li.parentNode;
+      if (kind === 'task') {
+        if (li.firstChild && li.firstChild.nodeName === 'INPUT') { li.firstChild.remove(); li.classList.remove('md-task'); }
+        else { li.prepend(mkCheck(false)); li.classList.add('md-task'); }
+        caretIn(li, true); return true;
+      }
+      if (kind === 'ul' || kind === 'ol') {
+        Array.from(li.children).filter(x => x.nodeName === 'INPUT').forEach(x => x.remove()); li.classList.remove('md-task');
+        if (tagOf(list) !== kind) { const nl = document.createElement(kind); while (list.firstChild) nl.append(list.firstChild); list.replaceWith(nl); }
+        caretIn(li, true); return true;
+      }
+      const p = liToParagraph(li);
+      if (p) blk = p;
+      else { // nested item: lift it out of the list first
+        while (li.parentNode && li.parentNode.nodeName !== 'BODY' && li.parentNode.parentNode !== ed && outdentLi(li));
+        const q = liToParagraph(li); if (!q) return false; blk = q;
+      }
+    }
+    let neu;
+    const empty = isEmptyBlock(blk);
+    if (kind === 'quote' && blk.parentNode && blk.parentNode.nodeName === 'BLOCKQUOTE') return true;
+    if (kind === 'p') { neu = document.createElement('p'); }
+    else if (kind === 'h1' || kind === 'h2' || kind === 'h3') neu = mkHeading(+kind[1]);
+    else if (kind === 'ul' || kind === 'ol' || kind === 'task') {
+      neu = document.createElement(kind === 'ol' ? 'ol' : 'ul');
+      const li = document.createElement('li');
+      if (kind === 'task') { li.className = 'md-task'; li.append(mkCheck(false)); }
+      neu.append(li);
+      Array.from(blk.childNodes).forEach(c => { if (c.nodeType === 1 && c.nodeName === 'INPUT') return; li.append(c); });
+      if (!ownText(li).trim() && !li.querySelector('br,img')) li.append(document.createElement('br'));
+      if (blk.parentNode && blk.parentNode.nodeName === 'BLOCKQUOTE') { const bq = blk.parentNode; if (bq.children.length === 1) bq.replaceWith(neu); else { bq.after(neu); blk.remove(); } }
+      else blk.replaceWith(neu);
+      caretIn(li, true); return true;
+    } else if (kind === 'quote') {
+      neu = document.createElement('blockquote');
+      const p = document.createElement('p'); neu.append(p);
+      Array.from(blk.childNodes).forEach(c => p.append(c));
+      if (!p.firstChild) p.append(document.createElement('br'));
+      blk.replaceWith(neu); caretIn(p, true); return true;
+    } else if (kind === 'pre') {
+      neu = document.createElement('pre');
+      neu.textContent = empty ? '' : blk.textContent;
+      if (!neu.firstChild) neu.append(document.createElement('br'));
+      blk.replaceWith(neu); caretIn(neu, true);
+      if (!neu.nextElementSibling || tagOf(neu.nextElementSibling) !== 'p') neu.after(mkP());
+      return true;
+    } else if (kind === 'hr') {
+      const hr = document.createElement('hr');
+      if (empty) { blk.replaceWith(hr); } else blk.after(hr);
+      const nxt = hr.nextElementSibling && tagOf(hr.nextElementSibling) === 'p' ? hr.nextElementSibling : null;
+      const p = nxt || mkP(); if (!nxt) hr.after(p);
+      caretIn(p, false); return true;
+    } else return false;
+    // text blocks: move the inline content
+    const holder = blk.parentNode && blk.parentNode.nodeName === 'BLOCKQUOTE' ? blk.parentNode : null;
+    if (holder) { // leave the quote
+      const bq = holder; Array.from(blk.childNodes).forEach(c => neu.append(c)); if (!neu.firstChild) neu.append(document.createElement('br'));
+      if (bq.children.length === 1) bq.replaceWith(neu); else { bq.after(neu); blk.remove(); }
+    } else replaceBlock(blk, neu, true);
+    caretIn(neu, true);
+    return true;
+  };
+  F.setBlock = setBlock;
+
+  /* ---------------- typing shortcuts ("# ", "- ", "1. ", "[] ", "> ") ---------------- */
+  const SHORT = [[/^#$/, 'h1'], [/^##$/, 'h2'], [/^###$/, 'h3'], [/^[-*]$/, 'ul'], [/^\d{1,3}\.$/, 'ol'], [/^\[ ?\]$/, 'task'], [/^\[[xX]\]$/, 'task', true], [/^>$/, 'quote']];
+  const shortcut = () => {
+    const r = range(); if (!r || !r.collapsed) return false;
+    const blk = curText(r);
+    if (!blk) return false;
+    const t = ownText(blk).replace(/\u00a0/g, ' ');
+    if (t.length < 2 || t.length > 5 || !t.endsWith(' ')) return false;
+    const key = t.slice(0, -1);
+    if (blk.nodeName === 'LI') { // "[] " inside a list item turns it into a checklist item
+      const m = /^\[( |x|X)?\]$/.exec(key);
+      if (!m || (blk.firstChild && blk.firstChild.nodeName === 'INPUT')) return false;
+      Array.from(blk.childNodes).filter(c => !(c.nodeType === 1 && /^(UL|OL)$/.test(c.nodeName))).forEach(c => c.remove());
+      blk.prepend(mkCheck(m[1] === 'x' || m[1] === 'X')); blk.classList.add('md-task');
+      blk.insertBefore(document.createElement('br'), blk.children[1] || null);
+      caretIn(blk, false);
+      return true;
+    }
+    if (tagOf(blk) !== 'p' || blk.parentNode !== ed) return false;
+    const hit = SHORT.find(x => x[0].test(key));
+    if (!hit) return false;
+    Array.from(blk.childNodes).forEach(c => c.remove()); blk.append(document.createElement('br'));
+    setBlock(hit[1]);
+    if (hit[2]) { const li = liOf(range() && range().startContainer); if (li && li.firstChild && li.firstChild.nodeName === 'INPUT') { li.firstChild.checked = true; li.firstChild.setAttribute('checked', ''); } }
+    return true;
+  };
+
+  /** typing `code`, **bold** or *italic* turns the text into formatting as soon as the closing mark is typed */
+  const inlineShortcut = () => {
+    const r = range();
+    if (!r || !r.collapsed || r.startContainer.nodeType !== 3 || closestTag(r.startContainer, /^(PRE|CODE)$/)) return false;
+    const n = r.startContainer, off = r.startOffset, before = n.nodeValue.slice(0, off), after = n.nodeValue.slice(off);
+    let m, tag, inner, start;
+    if ((m = /`([^`\n]+)`$/.exec(before))) { tag = 'code'; inner = m[1]; start = m.index; }
+    else if ((m = /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/.exec(before))) { tag = 'strong'; inner = m[1]; start = m.index; }
+    else if ((m = /(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/.exec(before))) { tag = 'em'; inner = m[2]; start = m.index + m[1].length; }
+    else return false;
+    const el = document.createElement(tag); el.textContent = inner;
+    const pre = document.createTextNode(before.slice(0, start)), post = document.createTextNode('\u200b' + after); // the zero-width char lets the caret sit outside the new element
+    n.replaceWith(pre, el, post);
+    setCaret(post, 1);
+    return true;
+  };
+
+  /* ---------------- "/" menu ---------------- */
+  let menu = null, items = [], sel = 0, slashAt = null;
+  const available = () => SLASH.filter(i => (i.id === 'attach' ? !!o.onImage : i.id === 'subtask' ? !!(o.slash && o.slash.subtask) : i.id === 'tag' ? !!(o.slash && o.slash.tag) : true));
+  /** { block, node, offset, query } when the caret sits right after "/query" that starts the line or follows a space */
+  const slashState = () => {
+    const r = range(); if (!r || !r.collapsed) return null;
+    const blk = curText(r);
+    if (!blk || /^(PRE)$/.test(blk.nodeName) || closestTag(r.startContainer, /^(PRE|CODE)$/)) return null;
+    const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
+    const f = pre.cloneContents(); f.querySelectorAll('ul,ol').forEach(x => x.remove());
+    const text = f.textContent.replace(/\u00a0/g, ' ');
+    const i = text.lastIndexOf('/');
+    if (i < 0 || (i > 0 && !/\s/.test(text[i - 1]))) return null;
+    const query = text.slice(i + 1);
+    if (/^\s/.test(query) || query.length > 20) return null;
+    // locate the DOM position of the "/" (character index i of the text before the caret)
+    const w = document.createTreeWalker(blk, 4);
+    let n, acc = 0, pos = null;
+    while ((n = w.nextNode())) {
+      const len = n.nodeValue.length;
+      if (i < acc + len) { pos = [n, i - acc]; break; }
+      acc += len;
+    }
+    return pos ? { block: blk, node: pos[0], offset: pos[1], query } : null;
+  };
+  const filtered = q => { q = fold(q); return available().filter(i => !q || fold(i.label).includes(q) || i.kw.includes(q)); };
+  const closeMenu = () => {
+    if (menu) { menu.remove(); menu = null; }
+    F.open = false; slashAt = null; items = [];
+    ed.removeAttribute('aria-activedescendant'); ed.removeAttribute('aria-controls');
+  };
+  const drawMenu = () => {
+    if (!menu) {
+      menu = h('div', 'md-menu', null, { role: 'listbox', id: 'md-menu-' + uid, 'aria-label': 'Inserir bloco' });
+      menu.addEventListener('mousedown', e => e.preventDefault()); // keep the caret in the editor
+      document.body.append(menu);
+      ed.setAttribute('aria-controls', menu.id);
+    }
+    menu.textContent = '';
+    items.forEach((it, k) => {
+      const b = h('button', 'md-mi' + (it.sep && k > 0 ? ' sep' : ''), [ico(it.icon), h('span', '', it.label)], { type: 'button', role: 'option', id: 'md-mi-' + uid + '-' + it.id, 'aria-selected': String(k === sel), 'data-cmd': it.id, tabindex: '-1' });
+      b.addEventListener('click', () => { sel = k; apply(it.id); });
+      menu.append(b);
+    });
+    ed.setAttribute('aria-activedescendant', 'md-mi-' + uid + '-' + items[sel].id);
+    const act = menu.children[sel]; if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+    // position under the caret (flip above when there is no room)
+    const r = range(); let rect = null;
+    if (r) { const rr = r.cloneRange(); rr.collapse(true); const rs = rr.getClientRects ? rr.getClientRects() : []; rect = rs && rs[0] ? rs[0] : (slashAt && slashAt.block.getBoundingClientRect ? slashAt.block.getBoundingClientRect() : null); }
+    const vw = window.innerWidth || 800, vh = window.innerHeight || 600;
+    const mw = Math.min(280, vw - 16), mh = Math.min(menu.scrollHeight || 300, 500, vh * .62);
+    let x = rect ? rect.left : 8, y = rect ? rect.bottom + 6 : 8;
+    if (y + mh > vh - 8 && rect && rect.top - mh - 6 > 8) y = rect.top - mh - 6;
+    x = Math.max(8, Math.min(x, vw - mw - 8)); y = Math.max(8, Math.min(y, vh - mh - 8));
+    menu.style.left = x + 'px'; menu.style.top = y + 'px';
+  };
+  const refreshMenu = typed => {
+    const st = slashState();
+    if (!st) { closeMenu(); return; }
+    if (!F.open && !typed) return;
+    const list = filtered(st.query);
+    if (!list.length) { closeMenu(); return; }
+    if (!F.open || (items[sel] && list.indexOf(items[sel]) < 0) || list.length !== items.length) sel = 0;
+    items = list; slashAt = st; F.open = true;
+    drawMenu();
+  };
+  function apply(id) {
+    const st = slashAt || slashState();
+    closeMenu();
+    if (!st) return;
+    const r = range(), del = document.createRange();
+    del.setStart(st.node, st.offset);
+    if (r) del.setEnd(r.startContainer, r.startOffset); else del.setEnd(st.node, st.node.nodeValue.length);
+    del.deleteContents();
+    setCaret(st.node, Math.min(st.offset, st.node.nodeValue.length));
+    fixEmpty(st.block);
+    run(id);
+    emit(true);
+  }
+  function run(id) {
+    ed.focus();
+    if (id === 'attach') { pickFile(); return; }
+    if (id === 'subtask') {
+      const r = range(), blk = r && curText(r), text = blk ? ownText(blk).replace(/\s+/g, ' ').trim() : '';
+      if (o.slash.subtask(text) !== false && text && blk) { clearBlock(blk); caretIn(blk, false); }
+      return;
+    }
+    if (id === 'tag') { o.slash.tag(); return; }
+    if (id === 'hr' || id === 'quote' || id === 'p' || id === 'h1' || id === 'h2' || id === 'h3' || id === 'ul' || id === 'ol' || id === 'task') setBlock(id);
+  }
+  F.run = id => { run(id); emit(true); };
+  const pickFile = () => {
+    const saved = range(), keep = saved ? saved.cloneRange() : null;
+    const inp = h('input', '', null, { type: 'file', multiple: 'multiple', tabindex: '-1', 'aria-hidden': 'true' });
+    inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.append(inp);
+    inp.addEventListener('change', async () => {
+      const files = Array.from(inp.files || []); inp.remove();
+      if (keep && ed.contains(keep.startContainer)) { const s = selection(); if (s) { s.removeAllRanges(); s.addRange(keep); } }
+      for (const f of files) await attachFile(f);
+    });
+    inp.addEventListener('cancel', () => inp.remove());
+    inp.click();
+  };
+  /** upload a file through the host (item attachments), then put an image or a link to the attachment in the text */
+  async function attachFile(f) {
+    if (!o.onImage) return null;
+    const a = await Promise.resolve(o.onImage(f)).catch(() => null);
+    if (!a || !a.id || !ID_RE.test(a.id)) return null;
+    const name = String(a.name || f.name || 'anexo').replace(/[\[\]\n]/g, '').slice(0, 80) || 'anexo';
+    const isImg = /^image\//.test(f.type || a.type || '');
+    const p = document.createElement('p');
+    if (isImg) { const img = document.createElement('img'); img.className = 'md-img'; img.setAttribute('data-att', a.id); img.setAttribute('alt', name); p.append(img); }
+    else { const an = document.createElement('a'); an.className = 'md-att'; an.setAttribute('data-att', a.id); an.setAttribute('href', '#'); an.setAttribute('role', 'button'); an.textContent = name; p.append(an); }
+    const r = range(), blk = r ? topBlock(r.startContainer) : null;
+    if (blk && tagOf(blk) === 'p' && isEmptyBlock(blk)) blk.replaceWith(p);
+    else if (blk) { const t = closestTag(r.startContainer, /^(UL|OL)$/); (t ? topBlock(t) : blk).after(p); }
+    else ed.append(p);
+    ensureTail(ed);
+    caretIn(p.nextElementSibling || p, false);
+    emit(true);
+    return a;
+  }
+  F.attach = attachFile;
+
+  /* ---------------- link popover (Ctrl/Cmd+K) ---------------- */
+  let pop = null;
+  const closePop = refocus => { if (pop) { pop.remove(); pop = null; } if (refocus) ed.focus(); };
+  const openLink = () => {
+    const r = range(); if (!r) return;
+    const saved = r.cloneRange();
+    const a0 = closestTag(r.startContainer, /^A$/);
+    const inp = h('input', '', null, { type: 'text', placeholder: 'https://…', 'aria-label': 'Endereço do link (https)', autocomplete: 'off', inputmode: 'url' });
+    inp.value = a0 ? a0.getAttribute('href') || '' : '';
+    const ok = h('button', 'btn primary sm', 'Aplicar', { type: 'button' });
+    pop = h('div', 'md-pop', [inp, ok], { role: 'dialog', 'aria-label': 'Inserir link' });
+    const rc = saved.getBoundingClientRect ? saved.getBoundingClientRect() : null;
+    document.body.append(pop);
+    const vw = window.innerWidth || 800;
+    pop.style.left = Math.max(8, Math.min(rc && rc.left ? rc.left : 8, vw - 350)) + 'px';
+    pop.style.top = Math.max(8, (rc && rc.bottom ? rc.bottom : 40) + 8) + 'px';
+    const done = () => {
+      let u = inp.value.trim();
+      if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+      const s = selection();
+      if (!u) { closePop(true); if (a0 && a0.isConnected) { keepSel(() => { const t = document.createTextNode(a0.textContent); a0.replaceWith(t); }); emit(true); } return; }
+      if (!httpsUrl(u)) { if (App.ui && App.ui.toast) App.ui.toast('Use um endereço https://'); inp.focus(); return; }
+      closePop(true);
+      if (s) { s.removeAllRanges(); s.addRange(saved); }
+      if (a0 && a0.isConnected) a0.setAttribute('href', u);
+      else if (saved.collapsed) {
+        const a = document.createElement('a'); a.setAttribute('href', u); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.textContent = u;
+        saved.insertNode(a); setCaret(a.nextSibling || a.parentNode, a.nextSibling ? 0 : a.parentNode.childNodes.length);
+      } else {
+        const a = document.createElement('a'); a.setAttribute('href', u); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener');
+        a.append(saved.extractContents()); saved.insertNode(a);
+      }
+      emit(true);
+    };
+    ok.addEventListener('click', done);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); }
+    });
+    inp.focus(); inp.select();
+  };
+  F.link = openLink;
+  const fmt = cmd => {
+    ed.focus();
+    let ok = false;
+    try { ok = !!document.execCommand && document.execCommand(cmd, false, null); } catch (e) { ok = false; }
+    if (ok) return;
+    const r = range(); if (!r || r.collapsed) return; // jsdom / old engines: wrap the selection
+    const el = document.createElement(cmd === 'bold' ? 'strong' : 'em');
+    el.append(r.extractContents()); r.insertNode(el);
+    emit(true);
+  };
+  F.format = fmt;
+
+  /* ---------------- paste ---------------- */
+  /** insert Markdown at the caret: one paragraph goes inline, anything else becomes blocks */
+  const insertMd = md => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = App.md.render(String(md || ''));
+    fixup(tmp);
+    if (!tmp.firstChild) return;
+    let r = range();
+    if (!r) { ed.focus(); caretIn(ed.lastElementChild || ed, true); r = range(); if (!r) return; }
+    if (!r.collapsed) r.deleteContents();
+    const inPre = closestTag(r.startContainer, /^PRE$/);
+    if (inPre) { r.insertNode(document.createTextNode(tmp.textContent)); const s = selection(); r.collapse(false); if (s) { s.removeAllRanges(); s.addRange(r); } return; }
+    if (tmp.children.length === 1 && tagOf(tmp.firstElementChild) === 'p' && tmp.childNodes.length === 1) {
+      const frag = document.createDocumentFragment(); const last = tmp.firstElementChild.lastChild;
+      while (tmp.firstElementChild.firstChild) frag.append(tmp.firstElementChild.firstChild);
+      r.insertNode(frag);
+      if (last) { const rr = document.createRange(); rr.setStartAfter(last); rr.collapse(true); const s = selection(); if (s) { s.removeAllRanges(); s.addRange(rr); } }
+      return;
+    }
+    let blk = topBlock(r.startContainer);
+    if (!blk) { ed.append(...Array.from(tmp.childNodes)); return; }
+    const kids = Array.from(tmp.childNodes);
+    const inText = tagOf(blk) === 'p' || /^H[1-6]$/.test(blk.nodeName);
+    if (inText && isEmptyBlock(blk)) { blk.replaceWith(...kids); }
+    else if (inText) {
+      const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEnd(blk, blk.childNodes.length);
+      const rest = tail.extractContents();
+      blk.after(...kids);
+      if (rest.textContent.trim() || rest.querySelector('img')) { const p2 = document.createElement(tagOf(blk)); p2.className = blk.className; p2.append(rest); kids[kids.length - 1].after(p2); }
+    } else blk.after(...kids);
+    ensureTail(ed);
+    const lastK = kids[kids.length - 1];
+    if (lastK && lastK.isConnected) { const nxt = lastK.nextElementSibling; if (/^(HR|PRE)$/.test(lastK.nodeName) && nxt) caretIn(nxt, false); else caretIn(lastK, true); }
+  };
+  F.insertMd = md => { insertMd(md); normalize(); emit(true); hydrate(); };
+  ed.addEventListener('paste', async e => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    const files = Array.from(cd.files || []).filter(f => /^image\//.test(f.type));
+    if (files.length) {
+      if (!o.onImage) return;
+      e.preventDefault();
+      for (const f of files) await attachFile(f);
+      return;
+    }
+    const get = k => (typeof cd.getData === 'function' ? cd.getData(k) : '');
+    const html = get('text/html'), text = get('text/plain');
+    let md = null;
+    if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table)\b/i.test(html)) md = htmlToMd(html);
+    else if (text) md = text.replace(/\r\n?/g, '\n');
+    else if (html) md = htmlToMd(html);
+    if (md == null) return;
+    e.preventDefault();
+    F.insertMd(md);
+  });
+
+  /* ---------------- events ---------------- */
+  ed.addEventListener('input', e => {
+    if (e.target !== ed && e.target.nodeName === 'INPUT') return; // a checkbox: its 'change' handler saves right away
+    if (e.isComposing) { emit(false); return; }
+    const typedSlash = e.inputType === 'insertText' && e.data === '/';
+    if (e.inputType === 'insertText' && e.data != null && /^[\s\u00a0]$/.test(e.data)) shortcut();
+    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`')) inlineShortcut();
+    normalize();
+    emit(false);
+    if (typedSlash || F.open) refreshMenu(typedSlash);
+  });
+  ed.addEventListener('beforeinput', e => {
+    if (e.isComposing) return;
+    const r = range();
+    if (!r) return;
+    if (e.inputType === 'insertParagraph' || (e.inputType === 'insertLineBreak' && closestTag(r.startContainer, /^PRE$/))) {
+      if (F.open) { e.preventDefault(); return; }
+      if (enter(r, e)) { e.preventDefault(); normalize(); emit(true); }
+    } else if (e.inputType === 'deleteContentBackward' && r.collapsed) {
+      if (backspace(r)) { e.preventDefault(); normalize(); emit(true); }
+    }
+  });
+  /** Enter. Returns true when handled here. */
+  function enter(r, e) {
+    const pre = closestTag(r.startContainer, /^PRE$/);
+    if (pre) {
+      const code = pre.querySelector('code') || pre;
+      if (!pre.textContent.replace(/\u200b/g, '')) { // empty code block: Enter leaves it
+        let nxt = pre.nextElementSibling; if (!nxt || tagOf(nxt) !== 'p') { nxt = mkP(); pre.after(nxt); }
+        pre.remove(); caretIn(nxt, false); return true;
+      }
+      if (!r.collapsed) r.deleteContents();
+      const rr = range() || r;
+      const tailR = document.createRange(); tailR.setStart(rr.startContainer, rr.startOffset); tailR.setEnd(pre, pre.childNodes.length);
+      const before = document.createRange(); before.setStart(pre, 0); before.setEnd(rr.startContainer, rr.startOffset);
+      const after = tailR.toString().replace(/\u200b/g, ''), prev = before.toString();
+      if ((after === '' || after === '\n') && /\n$/.test(prev) && !(e && e.shiftKey)) { // Enter on an empty last line leaves the block
+        const txt = pre.textContent.replace(/\n{1,2}$/, '');
+        code.textContent = txt;
+        let nxt = pre.nextElementSibling; if (!nxt || tagOf(nxt) !== 'p') { nxt = mkP(); pre.after(nxt); }
+        caretIn(nxt, false); return true;
+      }
+      const atEnd = after === '';
+      const tn = document.createTextNode(atEnd ? '\n\n' : '\n');
+      rr.insertNode(tn);
+      setCaret(tn, 1);
+      return true;
+    }
+    const li = liOf(r.startContainer);
+    if (li) {
+      if (!r.collapsed) { r.deleteContents(); }
+      if (isEmptyBlock(li)) {
+        if (outdentLi(li)) caretIn(li, false);
+        else { const p = liToParagraph(li); if (p) caretIn(p, false); }
+        return true;
+      }
+      const rr = range(); if (!rr) return true;
+      const nested = nestedLists(li);
+      const probe = document.createRange(); probe.setStart(rr.startContainer, rr.startOffset);
+      if (nested[0]) probe.setEndBefore(nested[0]); else probe.setEnd(li, li.childNodes.length);
+      const rest = probe.cloneContents();
+      const atEnd = !rest.textContent.replace(/[\u200b\ufeff]/g, '').trim() && !rest.querySelector('img');
+      const nli = document.createElement('li');
+      if (li.classList.contains('md-task')) { nli.className = 'md-task'; nli.append(mkCheck(false)); }
+      if (!atEnd) { const frag = probe.extractContents(); nli.append(frag); }
+      if (!ownText(nli).trim() && !nli.querySelector('br,img')) nli.append(document.createElement('br'));
+      if (!ownText(li).trim() && !li.querySelector('br,img')) li.insertBefore(document.createElement('br'), nested[0] || null);
+      if (nested[0] && atEnd) nested[0].insertBefore(nli, nested[0].firstChild);
+      else { if (nested.length) nested.forEach(n => nli.append(n)); li.after(nli); }
+      caretIn(nli, false);
+      return true;
+    }
+    const blk = topBlock(r.startContainer);
+    if (!blk) return false;
+    if (tagOf(blk) === 'p' && !r.collapsed) return false;
+    if (tagOf(blk) === 'p') {
+      const text = blk.textContent.replace(/[\u00a0\u200b]/g, ' ').trim();
+      if (text === '---' && !blk.querySelector('img')) { const hr = document.createElement('hr'); blk.replaceWith(hr); let p = hr.nextElementSibling; if (!p || tagOf(p) !== 'p') { p = mkP(); hr.after(p); } caretIn(p, false); return true; }
+      if (text === '```' && !blk.querySelector('img')) { const pr = document.createElement('pre'); pr.append(document.createElement('br')); blk.replaceWith(pr); setCaret(pr, 0); const pp = pr.nextElementSibling; if (!pp || tagOf(pp) !== 'p') pr.after(mkP()); return true; }
+      return false;
+    }
+    if (/^H[1-6]$/.test(blk.nodeName)) {
+      const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEnd(blk, blk.childNodes.length);
+      if (tail.toString().replace(/\u200b/g, '') === '') { const p = mkP(); blk.after(p); caretIn(p, false); return true; }
+      return false;
+    }
+    if (tagOf(blk) === 'blockquote') {
+      const p = closestTag(r.startContainer, /^P$/);
+      if (p && isEmptyBlock(p)) { // Enter on an empty line leaves the quote
+        const out = mkP();
+        if (blk.children.length === 1) blk.replaceWith(out); else { p.remove(); blk.after(out); }
+        caretIn(out, false); return true;
+      }
+    }
+    return false;
+  }
+  /** Backspace with the caret at the very start of a formatted block turns it back into a paragraph */
+  function backspace(r) {
+    const li = liOf(r.startContainer);
+    const blk = li || (closestTag(r.startContainer, /^(P|H[1-6]|PRE)$/) || topBlock(r.startContainer));
+    if (!blk) return false;
+    const pr = document.createRange(); pr.selectNodeContents(blk); pr.setEnd(r.startContainer, r.startOffset);
+    const f = pr.cloneContents(); f.querySelectorAll('ul,ol,input').forEach(x => x.remove());
+    if (f.textContent.replace(/[\u200b\ufeff]/g, '').length || f.querySelector('img,hr')) return false;
+    if (li) {
+      if (outdentLi(li)) { caretIn(li, false); return true; }
+      const p = liToParagraph(li); if (p) { caretIn(p, false); return true; }
+      return false;
+    }
+    if (/^H[1-6]$/.test(blk.nodeName)) { const p = document.createElement('p'); replaceBlock(blk, p, true); caretIn(p, false); return true; }
+    if (tagOf(blk) === 'pre') {
+      const p = document.createElement('p'), lines = preText(blk).split('\n');
+      lines.forEach((l, k) => { if (k) p.append(document.createElement('br')); if (l) p.append(document.createTextNode(l)); });
+      if (!p.firstChild) p.append(document.createElement('br'));
+      blk.replaceWith(p); caretIn(p, false); return true;
+    }
+    const q = blk.parentNode && blk.parentNode.nodeName === 'BLOCKQUOTE' ? blk.parentNode : null;
+    if (q && tagOf(blk) === 'p' && !blk.previousElementSibling) {
+      if (q.children.length === 1) { const p = document.createElement('p'); while (blk.firstChild) p.append(blk.firstChild); q.replaceWith(p); caretIn(p, false); }
+      else { q.before(blk); caretIn(blk, false); }
+      return true;
+    }
+    if (tagOf(blk) === 'p' && blk.parentNode === ed) { // a paragraph right after a rule: remove the rule
+      const prev = blk.previousElementSibling;
+      if (prev && tagOf(prev) === 'hr') { prev.remove(); return true; }
+    }
+    return false;
+  }
+  ed.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (F.open) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; drawMenu(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; drawMenu(); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); apply(items[sel].id); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') setTimeout(() => refreshMenu(false), 0);
+    }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (o.onEsc) o.onEsc(); else ed.blur(); return; }
+    if (mod && !e.altKey && !e.shiftKey && /^[bBiIkK]$/.test(e.key)) {
+      e.preventDefault(); e.stopPropagation();
+      const k = e.key.toLowerCase();
+      if (k === 'b') fmt('bold'); else if (k === 'i') fmt('italic'); else openLink();
+      return;
+    }
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      const r = range(), li = r && liOf(r.startContainer);
+      if (li) {
+        e.preventDefault(); e.stopPropagation();
+        keepSel(() => { if (e.shiftKey) outdentLi(li); else indentLi(li); });
+        emit(true);
+      }
+    }
+  });
+  ed.addEventListener('keyup', e => { if (F.open && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) refreshMenu(false); });
+  ed.addEventListener('blur', () => { setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
+  ed.addEventListener('focus', () => {
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* not supported */ }
+    if (!ed.firstChild) mdToDom(ed, '');
+  });
+  let wasFocused = false;
+  ed.addEventListener('pointerdown', () => { wasFocused = document.activeElement === ed; });
+  ed.addEventListener('mousedown', () => { if (F.open) closeMenu(); });
+  ed.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a');
+    if (!a || !ed.contains(a)) return;
+    e.preventDefault();
+    const aid = a.getAttribute('data-att');
+    if (aid) { if (o.openAtt) o.openAtt(aid); return; }
+    const href = a.getAttribute('href');
+    if (httpsUrl(href) && (!wasFocused || e.ctrlKey || e.metaKey)) { try { window.open(href, '_blank', 'noopener'); } catch (x) { /* popup blocked */ } }
+  });
+  ed.addEventListener('change', e => {
+    const cb = e.target;
+    if (!cb || cb.nodeName !== 'INPUT') return;
+    if (cb.checked) cb.setAttribute('checked', ''); else cb.removeAttribute('checked');
+    emit(true);
+  });
+  const onSel = () => {
+    if (!ed.isConnected) { closeMenu(); closePop(false); document.removeEventListener('selectionchange', onSel); return; }
+    if (F.open && document.activeElement === ed) refreshMenu(false);
+  };
+  document.addEventListener('selectionchange', onSel);
+
+  /* ---------------- API ---------------- */
+  F.load = md => { mdToDom(ed, md); F.value = String(md == null ? '' : md); syncEmpty(); hydrate(); };
+  /** External value (store -> UI). Never touches the document while the editor (or its link box) has focus. */
+  F.set = (v, reset) => {
+    v = v || '';
+    if (document.activeElement === ed || (pop && pop.contains(document.activeElement))) return;
+    if (reset || v !== F.value || !ed.firstChild) F.load(v);
+  };
+  F.edit = () => { ed.focus(); const last = ed.lastElementChild; if (last) caretIn(last, true); };
+  F.destroy = () => { closeMenu(); closePop(false); };
+  F.get = () => F.value;
+  mdToDom(ed, ''); syncEmpty();
+  return F;
+}
+
+App.mdEditor = { create: createEditor };
+}</script>
+<style>
 /* ============ Tasks module: sidebar ============ */
 .sb-group{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
 .sb-head{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-left:2px}
@@ -4485,11 +5458,12 @@ input.qa-in{flex:1;min-width:0}
 .np-menu{right:0;top:100%}
 input.np-title{width:100%;margin-top:6px;padding:6px 4px!important;border:0!important;background:transparent!important;box-shadow:none!important;
   font-size:clamp(22px,5vw,28px)!important;font-weight:800;letter-spacing:-.02em;line-height:1.25}
-textarea.np-body{width:100%;min-height:96px;margin-top:2px;padding:6px 4px!important;border:0!important;background:transparent!important;box-shadow:none!important;
-  resize:none;overflow:hidden;line-height:1.55}
-input.np-title:focus-visible,textarea.np-body:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft)!important;border-radius:8px}
+input.np-title:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft)!important;border-radius:8px}
 .np-meta{margin:2px 4px 8px;font-size:13px;color:var(--mute)}
 .np .qa{position:static}
+.np .md-field{margin-top:2px}
+.np .md-ed.np-body{min-height:120px;font-size:16px}
+@media (max-width:420px){.dt-head:has(.dt-hcb) .dt-nav{width:34px}.dt-head:has(.dt-hcb) .dt-hflag,.dt-head:has(.dt-hcb) .dt-hmore{width:36px}}
 .np-card{width:min(460px,100%)}
 .mv-list{max-height:min(50vh,360px);overflow:auto;margin:0 -8px 14px;padding:0 8px}
 .mv-row{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px 0 calc(10px + var(--d,0)*20px);border:0;border-radius:8px;background:none;text-align:left;font-weight:500}
@@ -4519,16 +5493,8 @@ input.np-title:focus-visible,textarea.np-body:focus-visible{outline:none;box-sha
 .dt-switch[aria-checked=true] .k::after{transform:translateX(16px)}
 
 /* ============ v4: Markdown edit / preview ============ */
-.md-bar{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .md img.md-img{display:block;max-width:100%;height:auto;border-radius:8px;margin:6px 0;background:var(--hover)}
 .md img.md-img-missing{min-height:48px;min-width:120px}
-.md-seg{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--hover)}
-.md-seg button{min-height:40px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--mute);font-size:13px;font-weight:700}
-.md-seg button[aria-pressed=true]{background:var(--panel);color:var(--accent);box-shadow:var(--shadow)}
-.md-hint{font-size:12px;color:var(--mute)}
-.md-pv{min-height:48px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:text;overflow-wrap:anywhere}
-.md-pv.flat{border-color:transparent;padding:6px 4px}
-.md-pv[hidden],.md-bar[hidden],textarea[hidden]{display:none}
 .md{line-height:1.55;font-size:15px}
 .md>*:first-child{margin-top:0}.md>*:last-child{margin-bottom:0}
 .md p{margin:0 0 8px}
@@ -4772,7 +5738,6 @@ input.inl-in:focus-visible{outline:none}
 .dt-kadd input{flex:1;min-width:0;min-height:40px!important;padding:6px 4px!important;border:0!important;background:transparent!important;box-shadow:none!important}
 .dt-lfoot{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-weight:600}
 .dt-lfoot .sb-dot{margin:0;width:8px;height:8px}.dt-lfoot .sb-ico{margin:0;width:14px;height:14px}.dt-lfoot span.sb-ico .ic{width:13px;height:13px}
-.md-pv:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .kb-help{width:min(560px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;padding:0}
 .kb-help>h2{padding:18px 20px 4px;margin:0}
 .kb-body{flex:1;min-height:0;overflow:auto;padding:4px 20px 8px}
@@ -4797,7 +5762,34 @@ input.ms-in{width:100%;margin-bottom:10px}
 .dt-batch .dt-head .dt-ht{flex:1}
 .dt-chk-conv{margin-left:auto;min-height:28px!important;padding:0 8px!important;font-size:12px!important}
 .dt-kadd.lvl{padding-left:calc(var(--d,0)*20px)}
-.dt-hcb,.dt-hdue,.dt-hflag,.dt-hmore{display:none}
+/* v10: fixed header (checkbox, due day, priority flag, "…", ‹ ›) + tabs; shown at every width (the header checkbox replaces the one beside the title) */
+.dt-titlerow>.tcheck{display:none}
+.dt-titlerow{margin-left:0}
+.dt-top{position:sticky;top:0;z-index:3;background:var(--panel)}
+.dt-top .dt-head{position:static}
+.dt-head:has(.dt-hcb)>.dt-ht{display:none}
+.dt-hcb{display:grid;width:36px;height:40px}
+.dt-hdue{display:inline-flex;align-items:center;gap:6px;position:relative;flex:1 1 0;min-width:0;min-height:40px;padding:0 8px;border-radius:8px;color:var(--mute);font-size:13px;font-weight:500;cursor:pointer}
+.dt-hdue-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-hdue .ic{flex:none;width:16px;height:16px}
+.dt-hdue.set{color:var(--ink)}.dt-hdue.today{color:var(--accent)}.dt-hdue.over{color:var(--danger)}
+.dt-hdue-in{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;padding:0!important;opacity:0;border:0!important;cursor:pointer}
+.dt-hdue-in::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.dt-hflag{display:inline-grid;place-items:center;position:relative;flex:none;width:40px;height:40px;border-radius:8px;color:var(--mute)}
+.dt-hflag.set{color:var(--pc)}
+.dt-hflag .ic{width:18px;height:18px;pointer-events:none}
+select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;padding:0!important;opacity:0;border:0!important;cursor:pointer}
+.dt-hmore{display:inline-flex;flex:none;width:40px;height:40px}
+.dt-head:has(.dt-hcb) .dt-navs{margin-left:0}
+.dt-tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line)}
+.dt-tab{position:relative;flex:1 1 0;min-height:44px;padding:0 10px;border:0;border-radius:0;background:none;color:var(--mute);font-size:14px;font-weight:700}
+.dt-tab::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;border-radius:2px;background:transparent}
+.dt-tab:hover{color:var(--ink)}
+.dt-tab[aria-selected=true]{color:var(--accent)}
+.dt-tab[aria-selected=true]::after{background:var(--accent)}
+.dt-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:8px}
+.dt-pane{flex:1;display:flex;flex-direction:column;min-height:0}
+.dt-pane[hidden]{display:none}
 .side-toggle{display:none}
 @media (min-width:1100px){
   body{font-size:14px}
@@ -4888,24 +5880,21 @@ input.ms-in{width:100%;margin-bottom:10px}
   .tv-content .subpanel{margin:0 0 6px 54px}
   .tv-content .sec-inl{margin-left:30px;border-bottom:0;padding-left:0}
   /* side panel */
-  .detail{background:var(--bg)}
+  .detail,.dt-top{background:var(--bg)}
   .dt-head{padding:6px 10px;gap:2px;border-bottom:0;background:transparent;min-height:46px}
   .dt-head>.dt-ht,.dt-head>.btn.icon.ghost:first-child{display:none}
+  .dt-tabs{padding:0 14px}
+  .dt-tab{flex:none;min-height:36px;padding:0 12px;font-size:13px}
+  .dt-tab::after{left:12px;right:12px}
   .dt-head .dt-hcb{display:grid;width:28px;height:36px;margin-left:4px}
   .dt-hcb::before{width:15px!important;height:15px!important;border-radius:4px!important;border-width:1.5px!important;background:transparent!important}
   .dt-hcb[aria-checked=true]::before{background:var(--pc)!important}
   .dt-hcb .ic{width:11px!important;height:11px!important}
-  .dt-hdue{display:inline-flex;align-items:center;gap:6px;position:relative;min-height:30px;padding:0 8px;border-radius:6px;color:var(--mute);font-size:13px;font-weight:500;cursor:pointer}
+  .dt-hdue{flex:0 1 auto;min-height:30px;border-radius:6px}
   .dt-hdue:hover{background:var(--hover)}
-  .dt-hdue .ic{width:16px;height:16px}
-  .dt-hdue.set{color:var(--ink)}.dt-hdue.today{color:var(--accent)}.dt-hdue.over{color:var(--danger)}
-  .dt-hdue-in{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;padding:0!important;opacity:0;border:0!important;cursor:pointer}
-  .dt-hdue-in::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-  .dt-hflag{display:inline-grid;place-items:center;position:relative;width:30px;height:30px;margin-left:auto;border-radius:6px;color:var(--mute)}
+  .dt-hflag{width:30px;height:30px;margin-left:auto;border-radius:6px}
   .dt-hflag:hover{background:var(--hover)}
-  .dt-hflag.set{color:var(--pc)}
-  .dt-hflag .ic{width:17px;height:17px;pointer-events:none}
-  select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;padding:0!important;opacity:0;border:0!important;cursor:pointer}
+  .dt-hflag .ic{width:17px;height:17px}
   .dt-hmore{display:inline-flex;width:30px;height:30px}
   .dt-navs{margin-left:0}
   .dt-nav{width:30px;height:30px;min-height:0}
@@ -4917,17 +5906,13 @@ input.ms-in{width:100%;margin-bottom:10px}
   .dt-crumbs .cr{min-height:24px;padding:0 4px 0 0;font-size:12px;font-weight:500}
   .dt-crumbs .cr.lst,.dt-crumbs .cr.lst+.sep{display:none}
   .dt-crumbs .sep{width:12px;height:12px;margin-right:4px}
-  .dt-field:has(#dt-notes)>.dt-lab{display:none}
-  .dt-field:has(#dt-notes){position:relative}
-  .dt-field:has(#dt-notes) .md-bar{position:absolute;right:0;top:-30px;margin:0;opacity:0;transition:opacity .15s;z-index:1}
-  .dt-field:has(#dt-notes) .md-seg button{min-height:28px}
-  .dt-field:has(#dt-notes) .md-hint{display:none}
+  .dt-field:has(.md-ed)>.dt-lab{display:none}
+  .dt-field:has(.md-ed) .md-ed{font-size:14px;border-color:transparent;padding:4px 0}
+  .dt-field:has(.md-ed) .md-ed:focus{border-color:var(--line);padding:6px 8px;box-shadow:none}
+  .dt-field:has(.md-ed) .md-ed[data-empty]::before{left:0;top:4px}
+  .dt-field:has(.md-ed) .md-ed:focus[data-empty]::before{left:8px;top:6px}
   .tv-content .sec[data-sec=""]:has(.sec-empty):not(:only-child){display:none}
   body.is-dragging .tv-content .sec[data-sec=""]:has(.sec-empty){display:block}
-  .dt-field:has(#dt-notes):hover .md-bar,.dt-field:has(#dt-notes):focus-within .md-bar{opacity:1}
-  .dt-field:has(#dt-notes) .md-pv{border-color:transparent;padding:4px 0;font-size:14px}
-  .dt-field:has(#dt-notes) textarea{font-size:14px!important;border-color:transparent;padding:4px 0!important}
-  .dt-field:has(#dt-notes) textarea:focus{border-color:var(--line);padding:6px 8px!important}
   .dt-lab{font-size:12px}
   .dt-krow{min-height:34px;margin-left:-4px;padding-left:calc(var(--d,0)*20px)}
   .dt-krow .tcheck{width:26px;height:34px}
@@ -4979,123 +5964,30 @@ const REMIND = [[0, 'No horário'], [5, '5 min antes'], [15, '15 min antes'], [3
 const MAX_REMINDERS = 5;
 const remindLabel = m => { const r = REMIND.find(x => x[0] === m); return r ? r[1] : m + ' min antes'; };
 
-/** Markdown field: textarea + "Editar | Visualizar" toggle + safe preview (App.md.render). Checklist boxes in the preview edit the source. */
-function mdField(o) {
-  const F = { mode: 'auto', rendered: null };
-  F.ta = h('textarea', o.cls, null, { id: o.id, rows: '3', placeholder: o.placeholder, 'aria-label': o.aria, spellcheck: 'true' });
-  F.pv = h('div', 'md-pv md' + (o.flat ? ' flat' : ''), null, { 'data-md-preview': '1', tabindex: '0', 'aria-label': o.aria + ' (Enter para editar)' });
-  F.pv.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === F.pv) { e.preventDefault(); e.stopPropagation(); F.edit(); } });
-  F.bEdit = h('button', '', 'Editar', { type: 'button', 'aria-pressed': 'true', 'data-md': 'edit' });
-  F.bView = h('button', '', 'Visualizar', { type: 'button', 'aria-pressed': 'false', 'data-md': 'view' });
-  F.bar = h('div', 'md-bar', [h('div', 'md-seg', [F.bEdit, F.bView], { role: 'group', 'aria-label': 'Modo: ' + o.aria }), h('span', 'md-hint', 'Markdown')]);
-  F.el = h('div', 'md-field', [F.bar, F.ta, F.pv]);
-  const isView = () => {
-    const has = !!F.ta.value.trim();
-    if (F.mode === 'edit') return false;
-    if (F.mode === 'view') return true;
-    return has && document.activeElement !== F.ta;
-  };
-  F.apply = () => {
-    const view = isView(), val = F.ta.value;
-    F.ta.hidden = view; F.pv.hidden = !view;
-    F.bEdit.setAttribute('aria-pressed', String(!view)); F.bView.setAttribute('aria-pressed', String(view));
-    if (view && F.rendered !== val) {
-      F.rendered = val;
-      F.pv.innerHTML = val.trim() ? App.md.render(val) : '<p class="md-empty">Nada para visualizar.</p>';
-      if (o.imageUrl) F.pv.querySelectorAll('img[data-att]').forEach(img => {
-        const attId = img.getAttribute('data-att');
-        Promise.resolve().then(() => o.imageUrl(attId)).then(u => { if (u && img.isConnected) img.src = u; })
-          .catch(() => { img.classList.add('md-img-missing'); img.alt = 'Imagem indisponível'; });
-      });
-    }
-    if (!view) fit(F.ta);
-  };
-  F.edit = () => { F.mode = 'edit'; F.apply(); F.ta.focus(); };
-  F.bar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // keep textarea focus
-  F.bEdit.addEventListener('click', () => F.edit());
-  F.bView.addEventListener('click', () => { F.mode = 'view'; F.apply(); });
-  F.ta.addEventListener('input', () => { fit(F.ta); o.onInput(F.ta.value); });
-  // v10: pasting an image uploads it to the item's attachments and inserts ![nome](att:ID) at the caret
-  F.ta.addEventListener('paste', async e => {
-    if (!o.onImage) return;
-    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => /^image\//.test(f.type));
-    if (!files.length) return;
-    e.preventDefault();
-    const pos = F.ta.selectionEnd, marks = [];
-    for (const f of files) {
-      const a = await o.onImage(f).catch(() => null);
-      if (a && a.id) marks.push('![' + String(a.name || 'imagem').replace(/[\[\]\n]/g, '').slice(0, 80) + '](att:' + a.id + ')');
-    }
-    if (!marks.length) return;
-    const v = F.ta.value, lead = pos > 0 && v[pos - 1] !== '\n' ? '\n' : '', ins = lead + marks.join('\n') + '\n';
-    F.ta.value = v.slice(0, pos) + ins + v.slice(pos);
-    F.ta.setSelectionRange(pos + ins.length, pos + ins.length);
-    F.rendered = null; fit(F.ta); o.onInput(F.ta.value);
-  });
-  F.ta.addEventListener('blur', () => { if (F.mode === 'edit') F.mode = 'auto'; F.apply(); });
-  F.ta.addEventListener('keydown', e => { if (e.key === 'Escape' && F.ta.value.trim()) { e.stopPropagation(); e.preventDefault(); F.mode = 'view'; F.apply(); F.bEdit.focus(); } });
-  F.pv.addEventListener('click', e => {
-    if (e.target.closest('a')) return;
-    const cb = e.target.closest('input[type=checkbox]');
-    if (cb) {
-      const ln = cb.getAttribute('data-line');
-      const next = ln != null ? toggleLine(F.ta.value, +ln) : toggleChecklist(F.ta.value, Array.from(F.pv.querySelectorAll('input[type=checkbox]')).indexOf(cb));
-      e.preventDefault();
-      if (next !== null) { F.ta.value = next; F.rendered = null; F.apply(); o.onInput(next, true); }
-      return;
-    }
-    const sel = window.getSelection && String(window.getSelection());
-    if (sel) return; // user is selecting text to copy
-    F.edit();
-  });
-  /** External value (store → UI). Never touches the textarea while it has focus. */
-  F.set = (v, reset) => {
-    v = v || '';
-    if (reset) F.mode = 'auto';
-    if (document.activeElement !== F.ta && F.ta.value !== v) { F.ta.value = v; F.rendered = null; }
-    F.apply();
-  };
-  return F;
-}
+/** v10: Markdown field = WYSIWYG editor (contenteditable) that stores Markdown: always formatted and editable (src/28-mdeditor.html).
+ *  Options: id, cls, placeholder, aria, flat, onInput(md, now), onImage / imageUrl / openAtt (mdImageHooks), slash {subtask, tag}, onEsc. */
+function mdField(o) { return App.mdEditor.create(o); }
 
-/** v10: image hooks for a Markdown field of a task or note: paste uploads to the item's attachments; the preview signs the URL. */
+/** v10: hooks of a Markdown field of a task or note: pasted / attached files upload to the item's attachments; the editor signs image URLs
+ *  (the URL itself is never written into the text: only att:ID) and opens non-image attachments on click. */
 function mdImageHooks(getId) {
   return {
     onImage: async file => {
       const itemId = getId();
       if (!App.attachments || !itemId) return null;
       try { return await App.attachments.upload(itemId, file); }
-      catch (e) { ui.toast(String((e && e.message) || 'Não foi possível enviar a imagem.')); return null; }
+      catch (e) { ui.toast(String((e && e.message) || 'Não foi possível enviar o arquivo.')); return null; }
     },
     imageUrl: attId => {
       const it = S.get(getId());
       const att = it && (it.attachments || []).find(a => a.id === attId);
       return att ? App.attachments.url(att) : Promise.reject(new Error('anexo ausente'));
+    },
+    openAtt: attId => {
+      const it = S.get(getId()), att = it && (it.attachments || []).find(a => a.id === attId);
+      if (att) openAttachment(att); else ui.toast('Anexo não encontrado.');
     }
   };
-}
-
-/** Flip the checklist box on a given 0-based source line (App.md.render puts it in data-line). null when that line has none. */
-function toggleLine(src, n) {
-  const lines = String(src).replace(/\r\n?/g, '\n').split('\n');
-  const m = /^(\s*(?:[-*]|\d+\.)\s+\[)([ xX])(\])/.exec(lines[n] || '');
-  if (!m) return null;
-  lines[n] = m[1] + (m[2] === ' ' ? 'x' : ' ') + lines[n].slice(m[1].length + 1);
-  return lines.join('\n');
-}
-/** Flip the idx-th "- [ ]" / "- [x]" line (ignoring fenced code) of a Markdown source. null when not found. */
-function toggleChecklist(src, idx) {
-  const lines = String(src).split('\n');
-  let n = 0, fence = false;
-  for (let i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
-    if (fence) continue;
-    const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s?)/.exec(lines[i]);
-    if (!m) continue;
-    if (n === idx) { lines[i] = m[1] + (m[2] === ' ' ? 'x' : ' ') + lines[i].slice(m[1].length + 1); return lines.join('\n'); }
-    n++;
-  }
-  return null;
 }
 
 /** Attachments section for a task or a note. A.sync(item) keeps the list in step with the store. */
@@ -6981,7 +7873,6 @@ function buildNotePage() {
   R.title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); R.md.edit(); } });
   R.md = mdField(Object.assign({ cls: 'np-body', id: 'np-body', placeholder: 'Escreva aqui…', aria: 'Conteúdo da nota', flat: true,
     onInput: (v, now) => App.notes.update(R.id, { body: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => R.id)));
-  R.body = R.md.ta;
   R.att = attachSection({ kind: 'note', inputId: 'np-att', update: (id, f) => App.notes.update(id, f) });
   R.att.el.classList.add('np-att');
   R.meta = h('p', 'np-meta');
@@ -7893,6 +8784,36 @@ document.addEventListener('keydown', e => {
 
 /* ================================================================ DETAIL PANEL */
 let D = null; // {el, id, refs}
+/** v10: tabs of the side panel (WAI-ARIA tabs: arrows / Home / End move between them). The last tab is remembered. */
+const TAB_KEY = 'mt-detail-tab';
+let detailTab = (() => { try { return localStorage.getItem(TAB_KEY) === 'cfg' ? 'cfg' : 'info'; } catch (e) { return 'info'; } })();
+function makeTabs(pfx) {
+  const TB = { panes: {} };
+  const mk = (k, label) => h('button', 'dt-tab', label, { type: 'button', role: 'tab', id: pfx + '-tab-' + k, 'aria-controls': pfx + '-pn-' + k, 'aria-selected': 'false', tabindex: '-1', 'data-tab': k });
+  TB.info = mk('info', 'Informações'); TB.cfg = mk('cfg', 'Configurações');
+  TB.el = h('div', 'dt-tabs', [TB.info, TB.cfg], { role: 'tablist', 'aria-label': 'Seções do painel' });
+  ['info', 'cfg'].forEach(k => { TB.panes[k] = h('div', 'dt-pane', null, { role: 'tabpanel', id: pfx + '-pn-' + k, 'aria-labelledby': pfx + '-tab-' + k }); });
+  TB.set = (k, o) => {
+    o = o || {};
+    if (k !== 'cfg') k = 'info';
+    ['info', 'cfg'].forEach(x => { const on = x === k; TB[x].setAttribute('aria-selected', String(on)); TB[x].tabIndex = on ? 0 : -1; TB.panes[x].hidden = !on; });
+    if (o.persist !== false) { detailTab = k; try { localStorage.setItem(TAB_KEY, k); } catch (e) { /* private mode: kept for this visit */ } }
+    if (o.focus) TB[k].focus();
+  };
+  ['info', 'cfg'].forEach(k => TB[k].addEventListener('click', () => TB.set(k)));
+  TB.el.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const cur = TB.cfg.getAttribute('aria-selected') === 'true' ? 'cfg' : 'info';
+    let k = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') k = cur === 'info' ? 'cfg' : 'info';
+    else if (e.key === 'Home') k = 'info'; else if (e.key === 'End') k = 'cfg';
+    if (!k) return;
+    e.preventDefault(); e.stopPropagation();
+    TB.set(k, { focus: true });
+  });
+  TB.set(detailTab, { persist: false });
+  return TB;
+}
 const REPEATS = [['', 'Nunca'], ['daily', 'Diariamente'], ['weekdays', 'Dias úteis'], ['weekly', 'Semanalmente'], ['monthly', 'Mensalmente'], ['yearly', 'Anualmente']];
 
 function buildDetail(el, task) {
@@ -7901,6 +8822,8 @@ function buildDetail(el, task) {
   el.textContent = '';
   const field = (label, icon, control, forId, extra) => h('div', 'dt-field', [
     h('label', 'dt-lab', [ico(icon), label, extra || null], forId ? { for: forId } : null), control]);
+  const TB = makeTabs('dt'); // v10: "Informações" | "Configurações"
+  R.setTab = TB.set;
 
   // header
   const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar detalhes' });
@@ -8006,9 +8929,18 @@ function buildDetail(el, task) {
   const tagBox = h('div', 'dt-tags', [R.tagChips, R.tagInp, R.tagList]);
 
   // notes
-  R.md = mdField(Object.assign({ cls: 'dt-notes', id: 'dt-notes', placeholder: 'Escreva notas, links ou detalhes (Markdown)', aria: 'Notas',
-    onInput: (v, now) => upd({ notes: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id)));
-  R.notes = R.md.ta;
+  // v10: the description is the WYSIWYG Markdown editor; "/" -> Subtarefa / Tag talk to this panel
+  R.md = mdField(Object.assign({ cls: 'dt-notes', id: 'dt-notes', placeholder: 'Escreva notas, links ou detalhes', aria: 'Descrição', 
+    onInput: (v, now) => upd({ notes: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id), {
+    onEsc: () => { const b = TB[detailTab]; if (b) b.focus(); },
+    slash: {
+      subtask: text => {
+        if (!text) { TB.set('info'); R.kidInp.focus(); return true; }
+        if (!S.get(id) || !T.addChild(id, text)) { nestToast(); return false; }
+        live('Subtarefa adicionada: ' + text); return true;
+      },
+      tag: () => { TB.set('cfg'); R.tagInp.focus(); }
+    } }));
   R.att = attachSection({ kind: 'task', inputId: 'dt-att', update: (aid, f) => T.update(aid, f) });
 
   // subtasks (v9.3): the checklist can no longer be CREATED here ("+ Adicionar subtarefa" makes child tasks). The block only lists the
@@ -8064,23 +8996,25 @@ function buildDetail(el, task) {
   const kidAdd = h('div', 'dt-kadd', [ico('plus'), R.kidInp]);
   R.kidAddRow = kidAdd;
 
-  const body = h('div', 'dt-body', [
+  const infoBody = h('div', 'dt-body', [
     R.crumbs,
     h('div', 'dt-titlerow', [R.cb, R.title]),
-    h('div', 'dt-field', [h('label', 'dt-lab', [ico('note'), 'Descrição'], { for: 'dt-notes' }), R.md.el]),
+    h('div', 'dt-field', [h('div', 'dt-lab', [ico('note'), 'Descrição'], { id: 'dt-desc-lab' }), R.md.el]),
     (R.kidField = h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Subtarefas', R.kidCount]), R.kidTree, kidAdd])),
+    (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList]))
+  ]);
+  const cfgBody = h('div', 'dt-body', [
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('calendar'), 'Data e hora']), h('div', 'dt-when', [R.due, R.time, R.clear])]),
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('flag'), 'Prioridade']), R.prio]),
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('timeline'), 'Início (linha do tempo)'], { for: 'dt-start' }), h('div', 'dt-start', [R.start, R.startClear])]),
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('bell-plus'), 'Lembretes'], { for: 'dt-remadd' }), R.remChips, R.remAdd, R.remHint]),
+    field('Repetir', 'repeat', R.repeat, 'dt-repeat'),
     field('Lista', 'list', h('div', 'dt-listsel', [R.listMark, R.list]), 'dt-list'),
     (R.secField = field('Seção', 'folder', R.sec, 'dt-sec')),
     (R.noteField = field('Nota', 'file-text', R.note, 'dt-note')),
-    field('Repetir', 'repeat', R.repeat, 'dt-repeat'),
-    h('div', 'dt-field', [R.cd, R.cdHint]),
     field('Etiquetas', 'tag', tagBox, 'dt-tag'),
-    R.att.el,
-    (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList]))
+    h('div', 'dt-field', [R.cd, R.cdHint]),
+    R.att.el
   ]);
 
   R.chkConv.addEventListener('click', () => ui.convertChecklist(id));
@@ -8094,15 +9028,15 @@ function buildDetail(el, task) {
   const sib = h('button', 'btn', [ico('plus'), 'Nova tarefa irmã'], { type: 'button', title: 'Criar outra tarefa no mesmo nível (Ctrl+Enter); Ctrl+Shift+Enter cria uma tarefa no nível raiz', 'data-fk': 'dt-sibling' });
   sib.addEventListener('click', () => newSibling(id));
   const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.lfoot, R.created, R.pomos]), sib, focus, del]);
+  TB.panes.info.append(infoBody); TB.panes.cfg.append(cfgBody, foot);
 
-
-  const dt = h('div', 'dt', [head, body, foot]);
+  const dt = h('div', 'dt', [h('div', 'dt-top', [head, TB.el]), TB.panes.info, TB.panes.cfg]);
   dt.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); if (D && D.id === id) { if (e.shiftKey) newRootInline(id); else newSibling(id); } }
   });
   el.append(dt);
   D = { el, id, refs: R, sig: {} };
-  setTimeout(() => { if (D && D.id === id && S.get(id) && !S.get(id).title && !ed) R.title.focus(); }, 0); // brand-new empty task: type right away (not while it is being typed inline in the list)
+  setTimeout(() => { if (D && D.id === id && S.get(id) && !S.get(id).title && !ed) { TB.set('info', { persist: false }); R.title.focus(); } }, 0); // brand-new empty task: type right away (not while it is being typed inline in the list)
 }
 
 /** v7: breadcrumb above the title: list › parent › grandparent (click to climb) */
@@ -8321,9 +9255,10 @@ function buildNoteDetail(el, note) {
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); R.md.edit(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); R.title.blur(); const m = mainOf(id); if (m) m.focus({ preventScroll: true }); }
   });
-  R.md = mdField(Object.assign({ cls: 'dt-notes dn-body', id: 'dn-body', placeholder: 'Escreva aqui… (Markdown)', aria: 'Conteúdo da nota',
-    onInput: (v, now) => upd({ body: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id)));
-  R.body = R.md.ta;
+  const TB = makeTabs('dn'); // v10: the note panel has the same two tabs
+  R.setTab = TB.set;
+  R.md = mdField(Object.assign({ cls: 'dt-notes dn-body', id: 'dn-body', placeholder: 'Escreva aqui…', aria: 'Conteúdo da nota',
+    onInput: (v, now) => upd({ body: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id), { onEsc: () => { const b = TB[detailTab]; if (b) b.focus(); } }));
   R.att = attachSection({ kind: 'note', inputId: 'dn-att', update: (aid, f) => App.notes.update(aid, f) });
   R.kidCount = h('span', 'dt-sub');
   R.kidTree = h('div', 'dt-kids dn-kids', null, { role: 'tree', 'aria-label': 'Conteúdo da nota' });
@@ -8349,19 +9284,20 @@ function buildNoteDetail(el, note) {
   });
   const [addNoteRow, noteInp] = adder('dn-addnote', 'Adicionar subnota', 'Adicionar subnota', v => { App.notes.create({ title: v, parentId: id }); });
   R.taskInp = taskInp; R.noteInp = noteInp;
-  const body = h('div', 'dt-body', [
+  const infoBody = h('div', 'dt-body', [
     R.crumbs, h('div', 'dt-titlerow', R.title),
-    h('div', 'dt-field', [h('label', 'dt-lab', [ico('note'), 'Conteúdo'], { for: 'dn-body' }), R.md.el]),
-    h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Dentro da nota', R.kidCount]), R.kidTree, addTaskRow, addNoteRow]),
-    R.att.el
+    h('div', 'dt-field', [h('div', 'dt-lab', [ico('note'), 'Conteúdo']), R.md.el]),
+    h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Dentro da nota', R.kidCount]), R.kidTree, addTaskRow, addNoteRow])
   ]);
+  const cfgBody = h('div', 'dt-body', [R.att.el]);
   R.meta = h('span'); R.lfoot = h('span', 'dt-lfoot', null, { title: 'Lista' });
   const mv = h('button', 'btn', [ico('folder'), 'Mover para…'], { type: 'button', 'data-fk': 'dn-move' });
   mv.addEventListener('click', () => { const n = S.get(id); if (n) openMoveDialog(n); });
   const del = h('button', 'btn ghost warn', [ico('trash'), 'Excluir'], { type: 'button', 'data-fk': 'dn-del' });
   del.addEventListener('click', () => deleteNoteRow(id));
   const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.lfoot, R.meta]), mv, del]);
-  const dt = h('div', 'dt dt-note', [head, body, foot]);
+  TB.panes.info.append(infoBody); TB.panes.cfg.append(cfgBody, foot);
+  const dt = h('div', 'dt dt-note', [h('div', 'dt-top', [head, TB.el]), TB.panes.info, TB.panes.cfg]);
   dt.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.metaKey || e.isComposing) return;
     if (e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); newNoteNear(id, false); }
@@ -8370,7 +9306,7 @@ function buildNoteDetail(el, note) {
   });
   el.append(dt);
   DN = { el, id, refs: R, sig: {} };
-  setTimeout(() => { if (DN && DN.id === id && S.get(id) && !S.get(id).title && !(S.get(id).body || '') && !document.activeElement.closest('#detail')) R.title.focus(); }, 0);
+  setTimeout(() => { if (DN && DN.id === id && S.get(id) && !S.get(id).title && !(S.get(id).body || '') && !document.activeElement.closest('#detail')) { TB.set('info', { persist: false }); R.title.focus(); } }, 0);
 }
 
 function renderNoteCrumbs(note, R) {
