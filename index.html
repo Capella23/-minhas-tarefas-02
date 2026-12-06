@@ -768,7 +768,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const it = rowToItem(p.new);
       if (it) changed = applyRemote(it);
     }
-    if (changed) { touch(); saveCache(); notify(); }
+    if (changed) { touch(); migrateChecklist(); saveCache(); notify(); } // v9.3: realtime items may carry checklist items (after touch(): kind cache)
   };
   const fetchAll = async () => {
     const rows = [];
@@ -806,8 +806,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         if (r && !outbox.has(id) && (it.updatedAt || 0) > (r.updatedAt || 0)) outbox.set(id, { item: it });
       });
       saveOutbox();
-      migrateChecklist(true); // v9.1: checklist -> child tasks (flag set only after a server load)
-      S.mode = 'cloud'; touch(); saveCache(); notify();
+      S.mode = 'cloud'; touch(); migrateChecklist(); // v9.1/v9.3: checklist -> child tasks, on every server load (after touch(): the kind cache must see the loaded items)
+      saveCache(); notify();
       setNetErr(false);
       flush();
       connectRealtime();
@@ -838,7 +838,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     chan = null; subscribedOnce = false;
   };
 
-  const migrateChecklist = final => { try { if (App.tasks && App.tasks.migrateChecklistV91) App.tasks.migrateChecklistV91({ final }); } catch (e) { console.warn('checklist migration failed:', msgOf(e)); } };
+  const migrateChecklist = () => { if (migratingChecklist) return; migratingChecklist = true; try { if (App.tasks && App.tasks.migrateChecklistV91) App.tasks.migrateChecklistV91(); } catch (e) { console.warn('checklist migration failed:', msgOf(e)); } finally { migratingChecklist = false; } };
   const startStore = user => {
     if (uid === user.id) return;
     stopStore();
@@ -847,9 +847,9 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     (cached || []).forEach(it => items.set(it.id, it)); // instant first paint
     loadOutbox();
     outbox.forEach((op, id) => { if (op.del) items.delete(id); else items.set(id, op.item); });
-    migrateChecklist(false); // v9.1: works offline on the cached copy too (idempotent)
     S.mode = cached ? 'cloud' : 'loading';
-    touch(); notify(); notifyStatus();
+    touch(); migrateChecklist(); // v9.1/v9.3: works offline on the cached copy too (idempotent); after touch() (kind cache)
+    notify(); notifyStatus();
     reload();
     flush();
     clearInterval(pollTimer);
@@ -885,6 +885,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     notifyStatus();
   };
 
+  let migratingChecklist = false; // v9.3: guards the checklist -> child task migration against re-entry (it writes through S.put)
   const S = App.store = {
     mode: 'loading',     // 'loading' until the first load (or cache) is in; then 'cloud'
     init() {
@@ -939,6 +940,11 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       persist(it.id, it, !!(opts && opts.debounce));
       if (S.rec && !(opts && opts.debounce)) S.rec(prev || null, it);
       notify();
+      // v9.3: a task written with checklist items (copy, recurrence, an older app build) becomes child tasks right away
+      if (it.kind === 'task' && Array.isArray(it.subtasks) && it.subtasks.length && !migratingChecklist && App.tasks && App.tasks.migrateChecklistV91) {
+        migratingChecklist = true;
+        try { App.tasks.migrateChecklistV91(); } catch (e) { console.warn('checklist migration failed:', msgOf(e)); } finally { migratingChecklist = false; }
+      }
       return it;
     },
     patch(id, fields, opts) {
@@ -1106,8 +1112,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const heightOf = id => { const m = kidsMap(false), seen = new Set([id]); let level = [id], h = 0; while (level.length) { const nx = []; level.forEach(x => (m.get(x) || []).forEach(c => { if (!seen.has(c.id)) { seen.add(c.id); nx.push(c.id); } })); if (nx.length) h++; level = nx; } return h; };
 
   const T = App.tasks = {
-    /** v9: TickTick allows task nesting up to 5 levels (root = level 1) */
-    MAX_DEPTH: 5,
+    /** v9.3: task nesting limit (root = level 1). V9 had 5; the user asked for 10. Notes do not count. */
+    MAX_DEPTH: 10,
     /** v9: why the last create/move/update/indent/link was refused: 'depth' | 'cycle' | null */
     lastError: null,
     create(fields) {
@@ -1138,7 +1144,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         const np = f.parentId ? S.get(f.parentId) : null;
         if (isTask(np)) {
           if (np.deleted || np.id === id || subtreeOf(id, true).some(d => d.id === np.id)) { delete f.parentId; T.lastError = 'cycle'; } // never create a cycle
-          else if (depthIdx(np.id) + 1 + heightOf(id) > T.MAX_DEPTH - 1) { delete f.parentId; T.lastError = 'depth'; } // v9: 5 levels at most
+          else if (depthIdx(np.id) + 1 + heightOf(id) > T.MAX_DEPTH - 1) { delete f.parentId; T.lastError = 'depth'; } // v9: MAX_DEPTH levels at most
           else { f.listId = np.listId; f.sectionId = np.sectionId || null; }
         }
       }
@@ -1199,7 +1205,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       cascadeLoc(taskId, false);
       return out;
     },
-    /** v5: append (or insert after `afterId`) a checklist item to a task. Returns the new subtask or null. */
+    /** v5 (v9.3: no UI calls it): append (or insert after `afterId`) a checklist item to a task. The write itself migrates it into a child task
+     *  at once (unless it would pass MAX_DEPTH, then it stays a checklist item). Returns the subtask or null. */
     addSubtask(taskId, title, afterId) {
       const cur = S.get(taskId), v = String(title == null ? '' : title).trim().slice(0, 300);
       if (!cur || cur.kind !== 'task') return null;
@@ -1227,7 +1234,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (!liveTask(t) || !liveTask(p) || taskId === parentTaskId) return null;
       return T.moveInto(taskId, parentTaskId) || null;
     },
-    /** v9: a REAL child task (parentId = taskId) as the last child; fields override (due, priority, notes...). Expands the parent. Returns the task or null (no parent / 5 levels reached: T.lastError = 'depth') */
+    /** v9: a REAL child task (parentId = taskId) as the last child; fields override (due, priority, notes...). Expands the parent. Returns the task or null (no parent / MAX_DEPTH levels reached: T.lastError = 'depth') */
     addChild(parentId, title, fields) {
       const p = S.get(parentId);
       T.lastError = null;
@@ -1238,7 +1245,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (t && p.collapsed) S.patch(p.id, { collapsed: false });
       return t;
     },
-    /** v9: checklist item ("Itens de verificação"); same as addSubtask (kept for older callers) */
+    /** v9: same as addSubtask (kept for older callers); v9.3: the item becomes a child task at once, see migrateChecklistV91 */
     addCheckItem(taskId, title, afterId) { return T.addSubtask(taskId, title, afterId); },
     /** v9: "Converter itens de verificação em subtarefas": every checklist item becomes a child task (in order). Returns the new tasks (empty when none / depth reached) */
     convertChecklist(taskId) {
@@ -1248,13 +1255,12 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       (cur.subtasks || []).slice().forEach(s => { const t = T.promoteSubtask(taskId, s.id); if (t) out.push(t); });
       return out;
     },
-    /** v9.1: one-time migration of every checklist item (Task.subtasks[]) into a REAL child task. Ids are derived from the item id
-     *  (`tm_<itemId>`), so running it twice (or on two devices) never duplicates: an existing child is simply kept. The parent's checklist is
-     *  cleared only after its children exist. Items that would pass MAX_DEPTH stay in the checklist. Not undoable (not a user action).
-     *  opts.final = true after a successful server load: only then the settings flag `checklistMigratedV91` is set. Returns the number of tasks created. */
-    migrateChecklistV91(opts) {
-      opts = opts || {};
-      if (S.settings().checklistMigratedV91) return 0;
+    /** v9.1/v9.3: migration of every checklist item (Task.subtasks[]) into a REAL child task. Runs on EVERY load (cache and server) and after
+     *  every realtime change, not once: items added later by an older device or by a legacy path are converted too. Ids are derived from the
+     *  item id (`tm_<itemId>`), so running it again, or on two devices, never duplicates: an existing child is simply kept. The parent's checklist
+     *  is cleared only after its children exist. Items that would pass MAX_DEPTH stay in the checklist (the panel shows only those). Not undoable
+     *  (not a user action). Returns the number of tasks created. */
+    migrateChecklistV91() {
       let made = 0;
       H.applying = true;
       try {
@@ -1275,7 +1281,6 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
           if (keep.length !== t.subtasks.length) S.patch(t.id, { subtasks: keep });
         });
       } finally { H.applying = false; }
-      if (opts.final) S.patch('settings', { checklistMigratedV91: true });
       return made;
     },
     /** v9: "Vincular tarefa pai": becomes the last child of another task (any list: it moves there). Returns the task or false (T.lastError 'cycle' | 'depth') */
@@ -1374,7 +1379,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       }
       if (parentId && !isTask(S.get(parentId)) && S.get(parentId).kind === 'note') sectionId = cur.sectionId || null;
       T.lastError = null;
-      if (parentId && isTask(S.get(parentId)) && depthIdx(parentId) + 1 + heightOf(id) > T.MAX_DEPTH - 1) { T.lastError = 'depth'; return false; } // v9: 5 levels at most
+      if (parentId && isTask(S.get(parentId)) && depthIdx(parentId) + 1 + heightOf(id) > T.MAX_DEPTH - 1) { T.lastError = 'depth'; return false; } // v9: MAX_DEPTH levels at most
       const seq = siblingsOf(parentId, listId, sectionId, id);
       let idx = seq.length;
       if (beforeId) idx = seq.findIndex(x => x.id === beforeId);
@@ -4437,10 +4442,8 @@ input.dt-taginp{flex:1;min-width:120px;min-height:32px!important;padding:4px 6px
 .dt-tags .dt-taginp:focus-visible{outline:none}
 .dt-notes{min-height:96px;resize:none;overflow:hidden}
 .sub-row{display:flex;align-items:center;gap:2px;margin-left:-8px;border-bottom:1px solid var(--line)}
-input.st-in{flex:1;min-height:40px!important;padding:6px 4px!important;border:0!important;background:transparent!important;box-shadow:none!important}
-.sub-row.done .st-in{color:var(--mute);text-decoration:line-through}
-.st-add{display:flex;align-items:center;gap:2px;margin-left:-8px}
-.st-add .ic{color:var(--mute);margin:0 10px}
+.sub-row .st-txt{flex:1;min-height:40px;display:flex;align-items:center;padding:6px 4px;overflow-wrap:anywhere}
+.sub-row.done .st-txt{color:var(--mute);text-decoration:line-through}
 .dt-foot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
   background:var(--panel);border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
 .dt-meta{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px 14px}
@@ -5955,7 +5958,7 @@ function nestToast() {
 /** v9: subtasks are created only in the Inbox and in lists (never in Hoje, Próximos 7 dias, filtros, etiquetas, busca…) */
 const subtaskAllowed = () => !ui.search && (!!curListId() || !!ui.route.noteId);
 const SMART_MSG = 'Subtarefas só podem ser criadas na Caixa de entrada e em listas';
-// v9: "Adicionar subtarefa" (menu / "+") = a child TASK typed inline under the row; `startSubAdd` is now only the checklist ("Itens de verificação") adder
+// v9: "Adicionar subtarefa" (menu / "+") = a child TASK typed inline under the row. v9.3: no path creates checklist items any more
 ui.addSubtaskInline = id => ui.addChildTask(id);
 ui.addSectionInline = (listId, parentId) => { if (!listId) return; if (curListId() !== listId) ui.navigate(listHash(listId)); const par = parentId && L.sections(listId).find(x => x.id === parentId); if (par) L.expandSection(listId, par.id); openInl({ type: 'newsec', parentId: par && par.depth + 1 < L.MAX_SECTION_LEVELS ? par.id : null }); };
 ui.addTaskInSection = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); if (secId) L.expandSection(listId, secId); openInl({ type: 'task', secId: secId || null }); };
@@ -7504,7 +7507,7 @@ const SHORTCUTS = [
     [['Tab', 'Shift', 'Tab'], 'Ao digitar uma subtarefa nova: Tab desce um nível, Shift+Tab sobe um nível'],
     [['Shift', 'Enter'], 'Ao digitar: abrir o campo de descrição'],
     [['F2'], 'Renomear o título na própria linha (duplo clique também); Enter salva'], [['Espaço'], 'Concluir ou reabrir (em nota: recolher / expandir)'],
-    [['Tab'], 'Indentar: vira filha da linha acima (até 5 níveis; nota só entra em nota)'], [['Shift', 'Tab'], 'Promover um nível'],
+    [['Tab'], 'Indentar: vira filha da linha acima (até 10 níveis; nota só entra em nota)'], [['Shift', 'Tab'], 'Promover um nível'],
     [['Ctrl', '↑ ↓'], 'Reordenar entre irmãs (Alt+Shift+↑↓ também, nas subtarefas)'], [['Alt', 'Shift', '↑ ↓'], 'Tarefa raiz: mover para a seção anterior / seguinte'],
     [['Ctrl', 'Z'], 'Desfazer a última ação da lista'], [['Ctrl', 'Shift', 'Z'], 'Refazer (Ctrl+Y também)'],
     [['Del'], 'Mandar para a lixeira (com Desfazer)'], [['Ctrl', 'Enter'], 'Nova tarefa irmã logo abaixo (em nota: nova nota irmã)'],
@@ -7965,29 +7968,10 @@ function buildDetail(el, task) {
   R.notes = R.md.ta;
   R.att = attachSection({ kind: 'task', inputId: 'dt-att', update: (aid, f) => T.update(aid, f) });
 
-  // subtasks
+  // subtasks (v9.3): the checklist can no longer be CREATED here ("+ Adicionar subtarefa" makes child tasks). The block only lists the
+  // items that the migration could not turn into child tasks (depth limit) and converts them on request; no items = block hidden.
   R.subCount = h('span', 'dt-sub');
   R.subList = h('div', 'dt-subs', null, { role: 'list' });
-  R.subInp = h('input', '', null, { type: 'text', id: 'dt-subadd', placeholder: 'Adicionar subtarefa', 'aria-label': 'Adicionar subtarefa', autocomplete: 'off' });
-  R.subInp.addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const v = R.subInp.value.trim(), cur = S.get(id);
-    if (!v || !cur) return;
-    R.subInp.value = '';
-    upd({ subtasks: cur.subtasks.concat({ id: U.id('s'), title: v, done: false }) });
-  });
-  R.subInp.addEventListener('keydown', e => {
-    if (e.key === 'ArrowUp' || (e.key === 'Backspace' && !R.subInp.value)) {
-      const cur = S.get(id), last = cur && cur.subtasks[cur.subtasks.length - 1];
-      if (!last) return;
-      e.preventDefault();
-      const inp = Array.from(R.subList.querySelectorAll('.st-in')).pop();
-      if (inp) inp.focus();
-    }
-  });
-  const subAdd = h('div', 'st-add', [ico('plus'), R.subInp]);
-  R.subInp.placeholder = 'Adicionar item de verificação'; R.subInp.setAttribute('aria-label', 'Adicionar item de verificação');
 
   // v7: breadcrumb (parents), tree of child tasks, add child
   R.crumbs = h('nav', 'dt-crumbs', null, { 'aria-label': 'Caminho da tarefa' });
@@ -7996,11 +7980,10 @@ function buildDetail(el, task) {
   R.kidInp = h('input', '', null, { type: 'text', id: 'dt-kidadd', placeholder: 'Adicionar subtarefa', 'aria-label': 'Adicionar subtarefa (tarefa filha)', autocomplete: 'off', maxlength: '500', enterkeyhint: 'done' });
   // v9: the chain target: Enter creates under `kidTarget` (the task itself at first); Tab = under the last one created, Shift+Tab = one level up
   let kidTarget = id, kidLast = null;
-  const kidDepth = () => { let n = 0, x = kidTarget; while (x && x !== id && n < 10) { const q = S.get(x); x = q && q.parentId; n++; } return n; };
+  const kidDepth = () => { let n = 0, x = kidTarget; while (x && x !== id && n < T.MAX_DEPTH + 2) { const q = S.get(x); x = q && q.parentId; n++; } return n; };
   const kidSync = () => { R.kidAddRow.style.setProperty('--d', kidDepth()); R.kidAddRow.classList.toggle('lvl', kidDepth() > 0); };
   const kidReset = () => { kidTarget = id; kidLast = null; if (R.kidAddRow) kidSync(); };
   R.kidReset = kidReset;
-  R.chkConvInit = true;
   R.kidInp.addEventListener('keydown', e => {
     if (e.isComposing) return;
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
@@ -8054,7 +8037,7 @@ function buildDetail(el, task) {
     h('div', 'dt-field', [R.cd, R.cdHint]),
     field('Etiquetas', 'tag', tagBox, 'dt-tag'),
     R.att.el,
-    (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList, subAdd]))
+    (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList]))
   ]);
 
   R.chkConv.addEventListener('click', () => ui.convertChecklist(id));
@@ -8140,94 +8123,15 @@ function renderKids(task, R) {
   if (fk) { const n = Array.from(R.kidTree.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
 }
 
+/** v9.3: the panel's checklist block is read-only: it lists only the items still in Task.subtasks[] (those past MAX_DEPTH that the migration
+ *  could not turn into child tasks). Nothing here creates, edits or reorders checklist items. */
 function renderSubs(task, R) {
-  const id = task.id, list = R.subList;
-  const sig = JSON.stringify(task.subtasks);
-  const want = D.focusSub; // {id} to focus after a structural change (Enter / Backspace / drag)
-  const force = D.forceSubs; D.forceSubs = false;
-  if (D.sig.subs === sig && !want) return;
-  const a = document.activeElement;
-  if (!want && !force && a && list.contains(a) && a.tagName === 'INPUT') return; // user is editing a subtask: keep caret
-  D.sig.subs = sig; D.focusSub = null;
-  const fk = a && list.contains(a) ? a.dataset.fk : null;
+  const list = R.subList, items = task.subtasks || [];
+  const sig = JSON.stringify(items);
+  if (D.sig.subs === sig) return;
+  D.sig.subs = sig;
   list.textContent = '';
-  const cur = () => S.get(id);
-  const save = (fn, o) => { const c = cur(); if (!c) return; T.update(id, { subtasks: fn(c.subtasks.map(s => Object.assign({}, s))) }, o); };
-  const focusSub = (sid, atEnd) => { D.focusSub = { id: sid, end: atEnd !== false }; D.sig.subs = null; };
-  const inputs = () => Array.from(list.querySelectorAll('.st-in'));
-  task.subtasks.forEach((s, idx) => {
-    const hd = h('button', 'st-hd', ico('drag'), { type: 'button', 'aria-label': 'Reordenar subtarefa. Arraste.', title: 'Arraste para reordenar', tabindex: '-1' });
-    const cb = h('button', 'tcheck sm', ico('check'), { type: 'button', role: 'checkbox', 'aria-checked': String(!!s.done), 'aria-label': (s.done ? 'Reabrir subtarefa: ' : 'Concluir subtarefa: ') + s.title, 'data-fk': s.id + ':c' });
-    cb.addEventListener('click', () => save(arr => { const x = arr.find(v => v.id === s.id); if (x) x.done = !x.done; return arr; }));
-    const inp = h('input', 'st-in', null, { type: 'text', 'aria-label': 'Subtarefa', 'data-fk': s.id + ':i', maxlength: '300', 'data-sub': s.id });
-    inp.value = s.title;
-    inp.addEventListener('input', () => { const v = inp.value; save(arr => { const x = arr.find(q => q.id === s.id); if (x) x.title = v; return arr; }, { debounce: true }); });
-    inp.addEventListener('keydown', e => {
-      const k = e.key;
-      if (k === 'Enter') {
-        e.preventDefault();
-        const v = inp.value;
-        if (!v.trim()) return;
-        const nid = U.id('s');
-        focusSub(nid);
-        save(arr => { const x = arr.find(q => q.id === s.id); if (x) x.title = v; const i = arr.findIndex(q => q.id === s.id); arr.splice(i + 1, 0, { id: nid, title: '', done: false }); return arr; });
-      } else if (k === 'Backspace' && !inp.value) {
-        e.preventDefault();
-        const prev = idx > 0 ? task.subtasks[idx - 1].id : null;
-        if (prev) focusSub(prev); else { D.focusSub = null; D.sig.subs = null; R.subInp.focus(); }
-        save(arr => arr.filter(q => q.id !== s.id));
-        if (!prev) R.subInp.focus();
-      } else if (k === 'ArrowUp' || k === 'ArrowDown') {
-        e.preventDefault();
-        const ins = inputs(), i = ins.indexOf(inp), to = i + (k === 'ArrowUp' ? -1 : 1);
-        if (to >= 0 && to < ins.length) ins[to].focus(); else if (to >= ins.length) R.subInp.focus();
-      } else if (k === 'Tab') { /* no indentation levels in the checklist: keep the browser's focus move */ }
-    });
-    inp.addEventListener('blur', () => { if (!inp.value.trim()) setTimeout(() => { const c = cur(); if (c && c.subtasks.some(q => q.id === s.id && !q.title.trim()) && document.activeElement !== inp) save(arr => arr.filter(q => q.id !== s.id)); }, 0); });
-    const conv = h('button', 'btn icon ghost st-conv', ico('list'), { type: 'button', 'aria-label': 'Converter em tarefa: ' + (s.title || 'subtarefa'), title: 'Converter em tarefa', 'data-fk': s.id + ':t' });
-    conv.addEventListener('click', () => {
-      const c = cur(); if (!c) return;
-      const snap = JSON.stringify(c.subtasks), t = T.promoteSubtask(id, s.id);
-      if (t) ui.toast('Subtarefa convertida em tarefa', { actionLabel: 'Desfazer', action() { T.purge(t.id); if (S.get(id)) T.update(id, { subtasks: JSON.parse(snap) }); } });
-    });
-    const del = h('button', 'btn icon ghost', ico('close'), { type: 'button', 'aria-label': 'Excluir subtarefa', 'data-fk': s.id + ':d' });
-    del.addEventListener('click', () => save(arr => arr.filter(q => q.id !== s.id)));
-    const row = h('div', 'sub-row' + (s.done ? ' done' : ''), [hd, cb, inp, conv, del], { role: 'listitem', 'data-sub': s.id });
-    hd.addEventListener('pointerdown', e => {
-      if (e.button != null && e.button > 0) return;
-      e.preventDefault();
-      const rows = () => Array.from(list.querySelectorAll('.sub-row')), startY = e.clientY;
-      let to = idx;
-      row.classList.add('dragging');
-      try { hd.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
-      const calc = y => {
-        row.style.transform = 'translateY(' + (y - startY) + 'px)';
-        const rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
-        const others = rows().filter(r => r !== row);
-        to = others.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < mid; }).length;
-        others.forEach(r => r.classList.remove('drop-above', 'drop-below'));
-        if (others.length) { if (to < others.length) others[to].classList.add('drop-above'); else others[others.length - 1].classList.add('drop-below'); }
-      };
-      const mv = ev => calc(ev.clientY);
-      const end = commit => {
-        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cn);
-        rows().forEach(r => r.classList.remove('drop-above', 'drop-below', 'dragging')); row.style.transform = '';
-        if (commit && to !== idx) { D.sig.subs = null; D.forceSubs = true; save(arr => { const i = arr.findIndex(q => q.id === s.id), it = arr.splice(i, 1)[0]; arr.splice(to, 0, it); return arr; }); live('Subtarefa movida para a posição ' + (to + 1)); }
-      };
-      const up = () => end(true), cn = () => end(false);
-      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cn);
-    });
-    hd.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      e.preventDefault();
-      const to = idx + (e.key === 'ArrowUp' ? -1 : 1);
-      if (to < 0 || to >= task.subtasks.length) return;
-      D.sig.subs = null; D.forceSubs = true; save(arr => { const it = arr.splice(idx, 1)[0]; arr.splice(to, 0, it); return arr; });
-    });
-    list.append(row);
-  });
-  if (want) { const el = inputs().find(x => x.dataset.sub === want.id); if (el) { el.focus(); if (want.end) el.setSelectionRange(el.value.length, el.value.length); } }
-  else if (fk) { const n = Array.from(list.querySelectorAll('[data-fk]')).find(x => x.dataset.fk === fk); if (n) n.focus(); }
+  items.forEach(s => list.append(h('div', 'sub-row' + (s.done ? ' done' : ''), [h('span', 'st-txt', s.title || 'Sem título')], { role: 'listitem' })));
 }
 
 function syncDetail(task) {
@@ -8249,7 +8153,7 @@ function syncDetail(task) {
     R.prioHWrap.style.setProperty('--pc', prioOf(task.priority).color);
     R.prioHWrap.classList.toggle('set', (task.priority || 0) > 0);
   }
-  R.chkConv.hidden = !(task.subtasks || []).length;
+  R.chkField.hidden = !(task.subtasks || []).length; // v9.3: no checklist items = no block
   setVal(R.title, task.title); fit(R.title);
   renderCrumbs2(task, R);
   renderKids(task, R);
