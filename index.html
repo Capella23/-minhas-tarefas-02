@@ -5997,7 +5997,7 @@ function rowFor(t, depth, opts) {
   const r = ui.route, today = U.todayStr(), pr = prioOf(t.priority), q = ui.search;
   const sel = ui.selectedTaskId === t.id;
   const kidList = opts.tree ? (opts.kids || kidsOf(t)) : [];
-  const parentT = !opts.tree ? T.parentOf(t) : null;
+  const parentT = !opts.tree || opts.crumb ? T.parentOf(t) : null; // v9.2: a root of a smart view shows its parent's short breadcrumb
   const editing = !!ed && ed.id === t.id;
   const cb = h('button', 'tcheck' + (flash === t.id ? ' flash' : ''), ico('check'), {
     type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'data-fk': t.id + ':c',
@@ -6085,7 +6085,7 @@ function rowFor(t, depth, opts) {
       chev.addEventListener('click', e => { e.stopPropagation(); T.toggleCollapse(t.id); });
     } else chev = h('span', 'tchev sp', null, { 'aria-hidden': 'true' });
     row.insertBefore(chev, row.firstChild);
-    if (!editing) bindRowDrag(main, row, t);
+    if (!editing && !opts.flat) bindRowDrag(main, row, t); // v9.2: smart views do not drag (no list to move into)
   }
   if (opts.handle) {
     const hd = h('button', 'rhandle', ico('drag'), { type: 'button', 'data-fk': t.id + ':h', 'aria-label': 'Reordenar: ' + (t.title || 'Sem título') + '. Arraste, ou use as setas para cima e para baixo.', title: 'Arraste para reordenar' });
@@ -6114,19 +6114,26 @@ const buildKmap = () => {
   m.forEach(a => a.sort(byOrder));
   return m;
 };
-/** a task row followed by the rows of its (expanded) descendants. o.handle: drag handles on every level */
+/** a task row followed by the rows of its (expanded) descendants. o.handle: drag handles on every level.
+ o.flat (v9.2, smart views / filters / tags / search): the row is a root of the view; hidden completed nodes are passed through so pending tasks below them stay visible */
 function treeRows(t, depth, o) {
   o = o || {};
   const out = [], seen = new Set();
   // v9.1: a child is drawn under its parent when: done parent -> only done children (and only with "mostrar concluídas");
   // pending parent -> pending children, plus done children when "mostrar concluídas" is on
   const shows = (k, x) => (x.done ? (k.done && !!o.showDone) : (!k.done || !!o.showDone));
+  const shownKids = x => {
+    if (!o.flat) return kidsOf(x).filter(k => !seen.has(k.id) && shows(k, x));
+    const res = [], pick = k => { if (seen.has(k.id)) return; if (shows(k, x)) res.push(k); else kidsOf(k).forEach(pick); };
+    kidsOf(x).forEach(pick);
+    return res;
+  };
   const walk = (x, d, opt) => {
     if (seen.has(x.id) || d > 60) return;
     seen.add(x.id);
-    const all = kidsOf(x), ks = all.filter(k => !seen.has(k.id) && shows(k, x));
+    const all = kidsOf(x), ks = shownKids(x);
     out.push(rowFor(x, d, Object.assign({}, opt, { tree: true, kids: all, showShown: ks.length > 0 })));
-    if (ks.length && !x.collapsed) ks.forEach(c => walk(c, d + 1, { handle: o.handle, secRow: o.secRow, showDone: o.showDone }));
+    if (ks.length && !x.collapsed) ks.forEach(c => walk(c, d + 1, { handle: o.handle, secRow: o.secRow, showDone: o.showDone, flat: o.flat }));
   };
   walk(t, depth, o);
   return out;
@@ -6715,6 +6722,13 @@ function moveTaskTo(taskId, secId) {
 }
 ui.moveTaskToSection = (taskId, secId) => moveTaskTo(taskId, secId || null);
 
+/* v9.2: smart views / filters / tags / search draw each matching task as a ROOT of a tree (its matching-or-not children nest below it).
+   A task whose ancestor with the same completion state also matches is not a root: it is drawn inside that ancestor's tree (no duplicates). */
+const FLAT_ROOT = { crumb: true, flat: true };
+function flatRoots(tasks) {
+  const st = new Map(tasks.map(t => [t.id, !!t.done]));
+  return tasks.filter(t => !T.ancestors(t.id).some(a => st.get(a.id) === !!t.done));
+}
 function buildContent(tasks, q) {
   const r = ui.route, frag = document.createDocumentFragment();
   if (r.filterId && !q) {
@@ -6738,7 +6752,7 @@ function buildContent(tasks, q) {
     if (!tasks.length && !nts.length) { frag.append(emptyMsg('Nenhum resultado para “' + q + '”.')); return frag; }
     frag.append(h('p', 'tv-note', plural(tasks.length + nts.length, 'resultado', 'resultados')));
     if (nts.length) frag.append(h('div', 'tv-rows', nts.map(n => buildNoteRow(n, 0, { flat: true, list: true })), { role: 'list' }));
-    if (tasks.length) frag.append(h('div', 'tv-rows', tasks.map(buildRow), { role: 'list' }));
+    if (tasks.length) { const rows = h('div', 'tv-rows', null, { role: 'tree' }); flatRoots(tasks).forEach(t => appendAll(rows, treeRows(t, 0, FLAT_ROOT))); frag.append(rows); }
     return frag;
   }
   if (r.smart === 'completed') {
@@ -6749,8 +6763,9 @@ function buildContent(tasks, q) {
     return frag;
   }
   const treeRoute = !!(r.listId || r.smart === 'inbox'); // v7: lists / inbox show the task tree; smart views stay flat (sub-tasks with a date appear with a parent breadcrumb)
-  const trFn = treeRoute ? (t => treeRows(t, 0)) : null;
-  const undone = tasks.filter(t => !t.done), done = tasks.filter(t => t.done); // v9.1: completed = out of the list
+  const trFn = treeRoute ? (t => treeRows(t, 0)) : (t => treeRows(t, 0, FLAT_ROOT)); // v9.2: smart views draw trees too
+  const roots = treeRoute ? tasks : flatRoots(tasks);
+  const undone = roots.filter(t => !t.done), done = roots.filter(t => t.done); // v9.1: completed = out of the list
   const lid = routeListId(), top = lid ? App.notes.topLevel(lid) : [];
   const hdrList = curListId();
   if (hdrList) frag.append(buildListHeader(hdrList, (T.counts()[hdrList] || 0), done.length));
@@ -6769,7 +6784,7 @@ function buildContent(tasks, q) {
     const manualTasks = undone.slice().sort(byOrder);
     if (manualTasks.length) frag.append(buildSection('manual', 'Tarefas', manualTasks, '', t => treeRows(t, 0, { handle: true })));
   } else if (r.smart === 'tomorrow') {
-    if (undone.length) { const rows = h('div', 'tv-rows', null, { role: 'list' }); undone.forEach(t => rows.append(buildRow(t))); frag.append(rows); }
+    if (undone.length) { const rows = h('div', 'tv-rows', null, { role: 'tree' }); undone.forEach(t => appendAll(rows, trFn(t))); frag.append(rows); }
   } else {
     const today = U.todayStr(), tom = U.addDays(today, 1), end = U.addDays(today, 7);
     const key = t => !t.due ? 'none' : t.due < today ? 'over' : t.due === today ? 'today' : t.due === tom ? 'tom' : t.due <= end ? 'next' : 'later';
@@ -6778,7 +6793,7 @@ function buildContent(tasks, q) {
       if (list.length) frag.append(buildSection(k, label, list, k === 'over' ? 'over' : '', trFn));
     });
   }
-  if (done.length) frag.append(buildSection('done', 'Concluídas', done, '', treeRoute ? (t => treeRows(t, 0, { showDone: true })) : null));
+  if (done.length) frag.append(buildSection('done', 'Concluídas', done, '', t => treeRows(t, 0, Object.assign({ showDone: true }, treeRoute ? {} : FLAT_ROOT))));
   return frag;
 }
 
