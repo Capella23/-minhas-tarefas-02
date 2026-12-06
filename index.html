@@ -4321,7 +4321,16 @@ App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItem
 .md-ed li.md-task>input.md-check{vertical-align:-3px}
 .md-ed li.md-task:has(>input:checked){color:var(--mute);text-decoration:line-through}
 .md-ed li.md-task:has(>input:checked) ul,.md-ed li.md-task:has(>input:checked) ol{text-decoration:none}
-.md-ed img.md-img{cursor:default}
+.md-ed img.md-img{cursor:zoom-in}
+/* imagem do editor em tela cheia (openImageViewer) */
+.img-view{position:fixed;inset:0;z-index:320;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:rgba(0,0,0,.92);animation:imgv-in .14s ease-out}
+@keyframes imgv-in{from{opacity:0}}
+.img-view-img{display:block;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);width:auto;height:auto;object-fit:contain;border-radius:4px;cursor:default;user-select:none;-webkit-user-drag:none;background:none}
+.img-view-x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;
+  background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.img-view-x:hover,.img-view-x:focus-visible{background:rgba(255,255,255,.28);outline:none}
+.img-view-x svg{width:20px;height:20px}
 .md-ed img.md-img-missing{outline:1px dashed var(--line)}
 .md-ed a{cursor:pointer}
 .md-ed a.md-att{display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:999px;background:var(--hover);text-decoration:none}
@@ -4557,6 +4566,30 @@ const SLASH = [
 ];
 const HEAD_TAG = { h1: ['h2', 'md-h1'], h2: ['h3', 'md-h2'], h3: ['h4', 'md-h3'] };
 let menuSeq = 0;
+
+/** Imagem do editor em tela cheia. Esc, o botão X ou um clique fora da imagem fecham. */
+function openImageViewer(src, alt) {
+  if (!src) return;
+  const prev = document.activeElement;
+  let closed = false;
+  const root = h('div', 'img-view', null, { role: 'dialog', 'aria-modal': 'true', 'aria-label': alt || 'Imagem' });
+  const im = h('img', 'img-view-img', null, { src, alt: alt || '', draggable: 'false' });
+  const x = h('button', 'img-view-x', null, { type: 'button', 'aria-label': 'Fechar imagem', title: 'Fechar (Esc)' });
+  x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  root.append(im, x);
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    root.remove();
+    if (prev && prev.isConnected && prev.focus) { try { prev.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  };
+  root.addEventListener('click', e => { if (e.target !== im) close(); });
+  document.addEventListener('keydown', onKey, true); // capture: Esc closes the viewer only
+  document.body.append(root);
+  x.focus();
+}
 
 /**
  * o: { id, cls, placeholder, aria, flat, onInput(md, now), onImage(file)->Promise<att>, imageUrl(attId)->Promise<url>, openAtt(attId),
@@ -5226,6 +5259,8 @@ function createEditor(o) {
   ed.addEventListener('pointerdown', () => { wasFocused = document.activeElement === ed; });
   ed.addEventListener('mousedown', () => { if (F.open) closeMenu(); });
   ed.addEventListener('click', e => {
+    const img = e.target.closest && e.target.closest('img.md-img');
+    if (img && ed.contains(img)) { if (!img.classList.contains('md-img-missing')) openImageViewer(img.currentSrc || img.getAttribute('src'), img.alt); return; }
     const a = e.target.closest && e.target.closest('a');
     if (!a || !ed.contains(a)) return;
     e.preventDefault();
