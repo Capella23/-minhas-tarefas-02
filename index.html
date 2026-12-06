@@ -2465,6 +2465,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     s = s.replace(/`([^`\n]+)`/g, (_, c) => put('<code>' + c + '</code>'));
     const fmt = t => t.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
     const link = (text, url) => put('<a href="' + url + '" target="_blank" rel="noopener">' + unhold(fmt(text)) + '</a>');
+    // v10: pasted images: ![nome](att:ID) -> <img data-att="ID">; the URL is signed later by the preview (never from the text)
+    s = s.replace(/!\[([^\]\n]{0,120})\]\(att:([A-Za-z0-9_-]{1,64})\)/g, (_, alt, id) => put('<img class="md-img" data-att="' + id + '" alt="' + alt + '" loading="lazy">'));
     s = s.replace(/\[([^\]\n]+)\]\((https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s)])+)\)/gi, (_, t, u) => link(t, u));
     s = s.replace(/(^|[^\w"'=>])(https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s])+)/gi, (m, pre, u) => {
       let tail = '';
@@ -4518,6 +4520,8 @@ input.np-title:focus-visible,textarea.np-body:focus-visible{outline:none;box-sha
 
 /* ============ v4: Markdown edit / preview ============ */
 .md-bar{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.md img.md-img{display:block;max-width:100%;height:auto;border-radius:8px;margin:6px 0;background:var(--hover)}
+.md img.md-img-missing{min-height:48px;min-width:120px}
 .md-seg{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--hover)}
 .md-seg button{min-height:40px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--mute);font-size:13px;font-weight:700}
 .md-seg button[aria-pressed=true]{background:var(--panel);color:var(--accent);box-shadow:var(--shadow)}
@@ -4998,6 +5002,11 @@ function mdField(o) {
     if (view && F.rendered !== val) {
       F.rendered = val;
       F.pv.innerHTML = val.trim() ? App.md.render(val) : '<p class="md-empty">Nada para visualizar.</p>';
+      if (o.imageUrl) F.pv.querySelectorAll('img[data-att]').forEach(img => {
+        const attId = img.getAttribute('data-att');
+        Promise.resolve().then(() => o.imageUrl(attId)).then(u => { if (u && img.isConnected) img.src = u; })
+          .catch(() => { img.classList.add('md-img-missing'); img.alt = 'Imagem indisponível'; });
+      });
     }
     if (!view) fit(F.ta);
   };
@@ -5006,6 +5015,23 @@ function mdField(o) {
   F.bEdit.addEventListener('click', () => F.edit());
   F.bView.addEventListener('click', () => { F.mode = 'view'; F.apply(); });
   F.ta.addEventListener('input', () => { fit(F.ta); o.onInput(F.ta.value); });
+  // v10: pasting an image uploads it to the item's attachments and inserts ![nome](att:ID) at the caret
+  F.ta.addEventListener('paste', async e => {
+    if (!o.onImage) return;
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => /^image\//.test(f.type));
+    if (!files.length) return;
+    e.preventDefault();
+    const pos = F.ta.selectionEnd, marks = [];
+    for (const f of files) {
+      const a = await o.onImage(f).catch(() => null);
+      if (a && a.id) marks.push('![' + String(a.name || 'imagem').replace(/[\[\]\n]/g, '').slice(0, 80) + '](att:' + a.id + ')');
+    }
+    if (!marks.length) return;
+    const v = F.ta.value, lead = pos > 0 && v[pos - 1] !== '\n' ? '\n' : '', ins = lead + marks.join('\n') + '\n';
+    F.ta.value = v.slice(0, pos) + ins + v.slice(pos);
+    F.ta.setSelectionRange(pos + ins.length, pos + ins.length);
+    F.rendered = null; fit(F.ta); o.onInput(F.ta.value);
+  });
   F.ta.addEventListener('blur', () => { if (F.mode === 'edit') F.mode = 'auto'; F.apply(); });
   F.ta.addEventListener('keydown', e => { if (e.key === 'Escape' && F.ta.value.trim()) { e.stopPropagation(); e.preventDefault(); F.mode = 'view'; F.apply(); F.bEdit.focus(); } });
   F.pv.addEventListener('click', e => {
@@ -5030,6 +5056,23 @@ function mdField(o) {
     F.apply();
   };
   return F;
+}
+
+/** v10: image hooks for a Markdown field of a task or note: paste uploads to the item's attachments; the preview signs the URL. */
+function mdImageHooks(getId) {
+  return {
+    onImage: async file => {
+      const itemId = getId();
+      if (!App.attachments || !itemId) return null;
+      try { return await App.attachments.upload(itemId, file); }
+      catch (e) { ui.toast(String((e && e.message) || 'Não foi possível enviar a imagem.')); return null; }
+    },
+    imageUrl: attId => {
+      const it = S.get(getId());
+      const att = it && (it.attachments || []).find(a => a.id === attId);
+      return att ? App.attachments.url(att) : Promise.reject(new Error('anexo ausente'));
+    }
+  };
 }
 
 /** Flip the checklist box on a given 0-based source line (App.md.render puts it in data-line). null when that line has none. */
@@ -6936,8 +6979,8 @@ function buildNotePage() {
   R.title = h('input', 'np-title', null, { type: 'text', placeholder: 'Nota sem título', 'aria-label': 'Título da nota', maxlength: '300', autocomplete: 'off' });
   R.title.addEventListener('input', () => App.notes.update(R.id, { title: R.title.value }, { debounce: true }));
   R.title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); R.md.edit(); } });
-  R.md = mdField({ cls: 'np-body', id: 'np-body', placeholder: 'Escreva aqui…', aria: 'Conteúdo da nota', flat: true,
-    onInput: (v, now) => App.notes.update(R.id, { body: v }, now ? undefined : { debounce: true }) });
+  R.md = mdField(Object.assign({ cls: 'np-body', id: 'np-body', placeholder: 'Escreva aqui…', aria: 'Conteúdo da nota', flat: true,
+    onInput: (v, now) => App.notes.update(R.id, { body: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => R.id)));
   R.body = R.md.ta;
   R.att = attachSection({ kind: 'note', inputId: 'np-att', update: (id, f) => App.notes.update(id, f) });
   R.att.el.classList.add('np-att');
@@ -7963,8 +8006,8 @@ function buildDetail(el, task) {
   const tagBox = h('div', 'dt-tags', [R.tagChips, R.tagInp, R.tagList]);
 
   // notes
-  R.md = mdField({ cls: 'dt-notes', id: 'dt-notes', placeholder: 'Escreva notas, links ou detalhes (Markdown)', aria: 'Notas',
-    onInput: (v, now) => upd({ notes: v }, now ? undefined : { debounce: true }) });
+  R.md = mdField(Object.assign({ cls: 'dt-notes', id: 'dt-notes', placeholder: 'Escreva notas, links ou detalhes (Markdown)', aria: 'Notas',
+    onInput: (v, now) => upd({ notes: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id)));
   R.notes = R.md.ta;
   R.att = attachSection({ kind: 'task', inputId: 'dt-att', update: (aid, f) => T.update(aid, f) });
 
@@ -8278,8 +8321,8 @@ function buildNoteDetail(el, note) {
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); R.md.edit(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); R.title.blur(); const m = mainOf(id); if (m) m.focus({ preventScroll: true }); }
   });
-  R.md = mdField({ cls: 'dt-notes dn-body', id: 'dn-body', placeholder: 'Escreva aqui… (Markdown)', aria: 'Conteúdo da nota',
-    onInput: (v, now) => upd({ body: v }, now ? undefined : { debounce: true }) });
+  R.md = mdField(Object.assign({ cls: 'dt-notes dn-body', id: 'dn-body', placeholder: 'Escreva aqui… (Markdown)', aria: 'Conteúdo da nota',
+    onInput: (v, now) => upd({ body: v }, now ? undefined : { debounce: true }) }, mdImageHooks(() => id)));
   R.body = R.md.ta;
   R.att = attachSection({ kind: 'note', inputId: 'dn-att', update: (aid, f) => App.notes.update(aid, f) });
   R.kidCount = h('span', 'dt-sub');
