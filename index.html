@@ -9865,7 +9865,8 @@ body.cal-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .cal-hg-allday{border-top:1px solid var(--line)}
 .cal-hg-adl{display:flex;align-items:flex-end;justify-content:flex-end;padding:0 6px 6px 0;font-size:11px;font-weight:600;color:var(--mute);text-align:right}
 .cal-hg-ad{display:flex;flex-direction:column;gap:2px;min-height:34px;max-height:104px;overflow:auto;padding:4px;border-left:1px solid var(--line);min-width:0}
-.cal-hg-ad.today,.cal-hg-col.today{background:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+.cal-hg-ad.today{background:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+/* today's column: tint only (background-color), so the hour lines of .cal-hg-col stay visible */
 .cal-hg-ad .cal-chip .cal-ct{overflow:hidden;text-overflow:ellipsis}
 .cal-hg-body{position:relative}
 .cal-hg-hours{position:sticky;left:0;z-index:4;background:var(--bg);height:100%}
