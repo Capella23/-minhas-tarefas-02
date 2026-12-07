@@ -1203,7 +1203,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         const due = T.nextDue(cur);
         // reminders/duration/countdown/column/startDate carry over; attachments stay on the original occurrence only
         next = T.create(Object.assign(rest, {
-          due, done: false, doneAt: null, pomos: 0, order: Date.now(), attachments: [],
+          due, done: false, doneAt: null, pomos: 0, order: Date.now(), attachments: [], eventId: null, eventDate: null, // V12b: the next copy belongs to no event occurrence
           startDate: cur.startDate && cur.due && due ? U.addDays(due, -Math.max(0, U.diffDays(cur.startDate, cur.due))) : (cur.startDate || null),
           subtasks: (cur.subtasks || []).map(s => Object.assign({}, s, { done: false }))
         }));
@@ -1860,25 +1860,65 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const o = Object.assign({}, f || {});
     if ('location' in o) o.location = String(o.location == null ? '' : o.location).slice(0, 200);
     if ('color' in o) o.color = /^#[0-9a-fA-F]{6}$/.test(String(o.color)) ? String(o.color) : null;
+    if ('alerts' in o) { o.alerts = normAlerts(o.alerts); o.remind = o.alerts[0] || 0; } // remind stays for clients that read the single alert
     return o;
+  };
+  /** V12b alerts: minutes before the start, from the editor's "Avisar" options; unique, ascending, at most ALERT_MAX */
+  const ALERT_OPTS = [0, 5, 15, 30, 60, 120, 1440, 2880, 10080], ALERT_MAX = 5;
+  const normAlerts = arr => Array.from(new Set((Array.isArray(arr) ? arr : []).map(Number).filter(n => ALERT_OPTS.includes(n)))).sort((a, b) => a - b).slice(0, ALERT_MAX);
+  /** alert offsets of an event: its `alerts` list; without one (data from before V12b) an alert of type alert uses its `remind`; other types have none */
+  const alertsOf = ev => {
+    if (Array.isArray(ev.alerts)) return normAlerts(ev.alerts);
+    if (ev.type !== 'alert') return [];
+    const r = Number(ev.remind);
+    return [Number.isInteger(r) && r >= 0 ? r : 0];
+  };
+  /** every moment an occurrence notifies, earliest first: [{at (epoch ms), off (minutes before the start, 0 = on time), ak (key in acks)}].
+   *  Notes: none. Notice and event: on time, plus their alerts when timed. Alert: its alerts (on time when there are none).
+   *  The key of the on-time trigger, and of a legacy single alert, is the date itself (acks from before V12b keep counting). */
+  const triggersOf = (ev, date) => {
+    if (!ev || !date || ev.type === 'note') return [];
+    const legacy = !Array.isArray(ev.alerts), base = stamp(date, ev.time || '09:00'), offs = alertsOf(ev);
+    const set = ev.type === 'alert' ? (offs.length ? offs : [0]) : [0].concat(startMin(ev) == null ? [] : offs);
+    return Array.from(new Set(set)).sort((a, b) => b - a).map(off => ({ at: base - off * 60000, off, ak: legacy || off === 0 ? date : date + '#' + off }));
   };
 
   const E = App.events = {
-    TYPES: [{ v: 'note', label: 'Nota', icon: 'note' }, { v: 'notice', label: 'Aviso', icon: 'flag' }, { v: 'alert', label: 'Alerta', icon: 'bell' }],
+    TYPES: [{ v: 'event', label: 'Evento', icon: 'calendar' }, { v: 'note', label: 'Nota', icon: 'note' }, { v: 'notice', label: 'Aviso', icon: 'flag' }, { v: 'alert', label: 'Alerta', icon: 'bell' }],
+    ALERT_OPTS, ALERT_MAX,
+    /** alert offsets of an event (see alertsOf) */
+    alertsOf,
     create(fields) {
-      const now = Date.now();
+      const now = Date.now(), src = fields || {};
       const ev = Object.assign({
-        id: U.id('e'), kind: 'event', type: 'note', title: '', body: '', date: U.todayStr(), time: null, remind: 0,
+        id: U.id('e'), kind: 'event', type: 'event', title: '', body: '', date: U.todayStr(), time: null, remind: 0,
         repeat: null, until: null, acks: {}, countdown: false, deleted: false, deletedAt: null, createdAt: now,
         location: '', color: null, endTime: null, endDate: null, interval: 1, byDay: null, count: null
-      }, cleanExtra(fields));
+      }, cleanExtra(src));
       return S.put(ev);
     },
     update(id, fields, opts) {
       const cur = S.get(id);
-      return cur && cur.kind === 'event' ? S.patch(id, cleanExtra(fields), opts) : null;
+      if (!cur || cur.kind !== 'event') return null;
+      const f = cleanExtra(fields);
+      if (f.alerts && !Array.isArray(cur.alerts) && cur.type === 'alert' && cur.acks) { // legacy single alert: its acks sit under the bare date; keep them valid under the new per-alert key
+        const o = alertsOf(cur)[0], acks = Object.assign({}, cur.acks);
+        if (o > 0 && f.alerts.includes(o)) { Object.keys(cur.acks).forEach(k => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && !acks[k + '#' + o]) acks[k + '#' + o] = cur.acks[k]; }); f.acks = acks; }
+      }
+      return S.patch(id, f, opts);
     },
-    remove(id) { S.remove(id); },
+    /** deletes the event; its tasks stay in their lists (only the link goes) */
+    remove(id) {
+      S.tasks().forEach(t => { if (t.eventId === id) S.patch(t.id, { eventId: null, eventDate: null }); });
+      S.remove(id);
+    },
+    /** live tasks linked to an event (task.eventId). A repeating event lists only the tasks of occurrence `date` (task.eventDate) */
+    linked(ev, date) {
+      if (!ev) return [];
+      return S.tasks().filter(t => !t.deleted && t.eventId === ev.id && (!ev.repeat || !date || t.eventDate === date));
+    },
+    /** {done, total} of the tasks linked to one occurrence */
+    linkCount(ev, date) { const l = E.linked(ev, date); return { done: l.filter(t => t.done).length, total: l.length }; },
     /** occurrences in [from, to]: {event, date (start), time (HH:MM|null), key (id@date), endDate (last day; = date unless all-day multi-day), endTime (HH:MM|null; null when all-day)}.
      *  An all-day multi-day occurrence that starts before `from` is included when its span reaches into the range. */
     occurrences(fromStr, toStr) {
@@ -1897,33 +1937,36 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     durationMin(ev) { const s = startMin(ev), e = endMin(ev); return s == null ? null : e - s; },
     /** resolved 'HH:MM' end of a timed event ('24:00' at most), or null for all-day */
     endOf(ev) { const e = endMin(ev); return e == null ? null : hhmm(e); },
-    triggerAt(ev, date) {
-      if (!ev || !date || ev.type === 'note') return null;
-      if (ev.type === 'alert') return stamp(date, ev.time || '09:00') - (ev.remind || 0) * 60000;
-      return stamp(date, ev.time || '09:00');
-    },
+    /** earliest moment an occurrence notifies (see triggersOf), or null */
+    triggerAt(ev, date) { const t = triggersOf(ev, date); return t.length ? t[0].at : null; },
+    /** every notification moment of an occurrence: [{at, off, ak}] (see triggersOf) */
+    triggers: triggersOf,
+    /** one item per (occurrence, trigger): the occurrence fields plus {key (id@date, or id@date~off for an extra alert), off, at, ak} */
     pending(now) {
       now = now == null ? Date.now() : now;
-      const from = U.dateStr(new Date(now - 8 * 864e5)), to = U.addDays(U.dateStr(new Date(now)), 8);
-      return E.occurrences(from, to).filter(o => {
-        if (o.event.type === 'note') return false;
-        const t = E.triggerAt(o.event, o.date);
-        if (t == null || t > now || t < now - 7 * 864e5) return false;
-        const ack = (o.event.acks || {})[o.date];
-        if (ack && ack.done) return false;
-        if (ack && ack.snoozeUntil && ack.snoozeUntil > now) return false;
-        return true;
+      const from = U.dateStr(new Date(now - 8 * 864e5)), to = U.addDays(U.dateStr(new Date(now)), 8), out = [];
+      E.occurrences(from, to).forEach(o => {
+        triggersOf(o.event, o.date).forEach(t => {
+          if (t.at > now || t.at < now - 7 * 864e5) return;
+          const ack = (o.event.acks || {})[t.ak];
+          if (ack && ack.done) return;
+          if (ack && ack.snoozeUntil && ack.snoozeUntil > now) return;
+          out.push(Object.assign({}, o, { key: t.ak === o.date ? o.key : o.key + '~' + t.off, off: t.off, at: t.at, ak: t.ak }));
+        });
       });
+      return out;
     },
     upcoming(days) {
       const today = U.todayStr();
       return E.occurrences(today, U.addDays(today, days == null ? 14 : days)).filter(o => o.event.type !== 'note' && o.date >= today);
     },
+    /** ack keys of one occurrence: its date plus one per trigger, so done / snooze cover every alert of it */
+    ackKeys(ev, date) { return Array.from(new Set([date].concat(triggersOf(ev, date).map(t => t.ak)))); },
     _setAck(ev, date, val) {
       const cur = S.get(ev.id || ev);
       if (!cur) return null;
       const acks = Object.assign({}, cur.acks || {});
-      acks[date] = val;
+      E.ackKeys(cur, date).forEach(k => { acks[k] = val; });
       Object.keys(acks).sort().slice(0, Math.max(0, Object.keys(acks).length - MAX_ACKS)).forEach(k => delete acks[k]);
       return S.patch(cur.id, { acks });
     },
@@ -3486,9 +3529,9 @@ const iconEl = name => { const s = h('span', 'ic-wrap'); s.style.display = 'inli
 const btn = (label, cls, fn) => { const b = h('button', 'btn ' + (cls || 'ghost'), label); b.type = 'button'; b.addEventListener('click', fn); return b; };
 const typeOf = ev => (ev.type === 'alert' ? 'alert' : 'notice');
 const iconFor = ev => (ev.type === 'alert' ? 'bell' : 'flag');
-const labelFor = o => { const l = U.dueLabel(o.date, o.time); return o.event.type === 'alert' && o.event.remind ? l + ' (aviso antecipado)' : l; };
+const labelFor = o => { const l = U.dueLabel(o.date, o.time); return o.off ? l + ' (aviso antecipado)' : l; }; // o.off: minutes before the start (V12b: one item per alert)
 const excerpt = s => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > 90 ? s.slice(0, 89) + '…' : s; };
-const snoozeKey = o => { const a = (o.event.acks || {})[o.date]; return o.key + (a && a.snoozeUntil ? '#' + a.snoozeUntil : ''); };
+const snoozeKey = o => { const a = (o.event.acks || {})[o.ak || o.date]; return o.key + (a && a.snoozeUntil ? '#' + a.snoozeUntil : ''); };
 const tomorrow9 = () => { const d = U.parseDate(U.addDays(U.todayStr(), 1)); d.setHours(9, 0, 0, 0); return Math.max(1, Math.ceil((d.getTime() - Date.now()) / 60000)); };
 
 /* ---- task reminders: seen (dismissed) set, per device ---- */
@@ -3714,7 +3757,7 @@ const addBanner = o => {
   el.setAttribute('role', 'status');
   const ic = h('span', 'b-ic'); ic.innerHTML = U.icon(iconFor(o.event));
   const txt = h('div', 'b-txt');
-  txt.append(h('div', 'b-title', o.event.title || '(sem título)'), h('div', 'b-meta', (o.event.type === 'alert' ? 'Alerta · ' : 'Aviso · ') + labelFor(o)));
+  txt.append(h('div', 'b-title', o.event.title || '(sem título)'), h('div', 'b-meta', (o.event.type === 'alert' ? 'Alerta · ' : o.event.type === 'event' ? 'Evento · ' : 'Aviso · ') + labelFor(o)));
   const act = h('div', 'b-act');
   const ok = btn('Concluir', 'ghost', () => { dropBanner(key); doAck(o); });
   const sn = btn('Adiar', 'ghost', () => snoozeMenu(sn, o));
@@ -3795,7 +3838,7 @@ const U_isMobile = () => (App.ui && App.ui.isMobile ? App.ui.isMobile() : window
 const renderPanel = force => {
   if (!panel) return;
   const pend = lastPending, tpend = lastTaskPending, up = App.events.upcoming(14);
-  const pk = new Set(pend.map(o => o.key));
+  const pk = new Set(pend.map(o => o.key.split('~')[0])); // extra alerts share the occurrence key (id@date)
   const upc = up.filter(o => !pk.has(o.key) && !((o.event.acks || {})[o.date] || {}).done);
   const sig = JSON.stringify([pend.map(snoozeKey), tpend.map(r => [trKey(r), r.task.title]), upc.map(o => [o.key, o.event.title, o.time]), P.perm, P.subscribed, P.busy, P.note, P.ready, P.vapid === null]);
   if (!force && sig === panelSig) return;
@@ -3816,8 +3859,8 @@ const renderPanel = force => {
     const ic = h('span', 'r-ic'); ic.innerHTML = U.icon(iconFor(o.event));
     const txt = h('div', 'r-txt');
     const t = h('button', 'r-title', o.event.title || '(sem título)'); t.type = 'button';
-    t.addEventListener('click', () => { closePanel(); App.ui.openEvent(o.event.id); });
-    txt.append(t, h('div', 'r-meta', (o.event.type === 'alert' ? 'Alerta · ' : 'Aviso · ') + labelFor(o)));
+    t.addEventListener('click', () => { closePanel(); App.ui.openEvent(o.event.id, { occDate: o.date }); });
+    txt.append(t, h('div', 'r-meta', (o.event.type === 'alert' ? 'Alerta · ' : o.event.type === 'event' ? 'Evento · ' : 'Aviso · ') + labelFor(o)));
     const ex = excerpt(o.event.body); if (ex) txt.appendChild(h('div', 'r-body', ex));
     top.append(ic, txt);
     const act = h('div', 'r-act');
@@ -3848,7 +3891,7 @@ const renderPanel = force => {
     const b = h('button', 'rem-up ' + typeOf(o.event)); b.type = 'button';
     const ic = h('span', 'r-ic'); ic.innerHTML = U.icon(iconFor(o.event));
     b.append(ic, h('span', 'r-title', o.event.title || '(sem título)'), h('span', 'r-meta', U.dueLabel(o.date, o.time)));
-    b.addEventListener('click', () => { closePanel(); App.ui.openEvent(o.event.id); });
+    b.addEventListener('click', () => { closePanel(); App.ui.openEvent(o.event.id, { occDate: o.date }); });
     panel.appendChild(b);
   });
   panel.appendChild(h('div', 'rem-sec', 'Notificações neste aparelho'));
@@ -4128,7 +4171,7 @@ const eventItems = (id, date) => {
   const d = date || e.date;
   const done = !!(e.acks && e.acks[d] && e.acks[d].done);
   return [
-    { label: 'Editar', icon: 'edit', onClick() { ui.openEvent(id); } },
+    { label: 'Editar', icon: 'edit', onClick() { ui.openEvent(id, { occDate: d }); } },
     { label: done ? 'Reabrir' : 'Concluir', icon: 'check', onClick() {
       const ev = S.get(id);
       if (!ev) return;
@@ -6049,6 +6092,8 @@ input.np-title:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft
 .tg.rm .ic.lead{width:14px;height:14px;margin-right:6px}
 .tg.rm{padding-left:8px}
 .dt-hint{margin-top:6px;font-size:13px;color:var(--mute)}
+.dt-evlink{align-self:flex-start;margin:-6px 0 0 34px;padding:2px 6px;border:0;background:none;color:var(--accent);font:inherit;font-size:13px;cursor:pointer}
+.dt-evlink[hidden]{display:none}
 .dt-hint:empty{display:none}
 .dt-rem-add{max-width:100%}
 .dt-start{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center}
@@ -9574,6 +9619,7 @@ function buildDetail(el, task) {
   const infoBody = h('div', 'dt-body', [
     R.crumbs,
     h('div', 'dt-titlerow', [R.cb, R.title]),
+    (R.evLink = h('button', 'dt-evlink', '', { type: 'button', title: 'Abrir evento' })), // V12b: the event this task belongs to
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('note'), 'Descrição'], { id: 'dt-desc-lab' }), R.md.el]),
     (R.kidField = h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Subtarefas', R.kidCount]), R.kidTree, kidAdd])),
     (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList]))
@@ -9690,6 +9736,14 @@ function syncDetail(task) {
   const R = D.refs, id = task.id, act = document.activeElement;
   const setVal = (inp, v) => { if (act !== inp && inp.value !== v) inp.value = v; };
 
+  { // V12b: "Evento: <título>" opens the event on the occurrence this task is linked to
+    const ev = task.eventId ? S.get(task.eventId) : null, live = !!ev && ev.kind === 'event' && !ev.deleted;
+    R.evLink.hidden = !live;
+    if (live) {
+      R.evLink.textContent = 'Evento: ' + (ev.title || '(sem título)');
+      R.evLink.onclick = () => App.ui.openEvent(ev.id, { occDate: task.eventDate || ev.date });
+    }
+  }
   R.cb.setAttribute('aria-checked', String(!!task.done));
   R.cb.setAttribute('aria-label', task.done ? 'Reabrir tarefa' : 'Concluir tarefa');
   R.cb.style.setProperty('--pc', prioOf(task.priority).color);
@@ -10266,6 +10320,37 @@ body.cal-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .cal-blk.ev-note{background:var(--hover);border-left-color:var(--mute)}
 .cal-blk.ev-notice .cal-ei{color:#f0a020}
 .cal-blk.ev-alert .cal-ei{color:var(--danger)}
+.cal-chip.ev-event{background:color-mix(in srgb,var(--accent) 13%,transparent);border-left-color:var(--accent)}
+.cal-chip.ev-event .cal-ei{color:var(--accent)}
+.cal-row.ev-event .cal-evi{color:var(--accent)}
+.cal-blk.ev-event{background:color-mix(in srgb,var(--accent) 14%,var(--bg));border-left-color:var(--accent)}
+.cal-blk.ev-event .cal-ei{color:var(--accent)}
+.cal-tc{display:inline-flex;align-items:center;gap:2px;margin-left:4px;font-size:11px;font-weight:600;white-space:nowrap;opacity:.85}
+.cal-tc .cal-tci{width:11px;height:11px}
+.cal-alist{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.cal-achip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--bg);font-size:13px}
+.cal-achip .ic{width:12px;height:12px}
+.cal-tl{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cal-trow{display:flex;align-items:center;gap:6px}
+.cal-trow .cal-tt{flex:1;min-width:0;padding:6px 4px;border:0;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.cal-trow.done .cal-tt{text-decoration:line-through;color:var(--mute)}
+.cal-tadd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.cal-tadd input{flex:1 1 160px;min-height:36px}
+.cal-tfind{margin-top:6px}
+.cal-tfind .cal-tt{width:100%;display:block;padding:6px 4px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+@media (max-width:759px){
+  .cal-ed .cal-seg{flex-wrap:wrap}
+  .cal-ed .cal-seg button{flex:1 1 0;min-width:0;min-height:44px;padding:0 4px;gap:4px;font-size:13px}
+  .cal-ed .cal-seg .ic{width:14px;height:14px}
+  .cal-achip{min-height:44px;padding:0 12px}
+  .cal-trow .cal-chk{width:44px;height:44px}
+  .cal-trow .cal-tt,.cal-tfind .cal-tt{min-height:44px}
+  .cal-trow .btn.icon{min-width:44px;min-height:44px}
+  .cal-tadd input{min-height:44px}
+  .cal-tadd .btn{min-height:44px}
+  .cal-tfind input{min-height:44px;width:100%}
+  #cal-ed-alert-add{min-height:44px}
+}
 .cal-blk.ev-done{opacity:.55}
 .cal-rs{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize;touch-action:none}
 .cal-rs::after{content:"";position:absolute;left:50%;bottom:2px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:currentColor;opacity:0}
@@ -10396,10 +10481,10 @@ let qaType = 'task'; // per-session type of the inline quick-add
 let bd = null, scrollTo = true, nowTimer = null; // bd: timed-block drag/resize in progress; scrollTo: auto-scroll the hour grid on next build
 try { const sm = window.localStorage.getItem(MODE_KEY); if (sm === 'week' || sm === 'day') mode = sm; } catch (e) { /* storage blocked */ }
 
-const QA_TYPES = [['task', 'Tarefa'], ['note', 'Nota'], ['notice', 'Aviso'], ['alert', 'Alerta']];
-const TYPE_LABEL = { note: 'Nota', notice: 'Aviso', alert: 'Alerta' };
-const TYPE_ICON = { note: 'note', notice: 'flag', alert: 'bell' };
-const TYPE_RANK = { notice: 0, alert: 1, note: 2 };
+const QA_TYPES = [['task', 'Tarefa'], ['event', 'Evento'], ['note', 'Nota'], ['notice', 'Aviso'], ['alert', 'Alerta']];
+const TYPE_LABEL = { event: 'Evento', note: 'Nota', notice: 'Aviso', alert: 'Alerta' };
+const TYPE_ICON = { event: 'calendar', note: 'note', notice: 'flag', alert: 'bell' };
+const TYPE_RANK = { notice: 0, alert: 1, event: 2, note: 3 };
 const REMIND = [[0, 'No horário'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'],
   [120, '2 h antes'], [1440, '1 dia antes'], [2880, '2 dias antes'], [10080, '1 semana antes']];
 const REPEAT = [['', 'Nunca'], ['daily', 'Diariamente'], ['weekly', 'Semanalmente'], ['monthly', 'Mensalmente'], ['yearly', 'Anualmente']];
@@ -10445,7 +10530,12 @@ function evChip(o, day) {
     '" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' +
     (e.repeat ? ' data-rep="1"' : '') + (c ? ' style="--ec:' + c + '"' : '') + ' title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '') + (loc ? ' · ' + loc : '')) + '">' +
     U.icon(TYPE_ICON[ty], 'cal-ei') + (o.time ? '<span class="cal-t">' + esc(o.time) + '</span>' : '') +
-    '<span class="cal-ct">' + (cont ? '↳ ' : '') + esc(e.title || '(sem título)') + '</span>' + (e.repeat ? U.icon('repeat', 'cal-rep') : '') + '</button>';
+    '<span class="cal-ct">' + (cont ? '↳ ' : '') + esc(e.title || '(sem título)') + '</span>' + linkTag(o) + (e.repeat ? U.icon('repeat', 'cal-rep') : '') + '</button>';
+}
+/** "✓ 1/3": linked tasks of the occurrence done / total (V12b), or '' when none */
+function linkTag(o) {
+  const c = App.events.linkCount(o.event, o.date);
+  return c.total ? '<span class="cal-tc" title="Tarefas: ' + c.done + ' de ' + c.total + ' concluídas">' + U.icon('check', 'cal-tci') + c.done + '/' + c.total + '</span>' : '';
 }
 const allChips = (x, day) => x.e.map(o => evChip(o, day)).concat(x.t.map(chip));
 const addBtn = d => '<button type="button" class="cal-addb" data-add aria-label="Adicionar em ' + esc(dayLabel(d)) + '">' + U.icon('plus') + '</button>';
@@ -10497,14 +10587,14 @@ function qaHTML(date, keep) {
 }
 const typeSegHTML = () => '<div class="cal-qt" role="group" aria-label="Tipo">' + QA_TYPES.map(([v, l]) =>
   '<button type="button" data-qt="' + v + '" aria-pressed="' + (v === qaType) + '">' + l + '</button>').join('') + '</div>';
-const qaPlaceholder = () => ({ task: 'Nova tarefa…', note: 'Nova nota do dia…', notice: 'Novo aviso…', alert: 'Novo alerta (ex.: Reunião 15h)…' })[qaType];
+const qaPlaceholder = () => ({ task: 'Nova tarefa…', event: 'Novo evento (ex.: Reunião 15h)…', note: 'Nova nota do dia…', notice: 'Novo aviso…', alert: 'Novo alerta (ex.: Reunião 15h)…' })[qaType];
 
 function mobileMonthHTML(map) {
   const days = monthGrid(cursor), today = U.todayStr(), mi = U.parseDate(monthStart(cursor)).getMonth();
   let h = wdHeader() + '<div class="cal-mgrid">';
   days.forEach(d => {
     const dt = U.parseDate(d), x = map.get(d) || EMPTY, n = x.e.length + x.t.length;
-    const dots = x.e.map(o => '<i class="ring" style="--pc:' + (o.event.type === 'alert' ? 'var(--danger)' : o.event.type === 'notice' ? '#f0a020' : 'var(--mute)') + '"></i>')
+    const dots = x.e.map(o => '<i class="ring" style="--pc:' + (o.event.type === 'alert' ? 'var(--danger)' : o.event.type === 'notice' ? '#f0a020' : o.event.type === 'event' ? 'var(--accent)' : 'var(--mute)') + '"></i>')
       .concat(x.t.map(t => '<i class="' + (t.done ? 'done' : '') + '" style="--pc:' + pcol(t.priority) + '"></i>')).slice(0, 3);
     h += '<button type="button" class="cal-mday' + (dt.getMonth() !== mi ? ' out' : '') + (d === today ? ' today' : '') + (d === sel ? ' sel' : '') +
       '" data-sel="' + d + '" aria-pressed="' + (d === sel) + '" aria-label="' + esc(dayLabel(d)) + ', ' + n + ' ' + U.pluralize(n, 'item', 'itens') + '">' +
@@ -10625,7 +10715,7 @@ function blockHTML(it) {
   return '<div class="cal-blk ev ev-' + ty + sm + (isDone(o) ? ' ev-done' : '') + (c ? ' has-color' : '') + '" tabindex="0" role="button" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-s="' + it.start + '" data-d="' + it.dur +
     '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' + (e.repeat ? ' data-rep="1"' : '') + ' style="' + geo + (c ? ';--ec:' + c : '') +
     '" title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '') + ' · ' + when + (loc ? ' · ' + loc : '')) + '">' +
-    '<span class="cal-bn">' + U.icon(TYPE_ICON[ty], 'cal-ei') + esc(e.title || '(sem título)') + '</span><span class="cal-bt">' + when + '</span>' +
+    '<span class="cal-bn">' + U.icon(TYPE_ICON[ty], 'cal-ei') + esc(e.title || '(sem título)') + linkTag(o) + '</span><span class="cal-bt">' + when + '</span>' +
     (loc && it.dur >= 60 ? '<span class="cal-bl">' + esc(loc) + '</span>' : '') + (e.repeat ? '' : '<span class="cal-rs" aria-hidden="true"></span>') + '</div>';
 }
 function gridHTML(days, map) {
@@ -11054,7 +11144,7 @@ function createEnd() {
   const c = createDone();
   if (!c || !c.active) return; // plain click: the click handler opens the quick add
   noClick = true; setTimeout(() => { noClick = false; }, 60); // the click that follows a real drag does nothing
-  if (!c.cancelled) openEditor(null, { type: 'notice', date: c.date, time: fmtMin(c.lo), endTime: fmtMin(c.hi) });
+  if (!c.cancelled) openEditor(null, { type: 'event', date: c.date, time: fmtMin(c.lo), endTime: fmtMin(c.hi) });
 }
 
 /* ---------------- clicks ---------------- */
@@ -11064,7 +11154,7 @@ function onClick(e) {
   if (!t.closest) return;
   let b;
   if ((b = t.closest('[data-close]'))) { closePop(); return; }
-  if ((b = t.closest('[data-eid]'))) { closePop(); App.ui.openEvent(b.dataset.eid); return; }
+  if ((b = t.closest('[data-eid]'))) { closePop(); App.ui.openEvent(b.dataset.eid, { occDate: b.dataset.edate }); return; }
   if ((b = t.closest('[data-id]'))) { closePop(); App.ui.openTask(b.dataset.id); return; }
   if ((b = t.closest('[data-tog]'))) { App.tasks.toggle(b.dataset.tog); return; }
   if ((b = t.closest('[data-more]'))) { openPop(b.dataset.more, b); return; }
@@ -11107,6 +11197,7 @@ function closeEditor(restore) {
   if (restore !== false && prev && prev.isConnected && prev.focus) { try { prev.focus(); } catch (e) { /* ignore */ } }
 }
 /** colour swatches ("Padrão" = no colour) and the seven weekday toggles of a weekly series (0 = Sunday) */
+const isDayStr = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const swHTML = () => '<button type="button" class="cal-sw cal-sw-def" data-color="" aria-pressed="false" aria-label="Padrão">Padrão</button>' +
   EV_COLORS.map(([c, n]) => '<button type="button" class="cal-sw" data-color="' + c + '" style="--sw:' + c + '" aria-pressed="false" aria-label="' + n + '"></button>').join('');
 const wdHTML = () => [0, 1, 2, 3, 4, 5, 6].map(i => '<button type="button" class="cal-wdb" data-wd="' + i + '" aria-pressed="false" aria-label="' + WD_NAMES[i] + '">' + 'DSTQQSS'[i] + '</button>').join('');
@@ -11121,8 +11212,9 @@ function openEditor(id, defaults) {
   if (editor) closeEditor(false);
   const src = ev || defaults;
   const st = {
-    type: TYPE_ICON[src.type] ? src.type : 'notice',
-    remind: REMIND.some(r => r[0] === +src.remind) ? +src.remind : 0,
+    type: TYPE_ICON[src.type] ? src.type : (ev ? 'notice' : 'event'),
+    alerts: App.events.alertsOf(src), // V12b: several alerts (minutes before); an old single remind reads as one
+    occDate: ev && isDayStr(defaults.occDate) ? defaults.occDate : null,
     repeat: REPEAT.some(r => r[0] === src.repeat) && src.repeat ? src.repeat : '',
     color: evColor(src.color),
     byDay: Array.isArray(src.byDay) ? Array.from(new Set(src.byDay.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))).sort((a, b) => a - b) : [],
@@ -11135,7 +11227,7 @@ function openEditor(id, defaults) {
     '<div class="cal-ed-h"><h2 id="cal-ed-t"></h2><button type="button" class="btn icon ghost" data-x="close" aria-label="Fechar">' + U.icon('close') + '</button></div>' +
     '<form class="cal-ed-b" novalidate autocomplete="off">' +
       '<div class="cal-fld"><span class="l" id="cal-ed-tl">Tipo</span><div class="cal-seg" role="group" aria-labelledby="cal-ed-tl">' +
-        ['note', 'notice', 'alert'].map(v => '<button type="button" data-type="' + v + '" aria-pressed="false">' + U.icon(TYPE_ICON[v]) + TYPE_LABEL[v] + '</button>').join('') + '</div></div>' +
+        ['event', 'note', 'notice', 'alert'].map(v => '<button type="button" data-type="' + v + '" aria-pressed="false">' + U.icon(TYPE_ICON[v]) + TYPE_LABEL[v] + '</button>').join('') + '</div></div>' +
       '<div class="cal-fld"><label for="cal-ed-title">Título</label><input id="cal-ed-title" name="title" type="text" maxlength="200" aria-describedby="cal-ed-title-e">' +
         '<p class="cal-err" id="cal-ed-title-e" role="alert" hidden></p></div>' +
       '<label class="cal-tg" for="cal-ed-allday"><input id="cal-ed-allday" name="allday" type="checkbox"><span>Dia inteiro</span><em class="cal-hint" data-allday-note hidden>(indisponível para alertas)</em></label><p class="cal-err" id="cal-ed-allday-e" role="alert" hidden></p>' +
@@ -11147,8 +11239,9 @@ function openEditor(id, defaults) {
         '<div class="cal-fld"><label for="cal-ed-time">Início <em data-req></em></label><input id="cal-ed-time" name="time" type="time" aria-describedby="cal-ed-time-e"><p class="cal-err" id="cal-ed-time-e" role="alert" hidden></p></div>' +
         '<div class="cal-fld"><label for="cal-ed-end">Fim</label><input id="cal-ed-end" name="end" type="time" aria-describedby="cal-ed-end-e"><p class="cal-err" id="cal-ed-end-e" role="alert" hidden></p></div>' +
       '</div>' +
-      '<div class="cal-fld" data-remind-row><label for="cal-ed-remind">Avisar</label><select id="cal-ed-remind" name="remind">' +
-        REMIND.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></div>' +
+      '<div class="cal-fld" data-alert-row><span class="l" id="cal-ed-al-l">Alertas <em class="cal-hint" data-alert-note hidden>(precisa de horário)</em></span>' +
+        '<div class="cal-alist" data-alist></div>' +
+        '<select id="cal-ed-alert-add" name="alertadd" aria-labelledby="cal-ed-al-l" data-alert-add></select></div>' +
       '<div class="cal-fld"><label for="cal-ed-repeat">Repetir</label><select id="cal-ed-repeat" name="repeat">' +
         REPEAT.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></div>' +
       '<div class="cal-rec" data-rec-row hidden>' +
@@ -11163,6 +11256,10 @@ function openEditor(id, defaults) {
         '</fieldset>' +
       '</div>' +
       '<div class="cal-fld"><label for="cal-ed-loc">Local</label><input id="cal-ed-loc" name="location" type="text" maxlength="200" autocomplete="off" placeholder="Ex.: Sala 3, Zoom…"></div>' +
+      '<div class="cal-fld cal-tasks" data-tasks-row><span class="l" data-tasks-lbl>Tarefas</span><ul class="cal-tl" data-tlist></ul>' +
+        '<div class="cal-tadd"><input type="text" maxlength="200" autocomplete="off" placeholder="Nova tarefa…" aria-label="Nova tarefa do evento" data-tnew>' +
+        '<button type="button" class="btn ghost" data-tadd>Adicionar</button><button type="button" class="btn ghost" data-tfind>Adicionar existente</button></div>' +
+        '<div class="cal-tfind" data-tfind-box hidden><input type="search" autocomplete="off" placeholder="Buscar tarefa aberta…" aria-label="Buscar tarefa" data-tsearch><ul class="cal-tl" data-tsres></ul></div></div>' +
       '<div class="cal-fld"><span class="l" id="cal-ed-cor-l">Cor</span><div class="cal-sw-row" role="group" aria-labelledby="cal-ed-cor-l">' + swHTML() + '</div></div>' +
       '<label class="cal-tg" for="cal-ed-cd"><input id="cal-ed-cd" name="countdown" type="checkbox"><span>Mostrar na contagem regressiva</span></label>' +
       '<div class="cal-fld"><label for="cal-ed-body">Detalhes</label><textarea id="cal-ed-body" name="body" rows="3" placeholder="Escreva aqui…"></textarea></div>' +
@@ -11172,7 +11269,7 @@ function openEditor(id, defaults) {
   const card = $q(back, '.cal-ed');
   const f = {
     title: $q(back, '#cal-ed-title'), allday: $q(back, '#cal-ed-allday'), date: $q(back, '#cal-ed-date'), enddate: $q(back, '#cal-ed-enddate'),
-    time: $q(back, '#cal-ed-time'), end: $q(back, '#cal-ed-end'), remind: $q(back, '#cal-ed-remind'), repeat: $q(back, '#cal-ed-repeat'),
+    time: $q(back, '#cal-ed-time'), end: $q(back, '#cal-ed-end'), repeat: $q(back, '#cal-ed-repeat'),
     interval: $q(back, '#cal-ed-interval'), until: $q(back, '#cal-ed-until'), count: $q(back, '#cal-ed-count'),
     loc: $q(back, '#cal-ed-loc'), body: $q(back, '#cal-ed-body'), cd: $q(back, '#cal-ed-cd')
   };
@@ -11194,7 +11291,6 @@ function openEditor(id, defaults) {
   // Fim: the stored end (an old event without one shows start + 30, see App.events.endOf); a new one gets its endTime or start + 60
   const endV = ev ? hmv(App.events.endOf(ev)) : hmv(src.endTime) != null ? hmv(src.endTime) : startM != null ? Math.min(startM + 60, DAY_MIN) : null;
   if (endV != null) setEnd(endV);
-  f.remind.value = String(st.remind);
   f.repeat.value = st.repeat;
   f.interval.value = String(+src.interval > 0 ? +src.interval : 1);
   f.count.value = src.count ? String(src.count) : '';
@@ -11210,6 +11306,18 @@ function openEditor(id, defaults) {
     p.hidden = !msg; p.textContent = msg || '';
     if (msg) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
   };
+  /** the alerts list: chips to remove, and the select with the offsets not chosen yet (none when all-day or full) */
+  const renderAlerts = () => {
+    const off = allDay() || st.type === 'note', left = REMIND.filter(r => !st.alerts.includes(r[0]));
+    $q(back, '[data-alist]').innerHTML = st.alerts.map(m => {
+      const lab = (REMIND.find(r => r[0] === m) || [0, m + ' min antes'])[1];
+      return '<button type="button" class="cal-achip" data-alert-del="' + m + '"' + (off ? ' disabled' : '') + ' aria-label="Remover alerta: ' + esc(lab) + '"><span>' + esc(lab) + '</span>' + U.icon('close') + '</button>';
+    }).join('');
+    const add = $q(back, '[data-alert-add]');
+    add.innerHTML = '<option value="">Adicionar alerta…</option>' + left.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('');
+    add.disabled = off || st.alerts.length >= App.events.ALERT_MAX || !left.length;
+    $q(back, '[data-alert-note]').hidden = !allDay();
+  };
   const sync = () => { // everything that depends on the type, Dia inteiro, the repeat choice and the weekday toggles
     const alert = st.type === 'alert', ad = allDay(), rep = f.repeat.value;
     if (alert) f.allday.checked = false;
@@ -11217,7 +11325,7 @@ function openEditor(id, defaults) {
     card.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === st.type)));
     card.querySelectorAll('[data-color]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === (st.color || ''))));
     $q(back, '[data-allday-note]').hidden = !alert;
-    $q(back, '[data-remind-row]').hidden = !alert;
+    $q(back, '[data-alert-row]').hidden = st.type === 'note';
     $q(back, '[data-timed-row]').hidden = ad;
     $q(back, '[data-enddate-row]').hidden = !ad;
     $q(back, '[data-date-lbl]').textContent = ad ? 'Data de início' : 'Data';
@@ -11227,6 +11335,7 @@ function openEditor(id, defaults) {
     $q(back, '[data-unit]').textContent = REPEAT_UNIT[rep] || '';
     if (rep === 'weekly' && !st.byDay.length) st.byDay = [wdOf(f.date.value)];
     card.querySelectorAll('[data-wd]').forEach(b => b.setAttribute('aria-pressed', String(st.byDay.includes(+b.dataset.wd))));
+    renderAlerts();
   };
   const toggleWd = n => {
     const on = st.byDay.includes(n);
@@ -11272,25 +11381,84 @@ function openEditor(id, defaults) {
       type: st.type, title, body: f.body.value, location: f.loc.value.trim(), color: st.color || null,
       date, time: time || null, endTime: sM == null ? null : fmtMin(eM != null ? eM : Math.min(sM + 60, DAY_MIN)),
       endDate: ad && isDay(f.enddate.value) && f.enddate.value > date ? f.enddate.value : null,
-      remind: alert ? +f.remind.value : 0, repeat: rep || null, interval: rep ? iv : 1,
+      alerts: st.type === 'note' || ad ? [] : st.alerts.slice(), repeat: rep || null, interval: rep ? iv : 1,
       byDay: rep === 'weekly' ? st.byDay.slice() : null,
       count: rep && mode === 'count' ? cnt : null, until: rep && mode === 'until' ? f.until.value : null,
       countdown: f.cd.checked
     };
-    if (ev) App.events.update(ev.id, fields); else App.events.create(fields);
+    let saved = ev;
+    if (ev) App.events.update(ev.id, fields); else saved = App.events.create(fields);
+    if (!ev && saved) { // tasks added while the event was new: created or linked now, on its start date
+      pend.forEach(x => {
+        if (x.kind === 'new') App.tasks.create({ title: x.title, due: date, eventId: saved.id, eventDate: date });
+        else App.tasks.update(x.id, { eventId: saved.id, eventDate: date });
+      });
+    }
     closeEditor();
-    App.ui.toast(ev ? 'Alterações salvas' : TYPE_LABEL[st.type] + (st.type === 'alert' ? ' criado' : st.type === 'notice' ? ' criado' : ' criada'));
+    App.ui.toast(ev ? 'Alterações salvas' : TYPE_LABEL[st.type] + (st.type === 'note' ? ' criada' : ' criado'));
   };
   const del = async () => {
     const ok = await App.ui.confirm({
       title: 'Excluir evento?', danger: true, okLabel: 'Excluir',
-      message: '"' + (ev.title || 'Sem título') + '" será excluído definitivamente' + (ev.repeat ? ', junto com todas as repetições.' : '.')
+      message: '"' + (ev.title || 'Sem título') + '" será excluído definitivamente' + (ev.repeat ? ', junto com todas as repetições.' : '.') +
+        (App.events.linked(ev).length ? ' As tarefas ligadas continuam nas listas (só são desvinculadas).' : '')
     });
     if (!ok || !editor || editor.back !== back) return;
     App.events.remove(ev.id);
     closeEditor();
     App.ui.toast('Evento excluído');
   };
+
+  /* ---- Tarefas do evento (V12b): linked tasks of this occurrence; a new event keeps them pending until it is saved */
+  const occ = ev ? (isDayStr(st.occDate) ? st.occDate : ev.date) : null;      // the occurrence an existing event is opened on
+  const pend = [];                                                           // new event: {kind:'new', title} | {kind:'link', id}
+  const tl = $q(back, '[data-tlist]'), tsBox = $q(back, '[data-tfind-box]'), tsRes = $q(back, '[data-tsres]'), tsIn = $q(back, '[data-tsearch]');
+  const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+  const linkedIds = () => (ev ? App.events.linked(ev, occ).map(t => t.id) : pend.filter(x => x.kind === 'link').map(x => x.id));
+  const taskRow = t => '<li class="cal-trow' + (t.done ? ' done' : '') + '"><button type="button" class="cal-chk" data-ttog="' + esc(t.id) + '" role="checkbox" aria-checked="' + !!t.done + '" aria-label="' +
+    (t.done ? 'Reabrir' : 'Concluir') + ': ' + esc(t.title || '') + '"><span class="cal-box">' + U.icon('check') + '</span></button>' +
+    '<button type="button" class="cal-tt" data-topen="' + esc(t.id) + '">' + esc(t.title || '(sem título)') + '</button>' +
+    '<button type="button" class="btn icon ghost" data-tdesv="' + esc(t.id) + '" aria-label="Desvincular: ' + esc(t.title || '') + '">' + U.icon('close') + '</button></li>';
+  const renderTasks = () => {
+    const rows = [];
+    if (ev) App.events.linked(ev, occ).forEach(t => rows.push(taskRow(t)));
+    else pend.forEach((x, i) => {
+      const t = x.kind === 'link' ? App.store.get(x.id) : null, title = x.kind === 'new' ? x.title : (t ? t.title : '');
+      rows.push('<li class="cal-trow"><span class="cal-tt">' + esc(title || '(sem título)') + '</span><button type="button" class="btn icon ghost" data-tpdel="' + i + '" aria-label="Remover: ' + esc(title || '') + '">' + U.icon('close') + '</button></li>');
+    });
+    tl.innerHTML = rows.join('');
+    $q(back, '[data-tasks-lbl]').textContent = ev && ev.repeat ? 'Tarefas desta ocorrência (' + dm(occ) + ')' : 'Tarefas';
+  };
+  const renderFind = () => {
+    const q = tsIn.value.trim().toLowerCase(), ids = linkedIds();
+    const list = App.store.tasks().filter(t => !t.deleted && !t.done && !ids.includes(t.id) && (!q || String(t.title || '').toLowerCase().includes(q))).slice(0, 8);
+    tsRes.innerHTML = list.map(t => '<li><button type="button" class="cal-tt" data-tlink="' + esc(t.id) + '">' + esc(t.title || '(sem título)') + '</button></li>').join('') ||
+      '<li class="cal-hint">Nenhuma tarefa aberta encontrada.</li>';
+  };
+  const addNewTask = () => {
+    const inp = $q(back, '[data-tnew]'), title = inp.value.trim();
+    if (!title) { inp.focus(); return; }
+    if (ev) App.tasks.create({ title, due: occ, eventId: ev.id, eventDate: occ }); else pend.push({ kind: 'new', title });
+    inp.value = ''; renderTasks(); inp.focus();
+  };
+  const unlink = id => { if (ev) App.tasks.update(id, { eventId: null, eventDate: null }); renderTasks(); };
+  $q(back, '[data-tasks-row]').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ttog) { App.tasks.toggle(b.dataset.ttog); renderTasks(); }
+    else if (b.dataset.tdesv) unlink(b.dataset.tdesv);
+    else if (b.dataset.topen) { closeEditor(false); App.ui.openTask(b.dataset.topen); }
+    else if (b.dataset.tpdel) { pend.splice(+b.dataset.tpdel, 1); renderTasks(); }
+    else if (b.hasAttribute('data-tadd')) addNewTask();
+    else if (b.hasAttribute('data-tfind')) { tsBox.hidden = !tsBox.hidden; if (!tsBox.hidden) { renderFind(); tsIn.focus(); } }
+    else if (b.dataset.tlink) {
+      const id = b.dataset.tlink;
+      if (ev) App.tasks.update(id, { eventId: ev.id, eventDate: occ }); else pend.push({ kind: 'link', id });
+      tsIn.value = ''; renderTasks(); renderFind();
+    }
+  });
+  tsIn.addEventListener('input', renderFind);
+  renderTasks();
 
   card.addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -11302,16 +11470,25 @@ function openEditor(id, defaults) {
     }
     else if (b.hasAttribute('data-color')) { st.color = b.dataset.color; sync(); }
     else if (b.hasAttribute('data-wd')) toggleWd(+b.dataset.wd);
+    else if (b.hasAttribute('data-alert-del')) { st.alerts = st.alerts.filter(x => x !== +b.dataset.alertDel); renderAlerts(); }
     else if (b.dataset.x === 'close' || b.dataset.x === 'cancel') closeEditor();
     else if (b.dataset.x === 'save') save();
     else if (b.dataset.x === 'del') del();
   });
   $q(back, 'form').addEventListener('submit', e => { e.preventDefault(); save(); });
   $q(back, 'form').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); }
+    if (e.key === 'Enter' && e.target.matches('[data-tnew]')) { e.preventDefault(); addNewTask(); }
+    else if (e.key === 'Enter' && e.target.matches('[data-tsearch]')) { e.preventDefault(); const first = $q(back, '[data-tsres] button'); if (first) first.click(); }
+    else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); }
     else if (e.key === 'Enter' && e.target.tagName === 'TEXTAREA' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
   });
   f.repeat.addEventListener('change', sync);
+  $q(back, '[data-alert-add]').addEventListener('change', e => {
+    const v = +e.target.value;
+    if (v === v && App.events.ALERT_OPTS.includes(v) && !st.alerts.includes(v) && st.alerts.length < App.events.ALERT_MAX) st.alerts = st.alerts.concat(v).sort((a, b) => a - b);
+    renderAlerts();
+    $q(back, '[data-alert-add]').focus();
+  });
   f.allday.addEventListener('change', () => { err('allday', ''); if (allDay() && f.enddate.value < f.date.value) f.enddate.value = f.date.value; sync(); });
   f.date.addEventListener('input', onDate); f.date.addEventListener('change', onDate);
   f.time.addEventListener('input', onStart); f.time.addEventListener('change', onStart);
@@ -12445,11 +12622,11 @@ function onGridClick(e) {
   if (go) { cursor = go.dataset.goday; st.mode = 'day'; save(); render(true); return; }
   const blk = t.closest('.cal-blk');
   if (blk) {
-    if (blk.dataset.eid) { App.ui.openEvent(blk.dataset.eid); return; }
+    if (blk.dataset.eid) { App.ui.openEvent(blk.dataset.eid, { occDate: blk.dataset.edate }); return; }
     if (blk.dataset.id) { closePop(); const r = blk.getBoundingClientRect(); openBlockMenu(blk, e.detail === 0 ? null : { x: Math.min(e.clientX, r.right - 8), y: e.clientY }); return; }
   }
   const chip = t.closest('.cal-hg-ad .cal-chip');
-  if (chip) { if (chip.dataset.eid) App.ui.openEvent(chip.dataset.eid); else if (chip.dataset.id) { const r = chip.getBoundingClientRect(); openChipMenu(chip, { x: r.left + 16, y: r.bottom }); } }
+  if (chip) { if (chip.dataset.eid) App.ui.openEvent(chip.dataset.eid, { occDate: chip.dataset.edate }); else if (chip.dataset.id) { const r = chip.getBoundingClientRect(); openChipMenu(chip, { x: r.left + 16, y: r.bottom }); } }
 }
 function openChipMenu(chip, at) { // "dia todo" chips (date-only tasks): same actions, "Tirar horário" does not apply
   const id = chip.dataset.id, t = S.get(id);
@@ -12509,7 +12686,7 @@ App.ui.registerView('planner', {
     box.addEventListener('pointerdown', chipDown);
     box.addEventListener('keydown', e => {
       const b = e.target.closest && e.target.closest('.cal-blk');
-      if (b && b === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (b.dataset.eid) App.ui.openEvent(b.dataset.eid); else if (b.dataset.id) openBlockMenu(b); }
+      if (b && b === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (b.dataset.eid) App.ui.openEvent(b.dataset.eid, { occDate: b.dataset.edate }); else if (b.dataset.id) openBlockMenu(b); }
     });
     box.addEventListener('contextmenu', e => {
       const b = e.target.closest && e.target.closest('.cal-blk[data-id]');
