@@ -10090,13 +10090,8 @@ function capHTML(d) {
   return '<span class="cal-cap' + (over ? ' over' : '') + '" title="Planejado ' + fmtH(c.planned) + ' de ' + fmtH(c.available) + ' livres">' +
     '<span class="cal-capt">' + fmtH(c.planned) + '/' + fmtH(c.available) + '</span><i class="cal-capb" aria-hidden="true"><i style="width:' + pct + '%"></i></i></span>';
 }
-/** hatched overlays for the time outside workStart–workEnd (the whole column on a non-work day) */
-function offHTML(d) {
-  const wh = App.sched.workHours();
-  if (!App.sched.isWorkDay(d)) return '<i class="cal-hg-off" style="top:0;height:' + (DAY_MIN * PPM) + 'px"></i>';
-  const s = clamp(wh.start, 0, DAY_MIN), e = clamp(wh.end, s, DAY_MIN);
-  return '<i class="cal-hg-off" style="top:0;height:' + r2(s * PPM) + 'px"></i><i class="cal-hg-off" style="top:' + r2(e * PPM) + 'px;height:' + r2((DAY_MIN - e) * PPM) + 'px"></i>';
-}
+/** off-hours overlay: disabled (personal-use app, every hour is usable). Kept in App.cal for compatibility; returns ''. */
+function offHTML(d) { return ''; }
 /** a task is overdue when it is open and its day (or its time that same day) has passed */
 function isLate(t) {
   if (t.done || !t.due) return false;
