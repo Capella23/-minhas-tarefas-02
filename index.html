@@ -293,7 +293,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-md-task" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><path d="M5.2 7l1.3 1.4L9 5.6"/><path d="M14 7h6.5M14 17h6.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
 <symbol id="i-md-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 17V12.5a4 4 0 0 1 3.5-4M12.5 17V12.5a4 4 0 0 1 3.5-4"/><path d="M5.5 17h3v-4.5h-3zM12.5 17h3v-4.5h-3z" fill="currentColor"/></symbol>
 <symbol id="i-md-hr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h17"/><path d="M7 6.5h10M7 17.5h10" opacity=".45"/></symbol>
-<symbol id="i-li-bug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z"/><path d="M12 8v11M8 12H4M16 12h4M8.5 7L6 4.5M15.5 7L18 4.5M8 17l-3 2M16 17l3 2"/></symbol>
+<symbol id="i-md-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h5.6a3.2 3.2 0 0 1 0 6.4H7zM7 11.4h6.4a3.3 3.3 0 0 1 0 6.6H7z"/></symbol><symbol id="i-md-italic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5M5 19.5h5M14.2 4.5l-4.4 15"/></symbol><symbol id="i-md-strike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15"/><path d="M15.5 7.2c-.6-1.5-2-2.4-3.6-2.4-2.1 0-3.6 1.1-3.6 2.7 0 3.6 8.3 1.9 8.3 6 0 1.7-1.6 2.9-3.9 2.9-2 0-3.6-.9-4.3-2.6"/></symbol><symbol id="i-md-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></symbol><symbol id="i-md-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-md-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h9M8 5.5V17"/><path d="M14.5 13.5l6 6M20.5 13.5l-6 6"/></symbol><symbol id="i-li-bug"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z"/><path d="M12 8v11M8 12H4M16 12h4M8.5 7L6 4.5M15.5 7L18 4.5M8 17l-3 2M16 17l3 2"/></symbol>
 <symbol id="i-li-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
 <symbol id="i-li-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
 <symbol id="i-li-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4M5.5 5h11l-2 4 2 4h-11"/></symbol>
@@ -1775,50 +1775,92 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const last = new Date(yy, m, 0).getDate();
     return yy + '-' + pad2(m) + '-' + pad2(Math.min(d, last)); // Feb 29 -> Feb 28 in common years
   };
+  const MAX_STEPS = 50000, MAX_SPAN = 3650; // loop safety (periods per call) and the longest all-day span, in days
+  const REPEATS = ['daily', 'weekly', 'monthly', 'yearly'];
+  const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  /** minutes of an 'HH:MM' value (not above max), or null */
+  const hmMin = (v, max) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v));
+    if (!m || +m[2] > 59) return null;
+    const t = +m[1] * 60 + +m[2];
+    return t <= max ? t : null;
+  };
+  const startMin = ev => hmMin(ev.time, 1439); // null = all-day
+  /** end minutes of a timed event: endTime when valid and after the start, else start + 30 (capped at 24:00) */
+  const endMin = ev => {
+    const s = startMin(ev);
+    if (s == null) return null;
+    const e = hmMin(ev.endTime, 1440);
+    return e != null && e > s ? e : Math.min(s + 30, 1440);
+  };
+  const hhmm = m => pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+  /** days after the start that a multi-day all-day event covers (0 = one day). Timed events and a bad or earlier endDate give 0 */
+  const spanOf = ev => (startMin(ev) != null || !isDay(ev.date) || !isDay(ev.endDate) || ev.endDate <= ev.date ? 0 : Math.min(U.diffDays(ev.date, ev.endDate), MAX_SPAN));
+  /** every N (integer >= 1, default 1) */
+  const stepOf = ev => { const n = Number(ev.interval); return Number.isInteger(n) && n >= 1 ? Math.min(n, 9999) : 1; };
+  /** series length in occurrences (integer >= 1) or null */
+  const countOf = ev => { const n = Number(ev.count); return Number.isInteger(n) && n >= 1 ? n : null; };
+  /** weekdays (0 = Sunday) of a weekly series: byDay sorted and unique; the weekday of the start when empty */
+  const weekDaysOf = ev => {
+    const a = Array.isArray(ev.byDay) ? Array.from(new Set(ev.byDay.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))).sort((x, y) => x - y) : [];
+    return a.length ? a : [U.parseDate(ev.date).getDay()];
+  };
+  /** the periods of a repeating series: skip(from) = first period that can reach `from`; at(j) = dates of period j, ascending (may be empty) */
+  const series = (ev, start) => {
+    const n = stepOf(ev), a = U.parseDate(start);
+    switch (ev.repeat) {
+      case 'daily': return {
+        skip: from => Math.max(0, Math.floor(U.diffDays(start, from) / n) - 1),
+        at: j => [U.addDays(start, j * n)]
+      };
+      case 'weekly': {
+        const sun = U.addDays(start, -a.getDay()), days = weekDaysOf(ev);
+        return {
+          skip: from => Math.max(0, Math.floor(U.diffDays(sun, from) / (7 * n)) - 1),
+          at: j => { const wk = U.addDays(sun, 7 * n * j); return days.map(x => U.addDays(wk, x)).filter(d => d >= start); }
+        };
+      }
+      case 'monthly': {
+        const first = a.getFullYear() * 12 + a.getMonth();
+        return {
+          skip: from => { const f = U.parseDate(from); return Math.max(0, Math.floor((f.getFullYear() * 12 + f.getMonth() - first) / n) - 1); },
+          at: j => { const d = addMonthsExact(start, n * j); return d ? [d] : []; } // months without that day are skipped
+        };
+      }
+      default: return { // yearly
+        skip: from => Math.max(0, Math.floor((U.parseDate(from).getFullYear() - a.getFullYear()) / n) - 1),
+        at: j => [yearly(start, n * j)]
+      };
+    }
+  };
+  /** occurrence start dates of one event within [from, to] (YYYY-MM-DD), ascending. `until` and `count` end the series; count is counted from the start even when from is later */
   const dates = (ev, from, to) => {
     const start = ev.date, out = [];
     if (!start) return out;
     const end = ev.until && ev.until < to ? ev.until : to;
     if (end < from) return out;
-    const hit = d => { if (d >= from && d <= end && d >= start) out.push(d); };
-    switch (ev.repeat) {
-      case 'daily': {
-        for (let d = start < from ? from : start, i = 0; d <= end && i < 4000; d = U.addDays(d, 1), i++) hit(d);
-        break;
+    if (!REPEATS.includes(ev.repeat)) { if (start >= from && start <= end) out.push(start); return out; }
+    const count = countOf(ev), sr = series(ev, start);
+    let seen = 0;
+    for (let j = count ? 0 : sr.skip(from), i = 0; i < MAX_STEPS; i++, j++) {
+      for (const d of sr.at(j)) {
+        if (d > end) return out;
+        if (count && ++seen > count) return out;
+        if (d >= from) out.push(d);
       }
-      case 'weekly': {
-        let d = start;
-        if (d < from) d = U.addDays(start, Math.ceil(U.diffDays(start, from) / 7) * 7);
-        for (let i = 0; d <= end && i < 1000; d = U.addDays(d, 7), i++) hit(d);
-        break;
-      }
-      case 'monthly': {
-        const a = U.parseDate(start), b = U.parseDate(from);
-        let k = Math.max(0, (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - 1);
-        for (let i = 0; i < 1200; i++, k++) {
-          const first = new Date(a.getFullYear(), a.getMonth() + k, 1);
-          if (U.dateStr(first) > end) break;
-          const d = addMonthsExact(start, k);
-          if (d) hit(d);
-        }
-        break;
-      }
-      case 'yearly': {
-        let k = Math.max(0, U.parseDate(from).getFullYear() - U.parseDate(start).getFullYear() - 1);
-        for (let i = 0; i < 200; i++, k++) {
-          const d = yearly(start, k);
-          if (d > end) break;
-          hit(d);
-        }
-        break;
-      }
-      default: hit(start);
     }
     return out;
   };
   const stamp = (date, time) => {
     const [y, m, d] = date.split('-').map(Number), [h, mi] = String(time || '00:00').split(':').map(Number);
     return new Date(y, m - 1, d, h || 0, mi || 0).getTime();
+  };
+  /** copy of the fields with location (<= 200 chars) and color (#rrggbb or null) normalised when given. The other optional fields are read defensively by dates() and endMin() */
+  const cleanExtra = f => {
+    const o = Object.assign({}, f || {});
+    if ('location' in o) o.location = String(o.location == null ? '' : o.location).slice(0, 200);
+    if ('color' in o) o.color = /^#[0-9a-fA-F]{6}$/.test(String(o.color)) ? String(o.color) : null;
+    return o;
   };
 
   const E = App.events = {
@@ -1827,23 +1869,34 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const now = Date.now();
       const ev = Object.assign({
         id: U.id('e'), kind: 'event', type: 'note', title: '', body: '', date: U.todayStr(), time: null, remind: 0,
-        repeat: null, until: null, acks: {}, countdown: false, deleted: false, deletedAt: null, createdAt: now
-      }, fields || {});
+        repeat: null, until: null, acks: {}, countdown: false, deleted: false, deletedAt: null, createdAt: now,
+        location: '', color: null, endTime: null, endDate: null, interval: 1, byDay: null, count: null
+      }, cleanExtra(fields));
       return S.put(ev);
     },
     update(id, fields, opts) {
       const cur = S.get(id);
-      return cur && cur.kind === 'event' ? S.patch(id, Object.assign({}, fields), opts) : null;
+      return cur && cur.kind === 'event' ? S.patch(id, cleanExtra(fields), opts) : null;
     },
     remove(id) { S.remove(id); },
+    /** occurrences in [from, to]: {event, date (start), time (HH:MM|null), key (id@date), endDate (last day; = date unless all-day multi-day), endTime (HH:MM|null; null when all-day)}.
+     *  An all-day multi-day occurrence that starts before `from` is included when its span reaches into the range. */
     occurrences(fromStr, toStr) {
       const out = [];
       S.events().forEach(ev => {
         if (ev.deleted) return;
-        dates(ev, fromStr, toStr).forEach(date => out.push({ event: ev, date, time: ev.time || null, key: ev.id + '@' + date }));
+        const span = spanOf(ev), timed = startMin(ev) != null, endTime = timed ? hhmm(endMin(ev)) : null;
+        dates(ev, span ? U.addDays(fromStr, -span) : fromStr, toStr).forEach(date => out.push({
+          event: ev, date, time: timed ? ev.time : null, key: ev.id + '@' + date,
+          endDate: span ? U.addDays(date, span) : date, endTime
+        }));
       });
       return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
     },
+    /** minutes from time to the resolved end (30 when endTime is missing or invalid; capped at 24:00). null for all-day */
+    durationMin(ev) { const s = startMin(ev), e = endMin(ev); return s == null ? null : e - s; },
+    /** resolved 'HH:MM' end of a timed event ('24:00' at most), or null for all-day */
+    endOf(ev) { const e = endMin(ev); return e == null ? null : hhmm(e); },
     triggerAt(ev, date) {
       if (!ev || !date || ev.type === 'note') return null;
       if (ev.type === 'alert') return stamp(date, ev.time || '09:00') - (ev.remind || 0) * 60000;
@@ -1864,7 +1917,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     },
     upcoming(days) {
       const today = U.todayStr();
-      return E.occurrences(today, U.addDays(today, days == null ? 14 : days)).filter(o => o.event.type !== 'note');
+      return E.occurrences(today, U.addDays(today, days == null ? 14 : days)).filter(o => o.event.type !== 'note' && o.date >= today);
     },
     _setAck(ev, date, val) {
       const cur = S.get(ev.id || ev);
@@ -1877,9 +1930,10 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     /** next occurrence date >= from (YYYY-MM-DD) or null (respects `until`) */
     nextDate(ev, from) {
       if (!ev || !ev.date) return null;
-      const span = { daily: 3, weekly: 9, monthly: 100, yearly: 370 }[ev.repeat];
-      if (!span) return ev.date >= from ? ev.date : null;
-      return dates(ev, from, U.addDays(from, span))[0] || null;
+      if (!REPEATS.includes(ev.repeat)) return ev.date >= from ? ev.date : null;
+      // widen the window until an occurrence turns up: interval, byDay and skipped months can leave long gaps
+      for (let span = 32; span <= 146097; span *= 2) { const d = dates(ev, from, U.addDays(from, span)); if (d.length) return d[0]; }
+      return null;
     },
     /** latest occurrence date <= to and >= from, or null */
     lastDate(ev, from, to) {
@@ -2479,7 +2533,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const put = html => '\u0001' + (hold.push(html) - 1) + '\u0002';
     const unhold = t => { let g = 0; while (/\u0001\d+\u0002/.test(t) && g++ < 8) t = t.replace(/\u0001(\d+)\u0002/g, (_, i) => hold[+i]); return t; };
     s = s.replace(/`([^`\n]+)`/g, (_, c) => put('<code>' + c + '</code>'));
-    const fmt = t => t.replace(/\*\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
+    // v12: ~~riscado~~ (first: code spans are already held back as placeholders; never across a line)
+    const fmt = t => t.replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>').replace(/\*\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
     const link = (text, url) => put('<a href="' + url + '" target="_blank" rel="noopener">' + unhold(fmt(text)) + '</a>');
     // v10: pasted images: ![nome](att:ID) -> <img data-att="ID">; the URL is signed later by the preview (never from the text)
     s = s.replace(/!\[([^\]\n]{0,120})\]\(att:([A-Za-z0-9_-]{1,64})\)/g, (_, alt, id) => put('<img class="md-img" data-att="' + id + '" alt="' + alt + '" loading="lazy">'));
@@ -2490,6 +2545,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       let tail = '';
       for (;;) {
         if (/&(?:amp|lt|gt|quot|#39);$/.test(u)) break;
+        if (/~~$/.test(u)) { tail = '~~' + tail; u = u.slice(0, -2); continue; } // v12: ~~https://x~~ keeps the closing mark out of the link
         const c = u.slice(-1);
         if (!/[.,;:!?)\]]/.test(c)) break;
         tail = c + tail; u = u.slice(0, -1);
@@ -2569,7 +2625,12 @@ App.dayEntries = function (from, to) {
   const m = new Map(), get = d => { let x = m.get(d); if (!x) { x = { t: [], e: [] }; m.set(d, x); } return x; };
   App.store.tasks().forEach(t => { if (!t.deleted && t.due && t.due >= from && t.due <= to) get(t.due).t.push(t); });
   (App.events && App.events.occurrences ? App.events.occurrences(from, to) : [])
-    .forEach(o => { if (o && o.event && !o.event.deleted) get(o.date).e.push(o); });
+    .forEach(o => {
+      if (!o || !o.event || o.event.deleted) return;
+      // an all-day occurrence spanning several days is listed on each day it covers (the same object); timed ones stay on their start day
+      const last = o.endDate && o.endDate > o.date ? (o.endDate < to ? o.endDate : to) : o.date;
+      for (let d = o.date < from ? from : o.date; d <= last; d = U.addDays(d, 1)) get(d).e.push(o);
+    });
   return m;
 };
 
@@ -2609,7 +2670,7 @@ App.sched = (() => {
       const s = S.settings(), a = toMin(s.lunchStart), b = toMin(s.lunchEnd);
       return a == null || b == null || b <= a ? null : { s: a, e: b };
     },
-    /** occupied blocks of a day, sorted: timed tasks (done ones too; length = estimate) and timed events (30 min, as the calendar draws them) */
+    /** occupied blocks of a day, sorted: timed tasks (done ones too; length = estimate) and timed events (their endTime, 30 min when none) */
     busy(dateStr) {
       const x = App.dayEntries(dateStr, dateStr).get(dateStr) || { t: [], e: [] }, out = [];
       x.t.forEach(t => {
@@ -2617,8 +2678,8 @@ App.sched = (() => {
         if (s != null) out.push({ s, e: Math.min(DAY, s + estimate(t)), kind: 'task', id: t.id, title: t.title || '' });
       });
       x.e.forEach(o => {
-        const s = toMin(o.time);
-        if (s != null) out.push({ s, e: Math.min(DAY, s + DEF_EVENT), kind: 'event', id: o.event.id, title: o.event.title || '' });
+        const s = toMin(o.time), dur = App.events.durationMin(o.event);
+        if (s != null) out.push({ s, e: Math.min(DAY, s + (dur == null ? DEF_EVENT : dur)), kind: 'event', id: o.event.id, title: o.event.title || '' });
       });
       sched.extraBusy.forEach(fn => {
         try { (fn(dateStr) || []).forEach(b => out.push(Object.assign({}, b))); } catch (e) { console.error('extraBusy', e); }
@@ -4515,6 +4576,22 @@ App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItem
   background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .md-pop input{flex:1;min-width:0;min-height:40px}
 .md-pop[hidden]{display:none}
+/* v12: barra de formatação da seleção (.md-bar) e menu do tipo de bloco (.md-bmenu, usa .md-menu) */
+.md-ed del,.md del{text-decoration:line-through}
+.md-bar{position:fixed;z-index:290;display:flex;align-items:center;gap:2px;max-width:calc(100vw - 16px);padding:4px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overscroll-behavior:contain}
+.md-bar[hidden]{display:none}
+.md-bar button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:34px;height:34px;padding:0 6px;border:0;border-radius:8px;
+  background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.md-bar button:hover{background:var(--hover)}
+.md-bar button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.md-bar button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.md-bar button .ic{flex:none;width:18px;height:18px}
+.md-bar .md-bar-blk{max-width:150px}
+.md-bar .md-bar-blk span{overflow:hidden;text-overflow:ellipsis}
+.md-bar-sep{flex:none;width:1px;height:22px;margin:0 3px;background:var(--line)}
+.md-bmenu{width:min(230px,calc(100vw - 16px))}
+@media (max-width:760px){.md-bar button{min-width:40px;height:40px}.md-bar button .ic{width:20px;height:20px}}
 </style>
 <script>'use strict';{
 const App = window.App, U = App.util;
@@ -4545,6 +4622,8 @@ const isBold = n => {
   return /font-weight\s*:\s*(bold|bolder|[6-9]00)/i.test(st);
 };
 const isItalic = n => { const t = tagOf(n); return t === 'em' || t === 'i' ? !/font-style\s*:\s*normal/i.test(styleOf(n)) : /font-style\s*:\s*italic/i.test(styleOf(n)); };
+/** v12: <s>, <del>, <strike> and text-decoration: line-through (execCommand / pasted Google Docs) */
+const isStrike = n => { const t = tagOf(n); return t === 's' || t === 'del' || t === 'strike' || /text-decoration(?:-line)?\s*:[^;]*line-through/i.test(styleOf(n)); };
 const altOf = n => String(n.getAttribute('alt') || '').replace(/[\[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const httpsUrl = u => { u = String(u || '').trim(); return /^https:\/\/[^\s<>"]+$/i.test(u) && u.length > 8 ? u : null; };
 
@@ -4573,13 +4652,14 @@ function inlineNodes(nodes, o) {
       else out += '[' + txt + '](' + enc + ')';
       continue;
     }
-    const bold = isBold(n), ital = isItalic(n);
-    if ((bold || ital) && t !== 'li') {
-      const inner = inlineNodes(n.childNodes, o), mark = (bold ? '**' : '') + (ital ? '*' : '');
+    const bold = isBold(n), ital = isItalic(n), strike = isStrike(n);
+    if ((bold || ital || strike) && t !== 'li') {
+      const inner = inlineNodes(n.childNodes, o), mark = (strike ? '~~' : '') + (bold ? '**' : '') + (ital ? '*' : '');
+      const close = mark.split('').reverse().join(''); // ~~**x**~~: the marks close in reverse order
       const core = inner.trim();
       if (!core) { out += inner.replace(/\n/g, sep); continue; }
       const lead = /^\s/.test(inner) ? ' ' : '', trail = /\s$/.test(inner) ? ' ' : '';
-      out += lead + core.split('\n').map(l => (l.trim() ? mark + l.trim() + mark : l)).join('\n') + trail;
+      out += lead + core.split('\n').map(l => (l.trim() ? mark + l.trim() + close : l)).join('\n') + trail; // every line on its own: ~~ never spans a line
       continue;
     }
     if (BLOCK_TAGS.has(t)) { // a block nested where only inline is expected (Chrome's <div> inside <li>, <p> in a quote…)
@@ -4725,6 +4805,7 @@ const SLASH = [
   { id: 'ol', label: 'Lista numerada', icon: 'md-ol', kw: 'lista numerada numeros ordenada' },
   { id: 'task', label: 'Item de verificação', icon: 'md-task', kw: 'verificacao checklist check todo caixa' },
   { id: 'quote', label: 'Cota (citação)', icon: 'md-quote', kw: 'cota citacao quote bloco' },
+  { id: 'code', label: 'Bloco de código', icon: 'md-code', kw: 'codigo bloco code pre' },
   { id: 'hr', label: 'Linha horizontal', icon: 'md-hr', kw: 'linha horizontal divisor separador hr' },
   { id: 'attach', label: 'Anexo', icon: 'paperclip', kw: 'anexo arquivo imagem foto upload', sep: true },
   { id: 'subtask', label: 'Subtarefa', icon: 'subtask', kw: 'subtarefa tarefa filha' },
@@ -5018,6 +5099,7 @@ function createEditor(o) {
     if ((m = /`([^`\n]+)`$/.exec(before))) { tag = 'code'; inner = m[1]; start = m.index; }
     else if ((m = /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/.exec(before))) { tag = 'strong'; inner = m[1]; start = m.index; }
     else if ((m = /(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/.exec(before))) { tag = 'em'; inner = m[2]; start = m.index + m[1].length; }
+    else if ((m = /~~([^~\s](?:[^~\n]*[^~\s])?)~~$/.exec(before))) { tag = 'del'; inner = m[1]; start = m.index; } // v12: ~~riscado~~
     else return false;
     const el = document.createElement(tag); el.textContent = inner;
     const pre = document.createTextNode(before.slice(0, start)), post = document.createTextNode('\u200b' + after); // the zero-width char lets the caret sit outside the new element
@@ -5115,6 +5197,7 @@ function createEditor(o) {
     }
     if (id === 'tag') { o.slash.tag(); return; }
     if (id === 'hr' || id === 'quote' || id === 'p' || id === 'h1' || id === 'h2' || id === 'h3' || id === 'ul' || id === 'ol' || id === 'task') setBlock(id);
+    else if (id === 'code') setBlock('pre'); // "Bloco de código" (menu "Texto ▾" da barra de seleção)
   }
   F.run = id => { run(id); emit(true); };
   const pickFile = () => {
@@ -5199,11 +5282,280 @@ function createEditor(o) {
     try { ok = !!document.execCommand && document.execCommand(cmd, false, null); } catch (e) { ok = false; }
     if (ok) return;
     const r = range(); if (!r || r.collapsed) return; // jsdom / old engines: wrap the selection
-    const el = document.createElement(cmd === 'bold' ? 'strong' : 'em');
+    const el = document.createElement({ bold: 'strong', italic: 'em', strikeThrough: 'del' }[cmd] || 'em');
     el.append(r.extractContents()); r.insertNode(el);
     emit(true);
   };
   F.format = fmt;
+
+  /* ---------------- barra de formatação da seleção (.md-bar): aparece com um trecho selecionado ---------------- */
+  const FMT_SEL = 'strong,b,em,i,s,del,strike,code,a:not([data-att])'; // links to attachments stay
+  const BLOCK_OPTS = [['p', 'Texto', 'md-text'], ['h1', 'Título 1', 'md-h1'], ['h2', 'Título 2', 'md-h2'], ['h3', 'Título 3', 'md-h3'],
+    ['ul', 'Lista com marcadores', 'md-ul'], ['ol', 'Lista numerada', 'md-ol'], ['task', 'Item de verificação', 'md-task'], ['quote', 'Citação', 'md-quote'], ['code', 'Bloco de código', 'md-code']];
+  const BLOCK_LABEL = Object.fromEntries(BLOCK_OPTS.map(o => [o[0], o[1]]));
+  let bar = null, barMenu = null, blkBtn = null, barT = 0, savedR = null, dismissed = null;
+  const barRange = () => { const s = selection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) && ed.contains(r.endContainer) ? r : null; };
+  const selText = r => (r ? r.toString().replace(/[​﻿]/g, '').trim() : '');
+  const inBar = el => !!el && ((!!bar && bar.contains(el)) || (!!barMenu && barMenu.contains(el)));
+  const barShown = () => !!bar && !bar.hidden;
+  const rectOf = x => (x && x.getBoundingClientRect ? x.getBoundingClientRect() : { left: 0, top: 0, bottom: 0, width: 0 });
+  const bounds = r => (r ? [r.startContainer, r.startOffset, r.endContainer, r.endOffset] : null);
+  const sameBounds = (a, b) => !!a && !!b && a.every((v, i) => v === b[i]);
+  /** true when an element between the range and the editor (the common ancestor included) matches pred */
+  const fmtAt = (r, pred) => { if (!r) return false; let n = r.commonAncestorContainer; if (n.nodeType === 3) n = n.parentNode; for (; n && n !== ed; n = n.parentNode) if (pred(n)) return true; return false; };
+  /** the blocks a range touches: paragraphs, headings, code, quote lines, list items (an item only when the range reaches its own text) */
+  const blocksIn = r => {
+    const out = [], takes = b => r.intersectsNode(b) && (b.nodeName !== 'LI' || !!blockSpan(b, r));
+    Array.from(ed.children).forEach(top => {
+      if (top.nodeName === 'HR' || !r.intersectsNode(top)) return;
+      if (/^(UL|OL)$/.test(top.nodeName)) top.querySelectorAll('li').forEach(li => { if (takes(li)) out.push(li); });
+      else if (top.nodeName === 'BLOCKQUOTE') top.querySelectorAll('p').forEach(p => { if (takes(p)) out.push(p); });
+      else out.push(top);
+    });
+    return out;
+  };
+  /** kind of the block under the range: the label of "Texto ▾" */
+  const blockKind = r => {
+    const b = r ? curText(r) : null;
+    if (!b) return 'p';
+    if (b.nodeName === 'LI') return b.classList.contains('md-task') ? 'task' : tagOf(b.parentNode) === 'ol' ? 'ol' : 'ul';
+    if (b.parentNode && b.parentNode.nodeName === 'BLOCKQUOTE') return 'quote';
+    if (b.nodeName === 'PRE') return 'code';
+    return { H2: 'h1', H3: 'h2', H4: 'h3' }[b.nodeName] || 'p';
+  };
+  /** the part of the range inside one block's own text (a list item keeps its checkbox and nested list out), or null */
+  const blockSpan = (blk, r) => {
+    const c = document.createRange(); c.selectNodeContents(blk);
+    const nl = Array.from(blk.childNodes).find(x => /^(UL|OL)$/.test(x.nodeName));
+    if (nl) c.setEndBefore(nl);
+    if (blk.firstChild && blk.firstChild.nodeName === 'INPUT' && c.startContainer === blk && c.startOffset === 0) c.setStart(blk, 1);
+    if (r.compareBoundaryPoints(Range.START_TO_START, c) > 0) c.setStart(r.startContainer, r.startOffset);
+    if (r.compareBoundaryPoints(Range.END_TO_END, c) < 0) c.setEnd(r.endContainer, r.endOffset);
+    return c.collapsed ? null : c;
+  };
+  const mark = () => document.createElement('span'); // a marker element: removed again before anything is saved
+  const unwrapEl = el => el.replaceWith(...Array.from(el.childNodes));
+  /** moves a marker out of the inline elements around it (they are split in two), so that it is a direct child of blk */
+  const liftMark = (m, blk) => {
+    while (m.parentNode && m.parentNode !== blk) {
+      const p = m.parentNode, tail = p.cloneNode(false);
+      while (m.nextSibling) tail.append(m.nextSibling);
+      p.after(tail); p.after(m);
+    }
+  };
+  /** runs fn(blk, startMarker, endMarker) on the part of the range inside each block it touches (code blocks skipped);
+   *  afterwards the markers are removed and the edited text is selected again. Returns false when nothing was edited. */
+  const editSpans = (r, fn) => {
+    const plan = [];
+    blocksIn(r).forEach(blk => { if (blk.nodeName === 'PRE') return; const c = blockSpan(blk, r); if (c) plan.push({ blk, b: bounds(c) }); });
+    const pairs = plan.map(({ blk, b }) => {
+      const ce = document.createRange(); ce.setStart(b[2], b[3]); ce.collapse(true); const em = mark(); ce.insertNode(em); // the end first: the start point stays valid
+      const cs = document.createRange(); cs.setStart(b[0], b[1]); cs.collapse(true); const sm = mark(); cs.insertNode(sm);
+      liftMark(sm, blk); liftMark(em, blk);
+      fn(blk, sm, em);
+      return [sm, em, blk];
+    });
+    if (pairs.length) { const s = selection(), rr = document.createRange(); rr.setStartAfter(pairs[0][0]); rr.setEndBefore(pairs[pairs.length - 1][1]); s.removeAllRanges(); s.addRange(rr); }
+    pairs.forEach(([sm, em, blk]) => {
+      sm.remove(); em.remove();
+      blk.querySelectorAll(FMT_SEL).forEach(x => { if (!x.textContent && !x.querySelector('img,hr,input')) x.remove(); }); // empty pieces left by the splits
+    });
+    return pairs.length > 0;
+  };
+  /** removes the inline formatting between two markers; the text stays (attachments and images are not touched) */
+  const plainBetween = (sm, em) => {
+    for (let n = sm.nextSibling; n && n !== em;) {
+      const next = n.nextSibling;
+      if (n.nodeType === 1) { n.querySelectorAll(FMT_SEL).forEach(unwrapEl); if (n.matches(FMT_SEL)) unwrapEl(n); }
+      n = next;
+    }
+  };
+  /** Limpar formatação: negrito, itálico, tachado, código e links saem do trecho selecionado */
+  const clearFormat = () => { const r = range(); if (r && !r.collapsed && editSpans(r, (blk, sm, em) => plainBetween(sm, em))) emit(true); };
+  /** true when every text node the range touches is inside a code element (a caret inside code counts) */
+  const allInCode = r => {
+    const tw = document.createTreeWalker(ed, 4); let n, any = false;
+    while ((n = tw.nextNode())) { if (!r.intersectsNode(n)) continue; any = true; if (!closestTag(n, /^CODE$/)) return false; }
+    return any;
+  };
+  /** Código: envolve o trecho em <code>; se o trecho já estiver em código, tira o código */
+  const toggleCode = () => {
+    const r = range(); if (!r || closestTag(r.startContainer, /^PRE$/)) return;
+    if (allInCode(r)) { // the selected text is already code: the code elements it touches go
+      const codes = Array.from(ed.querySelectorAll('code')).filter(c => r.intersectsNode(c));
+      const kids = codes.flatMap(c => Array.from(c.childNodes)), s = selection(), rr = document.createRange();
+      codes.forEach(unwrapEl);
+      if (kids.length) { rr.setStartBefore(kids[0]); rr.setEndAfter(kids[kids.length - 1]); s.removeAllRanges(); s.addRange(rr); }
+      emit(true); return;
+    }
+    if (!r.collapsed && editSpans(r, (blk, sm, em) => {
+      plainBetween(sm, em);
+      const code = document.createElement('code');
+      sm.after(code);
+      for (let n = code.nextSibling; n && n !== em;) { const next = n.nextSibling; code.append(n); n = next; }
+      if (!code.textContent) unwrapEl(code);
+    })) emit(true);
+  };
+  /** the block conversion of the "/" menu (run), applied to every block of a multi-block selection */
+  const convertBlocks = id => {
+    const r = range(); if (!r) return;
+    const blks = r.collapsed ? [curText(r)].filter(Boolean) : blocksIn(r);
+    if (blks.length < 2) { run(id); emit(true); return; }
+    // several blocks: each one is converted, and consecutive lists (or quotes) made here join one container (1. 2. 3. stay in one <ol>)
+    const tag = { ul: 'UL', ol: 'OL', task: 'UL', quote: 'BLOCKQUOTE' }[id] || '';
+    let prev = null;
+    blks.forEach(b => {
+      if (!b.isConnected) return;
+      caretIn(b, false); run(id);
+      const c = range(), box = tag && c ? closestTag(c.startContainer, new RegExp('^' + tag + '$')) : null;
+      if (!box || box.parentNode !== ed) { prev = null; return; }
+      if (prev && prev.nextElementSibling === box) { while (box.firstChild) prev.append(box.firstChild); box.remove(); }
+      else prev = box;
+    });
+    emit(true);
+  };
+  /** the selection is still in the editor, or it is put back from the copy kept by the last sync (the bar's buttons take the focus) */
+  const restoreSel = () => {
+    ed.focus(); // first: focusing the editor can move the selection (to its start) when it is not already inside
+    const cur = barRange();
+    if ((!cur || cur.collapsed) && savedR && !savedR.collapsed && ed.contains(savedR.startContainer)) { const s = selection(); s.removeAllRanges(); s.addRange(savedR.cloneRange()); }
+  };
+  const closeBlockMenu = refocus => {
+    if (barMenu) { barMenu.remove(); barMenu = null; }
+    if (blkBtn) blkBtn.setAttribute('aria-expanded', 'false');
+    if (refocus && blkBtn) blkBtn.focus();
+  };
+  const pickBlock = id => { closeBlockMenu(false); restoreSel(); convertBlocks(id); syncBar(); };
+  const openBlockMenu = () => {
+    if (barMenu) { closeBlockMenu(true); return; }
+    const kind = blockKind(barRange() || savedR);
+    barMenu = h('div', 'md-menu md-bmenu', BLOCK_OPTS.map(([id, label, icon]) => h('button', 'md-mi', [ico(icon), h('span', '', label)], {
+      type: 'button', role: 'option', tabindex: '-1', 'data-id': id, 'aria-selected': String(id === kind)
+    })), { role: 'listbox', 'aria-label': 'Tipo do bloco' });
+    barMenu.addEventListener('mousedown', e => e.preventDefault()); // the selection stays in the editor
+    barMenu.addEventListener('click', e => { const o = e.target.closest && e.target.closest('[data-id]'); if (o) pickBlock(o.getAttribute('data-id')); });
+    barMenu.addEventListener('keydown', e => {
+      const items = Array.from(barMenu.querySelectorAll('[role=option]')), cur = Math.max(0, items.indexOf(document.activeElement));
+      if (/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) {
+        e.preventDefault(); e.stopPropagation();
+        items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (cur + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+      } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeBlockMenu(true); }
+      else if (e.key === 'Tab') closeBlockMenu(false);
+    });
+    document.body.append(barMenu);
+    blkBtn.setAttribute('aria-expanded', 'true');
+    const br = rectOf(bar), vw = window.innerWidth || 800, vh = window.innerHeight || 600, mh = barMenu.offsetHeight || 360, below = br.bottom + 6;
+    barMenu.style.left = Math.max(8, Math.min(rectOf(blkBtn).left, vw - 238)) + 'px';
+    barMenu.style.top = Math.max(8, below + mh <= vh - 8 ? below : br.top - mh - 6) + 'px';
+    const cur = barMenu.querySelector('[aria-selected=true]') || barMenu.firstChild;
+    if (cur) cur.focus();
+  };
+  const hideBar = () => { if (barMenu) closeBlockMenu(false); if (bar) bar.hidden = true; };
+  const showBar = () => { if (!bar) buildBar(); bar.hidden = false; };
+  /** Escape: the bar stays away until the selection changes */
+  const dismissBar = () => { dismissed = bounds(barRange() || savedR); hideBar(); };
+  /** the bar goes when the focus leaves both the editor and the bar (checked after a tick: the focus moves first) */
+  const checkBarFocus = () => setTimeout(() => { const a = document.activeElement; if (a !== ed && !inBar(a)) hideBar(); }, 150);
+  /** above the selection; below it when there is no room; on narrow screens (or when nothing fits) docked at the bottom of the visible viewport */
+  const placeBar = () => {
+    const r = barRange() || savedR;
+    if (!bar || bar.hidden || !r) return;
+    const rc = rectOf(r), vw = window.innerWidth || 800, vh = window.innerHeight || 600, vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : vh;
+    const bw = Math.min(bar.offsetWidth || 320, vw - 16), bh = bar.offsetHeight || 42;
+    let x = rc.left + rc.width / 2 - bw / 2, y = rc.top - bh - 8;
+    if (y < top + 8) {
+      if (vw < 760) y = bottom - bh - 8;
+      else { y = rc.bottom + 8; if (y + bh > bottom - 8) y = bottom - bh - 8; }
+    }
+    bar.style.left = Math.max(8, Math.min(x, vw - bw - 8)) + 'px';
+    bar.style.top = Math.max(top + 8, y) + 'px';
+  };
+  /** pressed state of the toggles and the label of the block dropdown (only when cheap: the common ancestor of the selection) */
+  const refreshBar = () => {
+    if (!bar) return;
+    const r = barRange() || savedR;
+    const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
+    bar.querySelectorAll('button[aria-pressed]').forEach(b => b.setAttribute('aria-pressed', String(!!on[b.getAttribute('data-act')])));
+    const label = BLOCK_LABEL[blockKind(r)] || 'Texto';
+    blkBtn.querySelector('.md-bar-blk-l').textContent = label;
+    blkBtn.setAttribute('aria-label', 'Tipo do bloco: ' + label);
+  };
+  const barAct = act => {
+    if (act === 'block') { openBlockMenu(); return; }
+    restoreSel();
+    if (act === 'bold') fmt('bold');
+    else if (act === 'italic') fmt('italic');
+    else if (act === 'strike') fmt('strikeThrough');
+    else if (act === 'code') toggleCode();
+    else if (act === 'link') openLink();
+    else if (act === 'clear') clearFormat();
+    syncBar();
+  };
+  /** arrows / Home / End move between the buttons (roving tabindex); Escape gives the focus back to the editor */
+  const barKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismissBar(); restoreSel(); return; }
+    if (!/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const btns = Array.from(bar.querySelectorAll('button')), cur = Math.max(0, btns.indexOf(document.activeElement));
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : (cur + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length;
+    btns.forEach(b => { b.tabIndex = -1; });
+    btns[n].tabIndex = 0; btns[n].focus();
+  };
+  const buildBar = () => {
+    const bt = (act, icon, label, keys, pressable) => {
+      const b = h('button', '', [ico(icon)], { type: 'button', tabindex: '-1', 'aria-label': label, title: keys ? label + ' (' + keys + ')' : label, 'data-act': act });
+      if (pressable) b.setAttribute('aria-pressed', 'false');
+      return b;
+    };
+    const sep = () => h('span', 'md-bar-sep', null, { role: 'separator', 'aria-orientation': 'vertical' });
+    blkBtn = h('button', 'md-bar-blk', [h('span', 'md-bar-blk-l', 'Texto'), ico('chevron-down')], {
+      type: 'button', tabindex: '-1', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'Tipo do bloco: Texto', title: 'Tipo do bloco', 'data-act': 'block'
+    });
+    bar = h('div', 'md-bar', [
+      bt('bold', 'md-bold', 'Negrito', 'Ctrl+B', true), bt('italic', 'md-italic', 'Itálico', 'Ctrl+I', true),
+      bt('strike', 'md-strike', 'Tachado', 'Ctrl+Shift+X', true), bt('code', 'md-code', 'Código', 'Ctrl+E', true),
+      bt('link', 'md-link', 'Link', 'Ctrl+K', true), sep(), blkBtn, sep(),
+      bt('clear', 'md-clear', 'Limpar formatação', '', false)
+    ], { role: 'toolbar', 'aria-label': 'Formatação do texto' });
+    bar.hidden = true;
+    bar.querySelector('button').tabIndex = 0; // roving tabindex: the first button is the tab stop
+    bar.addEventListener('mousedown', e => e.preventDefault()); // a click keeps the selection and the focus where they are
+    bar.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-act]'); if (b) barAct(b.getAttribute('data-act')); });
+    bar.addEventListener('keydown', barKey);
+    bar.addEventListener('focusout', checkBarFocus);
+    document.body.append(bar);
+    window.addEventListener('resize', placeBar);
+    window.addEventListener('scroll', placeBar, true);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', placeBar);
+  };
+  /** shows the bar for a non-empty selection inside the editor (the editor has the focus), hides it otherwise */
+  const syncBar = () => {
+    barT = 0;
+    if (!ed.isConnected) return;
+    const a = document.activeElement, r = barRange(), txt = selText(r);
+    if (inBar(a)) { if (txt) { savedR = r.cloneRange(); placeBar(); refreshBar(); } return; } // the keyboard is in the bar: it stays
+    if (!txt) dismissed = null;
+    if (a !== ed || !txt || sameBounds(bounds(r), dismissed)) { hideBar(); return; }
+    dismissed = null;
+    savedR = r.cloneRange();
+    showBar(); placeBar(); refreshBar();
+  };
+  /** Alt+F10 in the editor: the bar takes the keyboard focus */
+  const focusBar = () => { dismissed = null; syncBar(); if (!barShown()) return; const first = bar.querySelector('button[tabindex="0"]') || bar.querySelector('button'); if (first) first.focus(); };
+  const destroyBar = () => {
+    clearTimeout(barT);
+    if (barMenu) closeBlockMenu(false);
+    if (bar) { bar.remove(); bar = null; }
+    blkBtn = null;
+    window.removeEventListener('resize', placeBar); window.removeEventListener('scroll', placeBar, true);
+    if (window.visualViewport) window.visualViewport.removeEventListener('resize', placeBar);
+  };
+  const onBarSel = () => {
+    if (!ed.isConnected) { destroyBar(); document.removeEventListener('selectionchange', onBarSel); return; }
+    clearTimeout(barT); barT = setTimeout(syncBar, 120); // debounced: a drag or Shift+arrows settles first
+  };
+  document.addEventListener('selectionchange', onBarSel);
 
   /* ---------------- paste ---------------- */
   /** insert Markdown at the caret: one paragraph goes inline, anything else becomes blocks */
@@ -5253,7 +5605,7 @@ function createEditor(o) {
     const get = k => (typeof cd.getData === 'function' ? cd.getData(k) : '');
     const html = get('text/html'), text = get('text/plain');
     let md = null;
-    if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table)\b/i.test(html)) md = htmlToMd(html);
+    if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike)\b|line-through/i.test(html)) md = htmlToMd(html);
     else if (text) md = text.replace(/\r\n?/g, '\n');
     else if (html) md = htmlToMd(html);
     if (md == null) return;
@@ -5267,7 +5619,7 @@ function createEditor(o) {
     if (e.isComposing) { emit(false); return; }
     const typedSlash = e.inputType === 'insertText' && e.data === '/';
     if (e.inputType === 'insertText' && e.data != null && /^[\s\u00a0]$/.test(e.data)) shortcut();
-    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`')) inlineShortcut();
+    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`' || e.data === '~')) inlineShortcut();
     normalize();
     emit(false);
     if (typedSlash || F.open) refreshMenu(typedSlash);
@@ -5399,11 +5751,27 @@ function createEditor(o) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') setTimeout(() => refreshMenu(false), 0);
     }
+    if (e.key === 'Escape' && barShown()) { e.preventDefault(); e.stopPropagation(); dismissBar(); return; } // first Escape hides the bar
+    if (e.key === 'F10' && e.altKey && !mod) { e.preventDefault(); e.stopPropagation(); focusBar(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (o.onEsc) o.onEsc(); else ed.blur(); return; }
     if (mod && !e.altKey && !e.shiftKey && /^[bBiIkK]$/.test(e.key)) {
       e.preventDefault(); e.stopPropagation();
       const k = e.key.toLowerCase();
       if (k === 'b') fmt('bold'); else if (k === 'i') fmt('italic'); else openLink();
+      return;
+    }
+    // v12 atalhos de formatação: Ctrl+Shift+X tachado, Ctrl+E código (usa e.code nos números: Ctrl+Alt/Shift mudam e.key)
+    if (mod && e.shiftKey && !e.altKey && /^x$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); fmt('strikeThrough'); return; }
+    if (mod && !e.shiftKey && !e.altKey && /^e$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); toggleCode(); return; }
+    if (mod && e.altKey && !e.shiftKey && /^(Digit|Numpad)[0-3]$/.test(e.code)) { // Ctrl+Alt+1/2/3 títulos, Ctrl+Alt+0 texto
+      e.preventDefault(); e.stopPropagation();
+      const d = e.code.slice(-1);
+      convertBlocks(d === '0' ? 'p' : 'h' + d);
+      return;
+    }
+    if (mod && e.shiftKey && !e.altKey && /^(Digit|Numpad)[789]$/.test(e.code)) { // Ctrl+Shift+7 numerada, 8 marcadores, 9 verificação
+      e.preventDefault(); e.stopPropagation();
+      convertBlocks({ 7: 'ol', 8: 'ul', 9: 'task' }[e.code.slice(-1)]);
       return;
     }
     if (e.key === 'Tab' && !mod && !e.altKey) {
@@ -5416,14 +5784,14 @@ function createEditor(o) {
     }
   });
   ed.addEventListener('keyup', e => { if (F.open && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) refreshMenu(false); });
-  ed.addEventListener('blur', () => { setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
+  ed.addEventListener('blur', () => { checkBarFocus(); setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
   ed.addEventListener('focus', () => {
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* not supported */ }
     if (!ed.firstChild) mdToDom(ed, '');
   });
   let wasFocused = false;
   ed.addEventListener('pointerdown', () => { wasFocused = document.activeElement === ed; });
-  ed.addEventListener('mousedown', () => { if (F.open) closeMenu(); });
+  ed.addEventListener('mousedown', () => { if (F.open) closeMenu(); if (barMenu) closeBlockMenu(false); });
   ed.addEventListener('click', e => {
     const img = e.target.closest && e.target.closest('img.md-img');
     if (img && ed.contains(img)) { if (!img.classList.contains('md-img-missing')) openImageViewer(img.currentSrc || img.getAttribute('src'), img.alt); return; }
@@ -5456,7 +5824,7 @@ function createEditor(o) {
     if (reset || v !== F.value || !ed.firstChild) F.load(v);
   };
   F.edit = () => { ed.focus(); const last = ed.lastElementChild; if (last) caretIn(last, true); };
-  F.destroy = () => { closeMenu(); closePop(false); };
+  F.destroy = () => { closeMenu(); closePop(false); destroyBar(); document.removeEventListener('selectionchange', onBarSel); };
   F.get = () => F.value;
   mdToDom(ed, ''); syncEmpty();
   return F;
@@ -9953,6 +10321,33 @@ body.cal-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .cal-hg-off{position:absolute;left:0;right:0;z-index:1;pointer-events:none;
   background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 16%,transparent) 0 1px,transparent 1px 8px)}
 .cal-blk.late{box-shadow:inset 0 0 0 1.5px var(--danger),0 0 0 1px var(--bg)}
+
+/* ---- v12 events: colour, location line, multi-day continuation, drag to create, editor fields ---- */
+.cal-blk .cal-bl{display:block;font-size:11px;font-weight:500;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-chip.cont{opacity:.85;border-left-style:dashed}
+.cal-hg-col>.cal-new{position:absolute;z-index:4;left:2px;right:4px;top:0;width:auto;min-width:0;height:auto;margin:0;padding:3px 6px;display:block;overflow:hidden;
+  border:1.5px dashed var(--accent);border-radius:8px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--ink);font-size:12px;font-weight:600;pointer-events:none}
+body.cal-creating{user-select:none;-webkit-user-select:none;cursor:crosshair}
+.cal-chip.has-color,.cal-blk.has-color,.cal-md-blk.has-color{background:color-mix(in srgb,var(--ec) 20%,var(--bg));border-left-color:var(--ec)}
+.cal-row.has-color{box-shadow:inset 3px 0 0 var(--ec)}
+.cal-row.has-color .cal-evi{color:var(--ec)}
+.cal-hint{font-size:12px;font-weight:500;color:var(--mute)}
+.cal-inl{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cal-inl input[type=number]{width:88px}
+.cal-rec{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.cal-wdays{display:flex;gap:4px}
+.cal-wdb{flex:1 1 0;min-width:0;min-height:40px;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--mute);font-weight:700}
+.cal-wdb[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.cal-endset{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;padding:0;border:0}
+.cal-endset legend{font-size:13px;font-weight:600;color:var(--mute);padding:0}
+.cal-endopt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:40px}
+.cal-endopt input[type=date]{min-height:36px}
+.cal-endopt input[type=number]{width:88px;min-height:36px}
+.cal-sw-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-sw{width:28px;height:28px;min-width:28px;padding:0;border:0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.cal-sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.cal-sw-def{width:auto;padding:0 12px;border-radius:14px;background:transparent;color:var(--mute);font-size:13px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.cal-sw-def[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 </style>
 <script>'use strict';{
 /* Calendar module: month / week views (tasks + events), drag & drop, mobile compact month + agenda, event editor. */
@@ -9975,6 +10370,8 @@ const weekDays = d => { const s = U.startOfWeek(d); return Array.from({ length: 
 const HOUR_H = 48, PPM = HOUR_H / 60, SNAP = 15, DEF_DUR = 30, DAY_MIN = 1440;
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Math.min(DAY_MIN - 1, (+m[1]) * 60 + (+m[2])) : null; };
 const fmtMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+/** like toMin, but '24:00' (end of day) is allowed: minutes 0..1440 or null */
+const hmv = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v)), t = m ? +m[1] * 60 + +m[2] : null; return t != null && t <= DAY_MIN && +m[2] < 60 ? t : null; };
 const snap = m => Math.round(m / SNAP) * SNAP;
 /** items [{start,end}] (minutes) -> same objects with .col / .cols so overlapping blocks sit side by side */
 function layoutBlocks(items) {
@@ -10006,6 +10403,10 @@ const TYPE_RANK = { notice: 0, alert: 1, note: 2 };
 const REMIND = [[0, 'No horário'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'],
   [120, '2 h antes'], [1440, '1 dia antes'], [2880, '2 dias antes'], [10080, '1 semana antes']];
 const REPEAT = [['', 'Nunca'], ['daily', 'Diariamente'], ['weekly', 'Semanalmente'], ['monthly', 'Mensalmente'], ['yearly', 'Anualmente']];
+const REPEAT_UNIT = { daily: 'dia(s)', weekly: 'semana(s)', monthly: 'mês(es)', yearly: 'ano(s)' };
+const WD_NAMES = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const EV_COLORS = [['#4f7cff', 'Azul'], ['#22a06b', 'Verde'], ['#e5a000', 'Amarelo'], ['#e2483d', 'Vermelho'],
+  ['#9b51e0', 'Roxo'], ['#00a3bf', 'Ciano'], ['#ff7a45', 'Laranja'], ['#6b7280', 'Cinza']];
 
 const cmp = (a, b) => (a.done - b.done) || ((a.time ? 1 : 0) - (b.time ? 1 : 0)) ||
   ((a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0) ||
@@ -10022,6 +10423,9 @@ const dayMap = (from, to) => {
 const EMPTY = { t: [], e: [] };
 const pcol = p => (App.PRIORITIES.find(x => x.v === (p || 0)) || { color: 'var(--p-none)' }).color;
 const hex = c => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '');
+/** event colour for inline styles: only #rrggbb passes ('' otherwise) */
+const evColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
+const locOf = e => String((e && e.location) || '').trim();
 const dayLabel = d => { const t = U.parseDate(d); return U.weekdayName(t.getDay()) + ', ' + t.getDate() + ' ' + U.monthShort(t.getMonth()); };
 const wdHeader = () => '<div class="cal-wdh" aria-hidden="true">' + [1, 2, 3, 4, 5, 6, 0].map(i => '<span>' + U.weekdayShort(i) + '</span>').join('') + '</div>';
 const isDone = o => !!(o.event.acks && o.event.acks[o.date] && o.event.acks[o.date].done);
@@ -10034,21 +10438,23 @@ function chip(t) {
     (t.time ? '<span class="cal-t">' + esc(t.time) + '</span>' : '') +
     '<span class="cal-ct">' + esc(t.title || '(sem título)') + '</span></button>';
 }
-function evChip(o) {
-  const e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note';
-  return '<button type="button" class="cal-chip ev ev-' + ty + (isDone(o) ? ' ev-done' : '') + '" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) +
-    '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' + (e.repeat ? ' data-rep="1"' : '') + ' title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '')) + '">' +
+/** day = the cell or column being drawn: an all-day span is listed on every day it covers and is marked "cont" after its first day */
+function evChip(o, day) {
+  const e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note', c = evColor(e.color), loc = locOf(e), cont = !!day && day !== o.date;
+  return '<button type="button" class="cal-chip ev ev-' + ty + (isDone(o) ? ' ev-done' : '') + (cont ? ' cont' : '') + (c ? ' has-color' : '') +
+    '" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' +
+    (e.repeat ? ' data-rep="1"' : '') + (c ? ' style="--ec:' + c + '"' : '') + ' title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '') + (loc ? ' · ' + loc : '')) + '">' +
     U.icon(TYPE_ICON[ty], 'cal-ei') + (o.time ? '<span class="cal-t">' + esc(o.time) + '</span>' : '') +
-    '<span class="cal-ct">' + esc(e.title || '(sem título)') + '</span>' + (e.repeat ? U.icon('repeat', 'cal-rep') : '') + '</button>';
+    '<span class="cal-ct">' + (cont ? '↳ ' : '') + esc(e.title || '(sem título)') + '</span>' + (e.repeat ? U.icon('repeat', 'cal-rep') : '') + '</button>';
 }
-const allChips = x => x.e.map(evChip).concat(x.t.map(chip));
+const allChips = (x, day) => x.e.map(o => evChip(o, day)).concat(x.t.map(chip));
 const addBtn = d => '<button type="button" class="cal-addb" data-add aria-label="Adicionar em ' + esc(dayLabel(d)) + '">' + U.icon('plus') + '</button>';
 
 function monthHTML(map) {
   const days = monthGrid(cursor), today = U.todayStr(), mi = U.parseDate(monthStart(cursor)).getMonth();
   let h = wdHeader() + '<div class="cal-grid" role="grid" style="grid-template-rows:repeat(' + days.length / 7 + ',minmax(112px,1fr))">';
   days.forEach(d => {
-    const dt = U.parseDate(d), list = allChips(map.get(d) || EMPTY);
+    const dt = U.parseDate(d), list = allChips(map.get(d) || EMPTY, d);
     h += '<div class="cal-cell' + (dt.getMonth() !== mi ? ' out' : '') + (d === today ? ' today' : '') + '" role="gridcell" data-date="' + d + '">' +
       '<div class="cal-num"><span class="cal-d">' + dt.getDate() + (dt.getDate() === 1 ? ' ' + U.monthShort(dt.getMonth()) : '') + '</span>' + addBtn(d) + '</div>' +
       list.slice(0, 3).join('') +
@@ -10064,7 +10470,7 @@ function weekHTML(map) { // 7 columns on desktop; CSS turns it into a vertical a
     return '<section class="cal-col' + (d === today ? ' today' : '') + '" data-date="' + d + '" aria-label="' + esc(dayLabel(d)) + '">' +
       '<header class="cal-ch"><span class="cal-wd">' + U.weekdayShort(dt.getDay()) + '</span><span class="cal-d">' + dt.getDate() +
       '</span><span class="cal-dm">' + U.monthShort(dt.getMonth()) + '</span>' + capHTML(d) + addBtn(d) + '</header>' +
-      (x.e.length ? '<div class="cal-evs">' + x.e.map(evChip).join('') + '</div>' : '') +
+      (x.e.length ? '<div class="cal-evs">' + x.e.map(o => evChip(o, d)).join('') + '</div>' : '') +
       '<div class="cal-cb">' + x.t.map(chip).join('') + '</div></section>';
   }).join('') + '</div>';
 }
@@ -10076,11 +10482,12 @@ function agendaRow(t) {
     '<button type="button" class="cal-rt" data-id="' + esc(t.id) + '">' + esc(t.title || '(sem título)') + '</button>' +
     (t.time ? '<span class="cal-rtime">' + esc(t.time) + '</span>' : '') + '</div>';
 }
-function agendaEvRow(o) {
-  const e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note';
-  return '<div class="cal-row ev ev-' + ty + (isDone(o) ? ' done' : '') + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"><span class="cal-evi">' + U.icon(TYPE_ICON[ty]) + '</span>' +
+function agendaEvRow(o, day) {
+  const e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note', c = evColor(e.color), cont = !!day && day !== o.date;
+  return '<div class="cal-row ev ev-' + ty + (isDone(o) ? ' done' : '') + (c ? ' has-color' : '') + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' +
+    (c ? ' style="--ec:' + c + '"' : '') + '><span class="cal-evi">' + U.icon(TYPE_ICON[ty]) + '</span>' +
     '<button type="button" class="cal-rt" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" aria-label="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '')) + '">' +
-    esc(e.title || '(sem título)') + '</button>' + (o.time ? '<span class="cal-rtime">' + esc(o.time) + '</span>' : '') +
+    (cont ? '↳ ' : '') + esc(e.title || '(sem título)') + '</button>' + (o.time ? '<span class="cal-rtime">' + esc(o.time) + '</span>' : '') +
     (e.repeat ? U.icon('repeat', 'cal-rep') : '') + '</div>';
 }
 function qaHTML(date, keep) {
@@ -10105,7 +10512,7 @@ function mobileMonthHTML(map) {
   });
   const x = map.get(sel) || EMPTY;
   return h + '</div><section class="cal-agenda" data-date="' + sel + '"><h2>' + esc(dayLabel(sel)) + '</h2>' +
-    (x.e.length ? '<h3 class="cal-sub">Avisos e notas</h3>' + x.e.map(agendaEvRow).join('') : '') +
+    (x.e.length ? '<h3 class="cal-sub">Avisos e notas</h3>' + x.e.map(o => agendaEvRow(o, sel)).join('') : '') +
     (x.e.length && x.t.length ? '<h3 class="cal-sub">Tarefas</h3>' : '') + x.t.map(agendaRow).join('') +
     (x.e.length || x.t.length ? '' : '<p class="cal-empty">Nada neste dia</p>') + qaHTML(sel, true) + '</section>';
 }
@@ -10121,9 +10528,10 @@ function mdBlockHTML(it) {
     return '<div class="cal-md-blk' + (t.done ? ' done' : '') + (isLate(t) ? ' late' : '') + '" role="button" tabindex="0" data-id="' + esc(t.id) +
       '" data-ctx-kind="task" data-ctx-id="' + esc(t.id) + '" style="--pc:' + pcol(t.priority) + '"><span class="cal-bn">' + esc(t.title || '(sem título)') + '</span><small>' + when + '</small></div>';
   }
-  const o = it.o, e = o.event;
-  return '<div class="cal-md-blk ev" role="button" tabindex="0" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) +
-    '" data-ctx-date="' + esc(o.date) + '"><span class="cal-bn">' + esc(e.title || '(sem título)') + '</span><small>' + when + '</small></div>';
+  const o = it.o, e = o.event, c = evColor(e.color), loc = locOf(e);
+  return '<div class="cal-md-blk ev' + (c ? ' has-color' : '') + '" role="button" tabindex="0" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) +
+    '" data-ctx-date="' + esc(o.date) + '"' + (c ? ' style="--ec:' + c + '"' : '') + '><span class="cal-bn">' + esc(e.title || '(sem título)') + '</span><small>' + when +
+    (loc ? ' · ' + esc(loc) : '') + '</small></div>';
 }
 function mobileDayHTML(date, map) {
   const today = U.todayStr(), nowD = new Date(), nowM = nowD.getHours() * 60 + nowD.getMinutes();
@@ -10135,7 +10543,7 @@ function mobileDayHTML(date, map) {
       '"><i style="width:' + pct + '%"></i></i></button>';
   }).join('') + '</div>';
   const x = map.get(date) || EMPTY, blocks = dayBlocks(x, date), free = App.sched.free(date), isT = date === today;
-  const untimed = x.t.filter(t => toMin(t.time) == null).map(chip).concat(x.e.filter(o => toMin(o.time) == null).map(evChip)).join('');
+  const untimed = x.t.filter(t => toMin(t.time) == null).map(chip).concat(x.e.filter(o => toMin(o.time) == null).map(o => evChip(o, date))).join('');
   let rows = '';
   for (let h = 0; h < 24; h++) {
     const hb = blocks.filter(b => Math.floor(b.start / 60) === h), hf = free.filter(w => Math.floor(w.s / 60) === h);
@@ -10189,10 +10597,10 @@ function dayBlocks(x, date) {
     const dur = Math.max(SNAP, Math.min(+t.duration > 0 ? +t.duration : DEF_DUR, DAY_MIN - s));
     items.push({ kind: 't', t, start: s, dur, end: s + dur });
   });
-  x.e.forEach(o => {
-    const s = toMin(o.time);
+  x.e.forEach(o => { // v12: the block runs to the event's own end (o.endTime, '24:00' allowed); DEF_DUR only when there is none
+    const s = toMin(o.time), e = hmv(o.endTime);
     if (s == null) return;
-    const dur = Math.min(DEF_DUR, DAY_MIN - s);
+    const dur = Math.min(e != null && e > s ? e - s : DEF_DUR, DAY_MIN - s);
     items.push({ kind: 'e', o, start: s, dur, end: s + dur });
   });
   if (date && App.extEvents) App.extEvents(date).forEach(o => { // v11b ICS: read-only external events (46-ics.html)
@@ -10213,10 +10621,12 @@ function blockHTML(it) {
       '" data-ctx-kind="task" data-ctx-id="' + esc(t.id) + '" style="' + geo + ';--pc:' + pcol(t.priority) + (lc ? ';--lh:' + lc : '') + '" title="' + esc(t.title + ' · ' + when) + '">' +
       '<span class="cal-bn">' + esc(t.title || '(sem título)') + '</span><span class="cal-bt">' + when + '</span><span class="cal-rs" aria-hidden="true"></span></div>';
   }
-  const o = it.o, e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note';
-  return '<div class="cal-blk ev ev-' + ty + sm + (isDone(o) ? ' ev-done' : '') + '" tabindex="0" role="button" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-s="' + it.start + '" data-d="' + it.dur +
-    '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' + (e.repeat ? ' data-rep="1"' : '') + ' style="' + geo + '" title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '') + ' · ' + when) + '">' +
-    '<span class="cal-bn">' + U.icon(TYPE_ICON[ty], 'cal-ei') + esc(e.title || '(sem título)') + '</span><span class="cal-bt">' + when + '</span></div>';
+  const o = it.o, e = o.event, ty = TYPE_ICON[e.type] ? e.type : 'note', c = evColor(e.color), loc = locOf(e);
+  return '<div class="cal-blk ev ev-' + ty + sm + (isDone(o) ? ' ev-done' : '') + (c ? ' has-color' : '') + '" tabindex="0" role="button" data-eid="' + esc(e.id) + '" data-edate="' + esc(o.date) + '" data-s="' + it.start + '" data-d="' + it.dur +
+    '" data-ctx-kind="event" data-ctx-id="' + esc(e.id) + '" data-ctx-date="' + esc(o.date) + '"' + (e.repeat ? ' data-rep="1"' : '') + ' style="' + geo + (c ? ';--ec:' + c : '') +
+    '" title="' + esc(TYPE_LABEL[ty] + ': ' + (e.title || '') + ' · ' + when + (loc ? ' · ' + loc : '')) + '">' +
+    '<span class="cal-bn">' + U.icon(TYPE_ICON[ty], 'cal-ei') + esc(e.title || '(sem título)') + '</span><span class="cal-bt">' + when + '</span>' +
+    (loc && it.dur >= 60 ? '<span class="cal-bl">' + esc(loc) + '</span>' : '') + (e.repeat ? '' : '<span class="cal-rs" aria-hidden="true"></span>') + '</div>';
 }
 function gridHTML(days, map) {
   const today = U.todayStr(), n = days.length, nowM = new Date().getHours() * 60 + new Date().getMinutes();
@@ -10228,7 +10638,7 @@ function gridHTML(days, map) {
     hh += '<div class="cal-hg-h' + (isT ? ' today' : '') + '"><button type="button" class="cal-hg-hb" data-goday="' + d + '" aria-label="Abrir ' + esc(dayLabel(d)) + '"><span class="cal-wd">' +
       U.weekdayShort(dt.getDay()) + '</span><span class="cal-d">' + dt.getDate() + '</span></button>' + capHTML(d) + '</div>';
     const untimedT = x.t.filter(t => toMin(t.time) == null), untimedE = x.e.filter(o => toMin(o.time) == null);
-    ad += '<div class="cal-hg-ad' + (isT ? ' today' : '') + '" data-date="' + d + '">' + untimedE.map(evChip).join('') + (App.icsAllDay ? App.icsAllDay(d) : '') + untimedT.map(chip).join('') + '</div>';
+    ad += '<div class="cal-hg-ad' + (isT ? ' today' : '') + '" data-date="' + d + '">' + untimedE.map(o => evChip(o, d)).join('') + (App.icsAllDay ? App.icsAllDay(d) : '') + untimedT.map(chip).join('') + '</div>';
     body += '<div class="cal-hg-col' + (isT ? ' today' : '') + '" data-date="' + d + '" aria-label="' + esc(dayLabel(d)) + '">' + offHTML(d) + dayBlocks(x, d).map(blockHTML).join('') +
       (isT ? '<i class="cal-now" style="top:' + r2(nowM * PPM) + 'px"></i>' : '') + '</div>';
   });
@@ -10377,7 +10787,7 @@ function openPop(date, anchor) {
   const p = document.createElement('div');
   p.className = 'cal-pop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Itens de ' + dayLabel(date));
   p.innerHTML = '<div class="cal-pop-h"><span>' + esc(dayLabel(date)) + '</span><button type="button" class="btn icon ghost" data-close aria-label="Fechar">' +
-    U.icon('close') + '</button></div><div class="cal-pop-b">' + allChips(x).join('') + '</div>';
+    U.icon('close') + '</button></div><div class="cal-pop-b">' + allChips(x, date).join('') + '</div>';
   el.appendChild(p);
   const r = anchor.getBoundingClientRect(), h = p.offsetHeight;
   p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 248)) + 'px';
@@ -10395,6 +10805,8 @@ const hostAt = (x, y, root) => {
 function dragStart(e) {
   const blk = e.target.closest ? e.target.closest('.cal-blk') : null;
   if (blk) { blockDown(e, blk); return; }
+  const colEl = e.target.closest ? e.target.closest('.cal-hg-col') : null;
+  if (colEl) { createDown(e, colEl); return; } // empty hour column: a mouse drag creates an event (see below)
   if (e.pointerType === 'touch' || e.button !== 0 || !e.target.closest) return;
   const chipEl = e.target.closest('.cal-chip');
   if (!chipEl || chipEl.dataset.rep) return; // repeating events are edited, not dragged
@@ -10447,8 +10859,16 @@ function dragEnd() {
   if (d.eid) {
     const ev = App.store.get(d.eid), f = {};
     if (ev && date && !ev.repeat) {
-      if (date !== ev.date) f.date = date;
-      if (untime) { if (ev.time) f.time = null; } else if (slot && slot !== ev.time) f.time = slot;
+      if (date !== ev.date) {
+        f.date = date;
+        if (!ev.time && ev.endDate) f.endDate = U.addDays(ev.endDate, U.diffDays(ev.date, date)); // an all-day span moves with its start
+      }
+      if (untime) { if (ev.time) { f.time = null; f.endTime = null; } } // "dia todo": all-day, no end time
+      else if (slot && slot !== ev.time) { // to the grid: keeps the duration (an all-day event gets one hour)
+        const dur = ev.time ? App.events.durationMin(ev) || DEF_DUR : 60;
+        f.time = slot; f.endTime = fmtMin(Math.min(toMin(slot) + dur, DAY_MIN));
+        if (ev.endDate) f.endDate = null;
+      }
       if (Object.keys(f).length) App.events.update(d.eid, f);
     }
   } else {
@@ -10550,9 +10970,16 @@ function bdEnd() {
   if (d.eid) {
     const ev = App.store.get(d.eid), f = {};
     if (ev) {
-      if (d.ndate !== d.date && !ev.repeat) f.date = d.ndate;
-      const nt = d.untime ? null : fmtMin(d.ns);
-      if (nt !== (ev.time || null)) f.time = nt;
+      if (d.rs) { if (d.nd !== d.d) f.endTime = fmtMin(d.s + d.nd); } // v12: the bottom edge changes the end only
+      else {
+        if (d.ndate !== d.date && !ev.repeat) f.date = d.ndate;
+        if (d.untime) { if (ev.time != null) { f.time = null; f.endTime = null; } } // "dia todo": all-day, no end time
+        else { // a move keeps the duration
+          const nt = fmtMin(d.ns), ne = fmtMin(d.ns + d.d);
+          if (nt !== (ev.time || null)) f.time = nt;
+          if (ne !== (ev.endTime || null)) f.endTime = ne;
+        }
+      }
       if (Object.keys(f).length) App.events.update(d.eid, f);
     }
   } else {
@@ -10568,6 +10995,66 @@ function bdEnd() {
     }
   }
   gridDone(d.grid);
+}
+
+/* ---------------- drag to create (mouse only): from an empty part of an hour column, a vertical drag (8 px or more) shows a ghost
+ * from the 15-min snap of the press to the snap under the pointer; the release opens the editor. A smaller move stays a click
+ * (quick add). Escape during the drag drops the ghost; the release then does nothing and its click is swallowed. */
+let crt = null; // {col, date, sy, a, c, lo, hi, active, cancelled, ghost}
+const colMin = (col, y) => clamp(snap((y - col.getBoundingClientRect().top) / PPM), 0, DAY_MIN);
+function createDown(e, col) {
+  if (crt || e.pointerType !== 'mouse' || e.button !== 0) return;
+  crt = { col, date: col.dataset.date, sy: e.clientY, a: colMin(col, e.clientY), c: null, lo: 0, hi: 0, active: false, cancelled: false, ghost: null };
+  window.addEventListener('pointermove', createMove);
+  window.addEventListener('pointerup', createEnd);
+  window.addEventListener('pointercancel', createAbort);
+}
+/** [lo, hi] of the ghost: at least one 15-min step, kept inside the day */
+function createRange() {
+  let lo = Math.min(crt.a, crt.c), hi = Math.max(crt.a, crt.c);
+  if (hi - lo < SNAP) { if (hi + SNAP <= DAY_MIN) hi = lo + SNAP; else lo = hi - SNAP; }
+  crt.lo = lo; crt.hi = hi;
+}
+function createMove(e) {
+  if (!crt) return;
+  if (!crt.active) {
+    if (Math.abs(e.clientY - crt.sy) < 8) return; // not a drag yet
+    crt.active = true;
+    closePop(); closeQa();
+    crt.ghost = document.createElement('div');
+    crt.ghost.className = 'cal-new'; crt.ghost.setAttribute('aria-hidden', 'true');
+    crt.col.appendChild(crt.ghost);
+    document.body.classList.add('cal-creating');
+  }
+  if (crt.cancelled) return;
+  crt.c = colMin(crt.col, e.clientY);
+  createRange();
+  crt.ghost.style.top = r2(crt.lo * PPM) + 'px';
+  crt.ghost.style.height = r2((crt.hi - crt.lo) * PPM) + 'px';
+  crt.ghost.innerHTML = '<b>' + fmtMin(crt.lo) + '–' + fmtMin(crt.hi) + '</b>';
+}
+/** removes the listeners and the ghost; returns the finished press */
+function createDone() {
+  window.removeEventListener('pointermove', createMove);
+  window.removeEventListener('pointerup', createEnd);
+  window.removeEventListener('pointercancel', createAbort);
+  const c = crt; crt = null;
+  if (c && c.ghost) c.ghost.remove();
+  document.body.classList.remove('cal-creating');
+  return c;
+}
+function createAbort() { createDone(); }
+function createEsc() {
+  if (!crt || !crt.active || crt.cancelled) return;
+  crt.cancelled = true;
+  if (crt.ghost) { crt.ghost.remove(); crt.ghost = null; }
+  document.body.classList.remove('cal-creating');
+}
+function createEnd() {
+  const c = createDone();
+  if (!c || !c.active) return; // plain click: the click handler opens the quick add
+  noClick = true; setTimeout(() => { noClick = false; }, 60); // the click that follows a real drag does nothing
+  if (!c.cancelled) openEditor(null, { type: 'notice', date: c.date, time: fmtMin(c.lo), endTime: fmtMin(c.hi) });
 }
 
 /* ---------------- clicks ---------------- */
@@ -10619,6 +11106,10 @@ function closeEditor(restore) {
   back.remove();
   if (restore !== false && prev && prev.isConnected && prev.focus) { try { prev.focus(); } catch (e) { /* ignore */ } }
 }
+/** colour swatches ("Padrão" = no colour) and the seven weekday toggles of a weekly series (0 = Sunday) */
+const swHTML = () => '<button type="button" class="cal-sw cal-sw-def" data-color="" aria-pressed="false" aria-label="Padrão">Padrão</button>' +
+  EV_COLORS.map(([c, n]) => '<button type="button" class="cal-sw" data-color="' + c + '" style="--sw:' + c + '" aria-pressed="false" aria-label="' + n + '"></button>').join('');
+const wdHTML = () => [0, 1, 2, 3, 4, 5, 6].map(i => '<button type="button" class="cal-wdb" data-wd="' + i + '" aria-pressed="false" aria-label="' + WD_NAMES[i] + '">' + 'DSTQQSS'[i] + '</button>').join('');
 function openEditor(id, defaults) {
   defaults = defaults || {};
   let ev = null;
@@ -10632,7 +11123,10 @@ function openEditor(id, defaults) {
   const st = {
     type: TYPE_ICON[src.type] ? src.type : 'notice',
     remind: REMIND.some(r => r[0] === +src.remind) ? +src.remind : 0,
-    repeat: REPEAT.some(r => r[0] === src.repeat) && src.repeat ? src.repeat : ''
+    repeat: REPEAT.some(r => r[0] === src.repeat) && src.repeat ? src.repeat : '',
+    color: evColor(src.color),
+    byDay: Array.isArray(src.byDay) ? Array.from(new Set(src.byDay.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))).sort((a, b) => a - b) : [],
+    date: src.date || U.todayStr(), time: src.time || ''
   };
   const back = document.createElement('div');
   back.className = 'cal-ed-back';
@@ -10644,17 +11138,32 @@ function openEditor(id, defaults) {
         ['note', 'notice', 'alert'].map(v => '<button type="button" data-type="' + v + '" aria-pressed="false">' + U.icon(TYPE_ICON[v]) + TYPE_LABEL[v] + '</button>').join('') + '</div></div>' +
       '<div class="cal-fld"><label for="cal-ed-title">Título</label><input id="cal-ed-title" name="title" type="text" maxlength="200" aria-describedby="cal-ed-title-e">' +
         '<p class="cal-err" id="cal-ed-title-e" role="alert" hidden></p></div>' +
-      '<div class="cal-r2">' +
-        '<div class="cal-fld"><label for="cal-ed-date">Data</label><input id="cal-ed-date" name="date" type="date" aria-describedby="cal-ed-date-e"><p class="cal-err" id="cal-ed-date-e" role="alert" hidden></p></div>' +
-        '<div class="cal-fld"><label for="cal-ed-time">Horário <em data-req></em></label><input id="cal-ed-time" name="time" type="time" aria-describedby="cal-ed-time-e"><p class="cal-err" id="cal-ed-time-e" role="alert" hidden></p></div>' +
+      '<label class="cal-tg" for="cal-ed-allday"><input id="cal-ed-allday" name="allday" type="checkbox"><span>Dia inteiro</span><em class="cal-hint" data-allday-note hidden>(indisponível para alertas)</em></label><p class="cal-err" id="cal-ed-allday-e" role="alert" hidden></p>' +
+      '<div class="cal-r2" data-date-row>' +
+        '<div class="cal-fld"><label for="cal-ed-date" data-date-lbl>Data</label><input id="cal-ed-date" name="date" type="date" aria-describedby="cal-ed-date-e"><p class="cal-err" id="cal-ed-date-e" role="alert" hidden></p></div>' +
+        '<div class="cal-fld" data-enddate-row hidden><label for="cal-ed-enddate">Data de término</label><input id="cal-ed-enddate" name="enddate" type="date" aria-describedby="cal-ed-enddate-e"><p class="cal-err" id="cal-ed-enddate-e" role="alert" hidden></p></div>' +
+      '</div>' +
+      '<div class="cal-r2" data-timed-row>' +
+        '<div class="cal-fld"><label for="cal-ed-time">Início <em data-req></em></label><input id="cal-ed-time" name="time" type="time" aria-describedby="cal-ed-time-e"><p class="cal-err" id="cal-ed-time-e" role="alert" hidden></p></div>' +
+        '<div class="cal-fld"><label for="cal-ed-end">Fim</label><input id="cal-ed-end" name="end" type="time" aria-describedby="cal-ed-end-e"><p class="cal-err" id="cal-ed-end-e" role="alert" hidden></p></div>' +
       '</div>' +
       '<div class="cal-fld" data-remind-row><label for="cal-ed-remind">Avisar</label><select id="cal-ed-remind" name="remind">' +
         REMIND.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></div>' +
-      '<div class="cal-r2">' +
-        '<div class="cal-fld"><label for="cal-ed-repeat">Repetir</label><select id="cal-ed-repeat" name="repeat">' +
-          REPEAT.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></div>' +
-        '<div class="cal-fld" data-until-row><label for="cal-ed-until">Até <em>(opcional)</em></label><input id="cal-ed-until" name="until" type="date" aria-describedby="cal-ed-until-e"><p class="cal-err" id="cal-ed-until-e" role="alert" hidden></p></div>' +
+      '<div class="cal-fld"><label for="cal-ed-repeat">Repetir</label><select id="cal-ed-repeat" name="repeat">' +
+        REPEAT.map(r => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></div>' +
+      '<div class="cal-rec" data-rec-row hidden>' +
+        '<div class="cal-fld"><label for="cal-ed-interval">A cada</label><span class="cal-inl"><input id="cal-ed-interval" name="interval" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="cal-ed-interval-e"><span data-unit></span></span><p class="cal-err" id="cal-ed-interval-e" role="alert" hidden></p></div>' +
+        '<div class="cal-fld" data-byday-row hidden><span class="l" id="cal-ed-wd-l">Dias da semana</span><div class="cal-wdays" role="group" aria-labelledby="cal-ed-wd-l">' + wdHTML() + '</div></div>' +
+        '<fieldset class="cal-endset"><legend>Termina</legend>' +
+          '<label class="cal-endopt"><input type="radio" name="cal-ed-end" value="never" checked><span>Nunca</span></label>' +
+          '<div class="cal-endopt"><label class="cal-tg"><input type="radio" name="cal-ed-end" value="until"><span>Em</span></label><input id="cal-ed-until" name="until" type="date" aria-label="Data final da repetição" aria-describedby="cal-ed-until-e"></div>' +
+          '<p class="cal-err" id="cal-ed-until-e" role="alert" hidden></p>' +
+          '<div class="cal-endopt"><label class="cal-tg"><input type="radio" name="cal-ed-end" value="count"><span>Após</span></label><input id="cal-ed-count" name="count" type="number" min="1" max="999" step="1" inputmode="numeric" aria-label="Número de ocorrências" aria-describedby="cal-ed-count-e"><span>ocorrências</span></div>' +
+          '<p class="cal-err" id="cal-ed-count-e" role="alert" hidden></p>' +
+        '</fieldset>' +
       '</div>' +
+      '<div class="cal-fld"><label for="cal-ed-loc">Local</label><input id="cal-ed-loc" name="location" type="text" maxlength="200" autocomplete="off" placeholder="Ex.: Sala 3, Zoom…"></div>' +
+      '<div class="cal-fld"><span class="l" id="cal-ed-cor-l">Cor</span><div class="cal-sw-row" role="group" aria-labelledby="cal-ed-cor-l">' + swHTML() + '</div></div>' +
       '<label class="cal-tg" for="cal-ed-cd"><input id="cal-ed-cd" name="countdown" type="checkbox"><span>Mostrar na contagem regressiva</span></label>' +
       '<div class="cal-fld"><label for="cal-ed-body">Detalhes</label><textarea id="cal-ed-body" name="body" rows="3" placeholder="Escreva aqui…"></textarea></div>' +
     '</form>' +
@@ -10662,16 +11171,36 @@ function openEditor(id, defaults) {
       '<button type="button" class="btn ghost" data-x="cancel">Cancelar</button><button type="button" class="btn primary" data-x="save">Salvar</button></div></div>';
   const card = $q(back, '.cal-ed');
   const f = {
-    title: $q(back, '#cal-ed-title'), date: $q(back, '#cal-ed-date'), time: $q(back, '#cal-ed-time'), remind: $q(back, '#cal-ed-remind'),
-    repeat: $q(back, '#cal-ed-repeat'), until: $q(back, '#cal-ed-until'), body: $q(back, '#cal-ed-body'), cd: $q(back, '#cal-ed-cd')
+    title: $q(back, '#cal-ed-title'), allday: $q(back, '#cal-ed-allday'), date: $q(back, '#cal-ed-date'), enddate: $q(back, '#cal-ed-enddate'),
+    time: $q(back, '#cal-ed-time'), end: $q(back, '#cal-ed-end'), remind: $q(back, '#cal-ed-remind'), repeat: $q(back, '#cal-ed-repeat'),
+    interval: $q(back, '#cal-ed-interval'), until: $q(back, '#cal-ed-until'), count: $q(back, '#cal-ed-count'),
+    loc: $q(back, '#cal-ed-loc'), body: $q(back, '#cal-ed-body'), cd: $q(back, '#cal-ed-cd')
   };
+  let end24 = false; // the end is 24:00, which a time input cannot show: it shows 23:59 and this flag keeps 24:00 on save
+  const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+  const wdOf = s => U.parseDate(isDay(s) ? s : U.todayStr()).getDay();
+  const allDay = () => !!f.allday.checked && st.type !== 'alert'; // alerts always have a start time
+  const endMode = () => { const r = $q(back, 'input[name="cal-ed-end"]:checked'); return r ? r.value : 'never'; };
+  const setEndMode = m => back.querySelectorAll('input[name="cal-ed-end"]').forEach(r => { r.checked = r.value === m; });
+  const setEnd = m => { end24 = m >= DAY_MIN; f.end.value = end24 ? '23:59' : fmtMin(m); };
+  const endMin = () => (f.end.value === '' ? null : end24 ? DAY_MIN : hmv(f.end.value));
+  const startM = hmv(st.time);
   $q(back, '#cal-ed-t').textContent = ev ? 'Editar evento' : 'Novo evento';
   f.title.value = src.title || '';
-  f.date.value = src.date || U.todayStr();
-  f.time.value = src.time || '';
+  f.date.value = st.date;
+  f.enddate.value = src.endDate || st.date;
+  f.allday.checked = ev ? ev.time == null : false; // an event without a time is all-day
+  f.time.value = st.time;
+  // Fim: the stored end (an old event without one shows start + 30, see App.events.endOf); a new one gets its endTime or start + 60
+  const endV = ev ? hmv(App.events.endOf(ev)) : hmv(src.endTime) != null ? hmv(src.endTime) : startM != null ? Math.min(startM + 60, DAY_MIN) : null;
+  if (endV != null) setEnd(endV);
   f.remind.value = String(st.remind);
   f.repeat.value = st.repeat;
+  f.interval.value = String(+src.interval > 0 ? +src.interval : 1);
+  f.count.value = src.count ? String(src.count) : '';
   f.until.value = src.until || '';
+  setEndMode(src.count ? 'count' : src.until ? 'until' : 'never');
+  f.loc.value = src.location || '';
   f.body.value = src.body || '';
   f.cd.checked = !!src.countdown;
   if (!ev) $q(back, '[data-x="del"]').hidden = true;
@@ -10681,26 +11210,72 @@ function openEditor(id, defaults) {
     p.hidden = !msg; p.textContent = msg || '';
     if (msg) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
   };
-  const sync = () => {
+  const sync = () => { // everything that depends on the type, Dia inteiro, the repeat choice and the weekday toggles
+    const alert = st.type === 'alert', ad = allDay(), rep = f.repeat.value;
+    if (alert) f.allday.checked = false;
+    f.allday.disabled = alert;
     card.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === st.type)));
-    $q(back, '[data-remind-row]').hidden = st.type !== 'alert';
-    $q(back, '[data-until-row]').hidden = !f.repeat.value;
-    $q(back, '[data-req]').textContent = st.type === 'alert' ? '(obrigatório)' : '(opcional)';
+    card.querySelectorAll('[data-color]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === (st.color || ''))));
+    $q(back, '[data-allday-note]').hidden = !alert;
+    $q(back, '[data-remind-row]').hidden = !alert;
+    $q(back, '[data-timed-row]').hidden = ad;
+    $q(back, '[data-enddate-row]').hidden = !ad;
+    $q(back, '[data-date-lbl]').textContent = ad ? 'Data de início' : 'Data';
+    $q(back, '[data-req]').textContent = alert ? '(obrigatório)' : '(opcional)';
+    $q(back, '[data-rec-row]').hidden = !rep;
+    $q(back, '[data-byday-row]').hidden = rep !== 'weekly';
+    $q(back, '[data-unit]').textContent = REPEAT_UNIT[rep] || '';
+    if (rep === 'weekly' && !st.byDay.length) st.byDay = [wdOf(f.date.value)];
+    card.querySelectorAll('[data-wd]').forEach(b => b.setAttribute('aria-pressed', String(st.byDay.includes(+b.dataset.wd))));
+  };
+  const toggleWd = n => {
+    const on = st.byDay.includes(n);
+    if (on && st.byDay.length === 1) return; // a weekly series keeps at least one weekday
+    st.byDay = on ? st.byDay.filter(x => x !== n) : st.byDay.concat(n).sort((a, b) => a - b);
+    sync();
+  };
+  /** moving the start keeps an all-day span and the duration of a timed end; a default weekly weekday follows the start */
+  const onDate = () => {
+    const cur = f.date.value, prev = st.date;
+    if (isDay(cur) && isDay(prev) && cur !== prev) {
+      if (allDay() && isDay(f.enddate.value)) f.enddate.value = U.addDays(f.enddate.value, U.diffDays(prev, cur));
+      if (st.byDay.length === 1 && st.byDay[0] === wdOf(prev)) st.byDay = [wdOf(cur)];
+    }
+    if (isDay(cur)) st.date = cur;
+    err('date', ''); err('enddate', ''); err('until', '');
+    sync();
+  };
+  const onStart = () => {
+    const cur = f.time.value, ps = hmv(st.time), ns = hmv(cur), e = endMin();
+    if (ps != null && ns != null && e != null && ns !== ps) setEnd(clamp(e + ns - ps, 0, DAY_MIN));
+    st.time = cur; err('time', '');
   };
   const save = () => {
-    const title = f.title.value.trim(), date = f.date.value, time = f.time.value, rep = f.repeat.value, until = f.until.value;
+    const title = f.title.value.trim(), date = f.date.value, alert = st.type === 'alert', ad = allDay();
+    const time = ad ? '' : f.time.value, rep = f.repeat.value, mode = endMode();
+    const iv = Number(f.interval.value), cnt = Number(f.count.value), sM = hmv(time), eM = ad ? null : endMin();
     const m = {
       title: title ? '' : 'Informe um título.',
       date: date ? '' : 'Informe a data.',
-      time: st.type === 'alert' && !time ? 'Informe o horário do alerta.' : '',
-      until: rep && until && date && until < date ? 'A data final deve ser igual ou depois da data inicial.' : ''
+      time: alert && !time ? 'Informe o horário do alerta.' : '',
+      end: sM != null && eM != null && eM <= sM ? 'O fim deve ser depois do início.' : '',
+      enddate: ad && isDay(f.enddate.value) && date && f.enddate.value < date ? 'A data de término deve ser igual ou depois da data de início.' : '',
+      interval: rep && !(Number.isInteger(iv) && iv >= 1 && iv <= 99) ? 'Informe um número de 1 a 99.' : '',
+      until: rep && mode === 'until' ? (!f.until.value ? 'Informe a data final da repetição.' : date && f.until.value < date ? 'A data final deve ser igual ou depois da data inicial.' : '') : '',
+      count: rep && mode === 'count' && !(Number.isInteger(cnt) && cnt >= 1 && cnt <= 999) ? 'Informe de 1 a 999 ocorrências.' : ''
     };
-    Object.keys(m).forEach(k => err(k, m[k]));
-    const bad = ['title', 'date', 'time', 'until'].find(k => m[k]);
+    const keys = ['title', 'date', 'time', 'end', 'enddate', 'interval', 'until', 'count'];
+    keys.forEach(k => err(k, m[k]));
+    const bad = keys.find(k => m[k]);
     if (bad) { f[bad].focus(); return; }
     const fields = {
-      type: st.type, title, body: f.body.value, date, time: time || null,
-      remind: st.type === 'alert' ? +f.remind.value : 0, repeat: rep || null, until: rep && until ? until : null, countdown: f.cd.checked
+      type: st.type, title, body: f.body.value, location: f.loc.value.trim(), color: st.color || null,
+      date, time: time || null, endTime: sM == null ? null : fmtMin(eM != null ? eM : Math.min(sM + 60, DAY_MIN)),
+      endDate: ad && isDay(f.enddate.value) && f.enddate.value > date ? f.enddate.value : null,
+      remind: alert ? +f.remind.value : 0, repeat: rep || null, interval: rep ? iv : 1,
+      byDay: rep === 'weekly' ? st.byDay.slice() : null,
+      count: rep && mode === 'count' ? cnt : null, until: rep && mode === 'until' ? f.until.value : null,
+      countdown: f.cd.checked
     };
     if (ev) App.events.update(ev.id, fields); else App.events.create(fields);
     closeEditor();
@@ -10720,7 +11295,13 @@ function openEditor(id, defaults) {
   card.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.type) { st.type = b.dataset.type; sync(); err('time', ''); }
+    if (b.dataset.type) {
+      const wasAllDay = allDay();
+      st.type = b.dataset.type; sync(); err('time', '');
+      if (st.type === 'alert' && wasAllDay) err('allday', 'Alertas precisam de horário.'); // Dia inteiro is dropped for an alert
+    }
+    else if (b.hasAttribute('data-color')) { st.color = b.dataset.color; sync(); }
+    else if (b.hasAttribute('data-wd')) toggleWd(+b.dataset.wd);
     else if (b.dataset.x === 'close' || b.dataset.x === 'cancel') closeEditor();
     else if (b.dataset.x === 'save') save();
     else if (b.dataset.x === 'del') del();
@@ -10731,8 +11312,15 @@ function openEditor(id, defaults) {
     else if (e.key === 'Enter' && e.target.tagName === 'TEXTAREA' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
   });
   f.repeat.addEventListener('change', sync);
-  ['title', 'date', 'time', 'until'].forEach(k => f[k].addEventListener('input', () => err(k, '')));
-  f.date.addEventListener('change', () => err('until', ''));
+  f.allday.addEventListener('change', () => { err('allday', ''); if (allDay() && f.enddate.value < f.date.value) f.enddate.value = f.date.value; sync(); });
+  f.date.addEventListener('input', onDate); f.date.addEventListener('change', onDate);
+  f.time.addEventListener('input', onStart); f.time.addEventListener('change', onStart);
+  f.end.addEventListener('input', () => { end24 = false; err('end', ''); });
+  f.enddate.addEventListener('input', () => err('enddate', ''));
+  f.until.addEventListener('input', () => { setEndMode('until'); err('until', ''); });
+  f.count.addEventListener('input', () => { setEndMode('count'); err('count', ''); });
+  f.interval.addEventListener('input', () => err('interval', ''));
+  f.title.addEventListener('input', () => err('title', ''));
   let downOnBack = false;
   back.addEventListener('mousedown', e => { downOnBack = e.target === back; });
   back.addEventListener('click', e => { if (e.target === back && downOnBack) closeEditor(); downOnBack = false; });
@@ -10796,6 +11384,7 @@ App.ui.registerView('calendar', {
       if (e.key !== 'Escape') return;
       if (bd && bd.active) { e.preventDefault(); bdCancel(); }
       else if (drag && drag.active) { e.preventDefault(); dragCancel(); }
+      else if (crt && crt.active) { e.preventDefault(); createEsc(); }
       else if (pop) { e.preventDefault(); closePop(); }
     });
     if (window.matchMedia) {
