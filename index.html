@@ -335,16 +335,46 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-li-paw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="17.5" cy="10" r="1.8"/><path d="M12 11.5c-3 0-5.5 3-5.5 5.3 0 1.8 1.6 2.4 3 2.1 1-.2 1.6-.5 2.5-.5s1.5.3 2.5.5c1.4.3 3-.3 3-2.1 0-2.3-2.5-5.3-5.5-5.3z"/></symbol>
 </svg>
 
+<style>
+/* v13 3A: barra lateral recolhível (desktop >= 760px). Estado: #app.side-collapsed e #side.collapsed (localStorage mt-side-collapsed). */
+#btn-side-collapse{display:none}
+.side-rail{display:none}
+.side-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@media (min-width:760px){
+  #btn-side-collapse{display:inline-flex;flex:none;margin-right:-6px}
+  @media (prefers-reduced-motion:no-preference){#app.side-anim{transition:grid-template-columns .2s ease}} /* only while toggling, so the detail-panel resize stays immediate */
+  #app.side-collapsed{grid-template-columns:56px 56px minmax(0,1fr)}
+  #side.collapsed .side-head{padding:calc(12px + env(safe-area-inset-top)) 0 8px}
+  #side.collapsed .side-title{justify-content:center}
+  #side.collapsed .brand,#side.collapsed .search-box,#side.collapsed #side-body,#side.collapsed .side-foot{display:none}
+  #side.collapsed .side-rail{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1;min-height:0;overflow:auto;padding:4px 0 12px}
+  .side-rail-item,.side-rail-item:link,.side-rail-item:visited{position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;padding:0;margin:0;border:0;border-radius:var(--radius);background:none;color:var(--mute);text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s}
+  .side-rail-item:hover{background:var(--hover);color:var(--ink)}
+  .side-rail-item.active{background:var(--accent-soft);color:var(--accent)}
+  .side-rail-item:focus-visible,#btn-side-collapse:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .side-rail-item .ic{width:20px;height:20px}
+  .side-rail-item .sb-ico{width:20px;height:20px;margin:0}
+  .side-rail-item .sb-dot{width:10px;height:10px;margin:0}
+  .side-rail-sep{flex:none;width:28px;height:1px;margin:6px 0;background:var(--line)}
+}
+@media (min-width:1100px){
+  #app.side-collapsed.has-detail{grid-template-columns:56px 56px minmax(0,1fr) 6px var(--detail-w,380px)}
+}
+</style>
 <div id="app" class="app" hidden>
   <aside id="side" class="side" aria-label="Listas">
     <div class="side-head">
-      <div class="brand">Minhas Tarefas</div>
+      <div class="side-title">
+        <div class="brand">Minhas Tarefas</div>
+        <button id="btn-side-collapse" class="btn icon ghost" type="button" aria-label="Recolher barra lateral" aria-expanded="true" aria-controls="side" title="Recolher barra lateral"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      </div>
       <label class="search-box">
         <span class="sr-only">Buscar tarefas</span>
         <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
         <input id="side-search" type="search" placeholder="Buscar tarefas" autocomplete="off" enterkeyhint="search">
       </label>
     </div>
+    <nav id="side-rail" class="side-rail" aria-label="Listas (barra recolhida)"></nav>
     <div id="side-body"></div>
     <div class="side-foot">
       <div id="side-account" class="side-account" hidden>
@@ -488,7 +518,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5] };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24 };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -6414,9 +6444,6 @@ select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:
   .tb-ico{display:inline-grid;place-items:center;flex:none;width:28px;height:28px}
   .tb-ico[hidden]{display:none}
   .tb-ico .sb-ico{width:24px;height:24px;margin:0}.tb-ico span.sb-ico .ic{width:20px;height:20px}.tb-ico .sb-dot{margin:0;width:12px;height:12px}
-  .app.side-off{grid-template-columns:56px 0 minmax(0,1fr)}
-  .app.side-off.has-detail{grid-template-columns:56px 0 minmax(0,1fr) 6px var(--detail-w,380px);grid-template-areas:"rail side main split detail"}
-  .app.side-off .side{visibility:hidden;border-right:0;overflow:hidden}
   .sort-btn .sm{display:none}
   .sort-btn{min-height:36px;width:36px;padding:0}
   .app:has(#view-list:not([hidden])) #btn-bell,.app:has(#view-list:not([hidden])) .kb-btn{width:36px;min-height:36px}
@@ -6973,6 +7000,55 @@ let sbDrag = null;
 let sbSig = '', sbForce = false, sbFocus = null;
 const sbRedraw = focusSel => { sbForce = true; sbFocus = focusSel || null; ui.render(); };
 
+/* v13 3A: barra lateral recolhível (desktop >= 760 px). O estado fica em #side.collapsed e #app.side-collapsed (CSS no 10-shell) e em
+   localStorage "mt-side-collapsed" ("1"/"0"). A barra recolhida (#side-rail) é desenhada por sidebarRender junto com a lista completa. */
+const SIDE_KEY = 'mt-side-collapsed';
+const sideEl = () => document.getElementById('side');
+const sideIsCollapsed = () => { const s = sideEl(); return !!s && s.classList.contains('collapsed'); };
+const sideDesktop = () => !!(window.matchMedia && window.matchMedia('(min-width: 760px)').matches);
+/** the sidebar width in px as laid out on desktop: 56 collapsed, 260 expanded */
+const sideWidth = () => sideIsCollapsed() ? 56 : 260;
+function syncSideBtns() {
+  const on = sideIsCollapsed();
+  const c = document.getElementById('btn-side-collapse');
+  if (c) {
+    const label = on ? 'Expandir barra lateral' : 'Recolher barra lateral';
+    c.setAttribute('aria-label', label); c.title = label; c.setAttribute('aria-expanded', String(!on));
+    const u = c.querySelector('use'); if (u) u.setAttribute('href', on ? '#i-chevron-right' : '#i-chevron-left');
+  }
+  const t = document.getElementById('btn-side-toggle'); // v9 ☰ button in the top bar (>= 1100 px): same state
+  if (t) { t.setAttribute('aria-pressed', String(on)); t.setAttribute('aria-label', on ? 'Expandir a barra lateral' : 'Recolher a barra lateral'); }
+}
+function setSideCollapsed(on, save) {
+  const s = sideEl(), a = document.getElementById('app');
+  if (s) s.classList.toggle('collapsed', on);
+  if (a) {
+    if (save) { a.classList.add('side-anim'); clearTimeout(setSideCollapsed.t); setSideCollapsed.t = setTimeout(() => a.classList.remove('side-anim'), 300); }
+    a.classList.toggle('side-collapsed', on);
+  }
+  syncSideBtns();
+  if (save) { try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } }
+}
+(function initSide() {
+  let on = false;
+  try {
+    const cur = localStorage.getItem(SIDE_KEY);
+    if (cur === '1' || cur === '0') on = cur === '1';
+    else if (localStorage.getItem('mt-side-off') === '1') { on = true; localStorage.setItem(SIDE_KEY, '1'); } // v9 "hide" mode became "collapse to icons"
+    localStorage.removeItem('mt-side-off');
+  } catch (e) { /* ignore */ }
+  setSideCollapsed(on, false);
+  const b = document.getElementById('btn-side-collapse');
+  if (b) b.addEventListener('click', () => setSideCollapsed(!sideIsCollapsed(), true));
+  document.addEventListener('keydown', e => { // "[" toggles (not while typing, in a dialog or with the help open)
+    if (e.key !== '[' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || isTyping(e.target) || !sideDesktop()) return;
+    const dlg = document.getElementById('dialog');
+    if ((dlg && !dlg.hidden && dlg.childNodes.length) || document.querySelector('.kb-help-host')) return;
+    e.preventDefault();
+    setSideCollapsed(!sideIsCollapsed(), true);
+  });
+})();
+
 const inlineInput = (value, ph, onSave, onCancel) => {
   const i = h('input', 'sb-input', null, { type: 'text', placeholder: ph, maxlength: '60', 'aria-label': ph, autocomplete: 'off' });
   i.value = value;
@@ -7149,6 +7225,35 @@ function startSbDrag(root, row, x, y, pointerId) {
   update();
 }
 
+/** v13 3A: the collapsed bar (#side-rail): one icon per smart list, per list (folders flattened), per filter, plus tags; hidden by CSS while expanded */
+function railRender(c, lists, filters, fcnt, tags, cur) {
+  const rail = document.getElementById('side-rail');
+  if (!rail) return;
+  rail.textContent = '';
+  const item = (hash, icon, name, count) => {
+    const el = h('a', 'side-rail-item' + (hash === cur ? ' active' : ''), icon, { href: hash, 'aria-label': name, title: count > 0 ? name + ' · ' + count : name });
+    if (hash === cur) el.setAttribute('aria-current', 'page');
+    el.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault(); ui.navigate(hash);
+    });
+    return el;
+  };
+  const sep = () => h('div', 'side-rail-sep', null, { role: 'separator' });
+  App.SMART.forEach(sm => rail.append(item(ui.hashFor({ smart: sm.id }), ico(sm.icon), sm.name, c[sm.id] || 0)));
+  const ordered = [];
+  L.top().forEach(x => { if (x.type === 'folder') x.lists.forEach(l => ordered.push(l)); else ordered.push(x.rec); });
+  if (ordered.length) rail.append(sep());
+  ordered.forEach(l => rail.append(item(ui.hashFor({ listId: l.id }), ui.listMark(l), l.name, c[l.id] || 0)));
+  if (filters.length) rail.append(sep());
+  filters.forEach(f => { const ic = ico('filter'); ic.style.color = f.color; rail.append(item(filterHash(f.id), ic, f.name, fcnt[f.id] || 0)); });
+  if (tags.length) { // tags need the full sidebar: this icon expands it
+    rail.append(sep());
+    const tb = h('button', 'side-rail-item', ico('tag'), { type: 'button', 'aria-label': 'Etiquetas', title: 'Etiquetas (' + tags.length + ')' });
+    tb.addEventListener('click', () => { setSideCollapsed(false, true); const ts = document.querySelectorAll('#side-body .sb-toggle'); if (ts.length) ts[ts.length - 1].focus(); });
+    rail.append(tb);
+  }
+}
 function sidebarRender(root) {
   if (sbDrag) return; // never rebuild the rows under a drag in progress
   bindSidebar(root);
@@ -7341,6 +7446,7 @@ function sidebarRender(root) {
     root.append(g);
   }
 
+  railRender(c, lists, filters, fcnt, tags, cur);
   root.scrollTop = top;
   if (sbFocus) { const f = root.querySelector(sbFocus); if (f) { f.focus(); if (f.select) f.select(); } sbFocus = null; }
 }
@@ -9072,7 +9178,7 @@ const SHORTCUTS = [
     [['O'], 'Abrir a página inteira da nota selecionada'], [['Duplo clique'], 'Abrir a página inteira da nota'],
     [['Abrir página'], 'Botão no painel da nota']]],
   ['Geral', [
-    [['N'], 'Adicionar tarefa (foca a barra de cima)'], [['/'], 'Buscar'], [['?'], 'Mostrar / ocultar esta ajuda'],
+    [['N'], 'Adicionar tarefa (foca a barra de cima)'], [['/'], 'Buscar'], [['['], 'Recolher / expandir a barra lateral'], [['?'], 'Mostrar / ocultar esta ajuda'],
     [['Mouse'], 'Arraste a alça ≡: entre linhas vira irmã; arrastar um pouco à DIREITA (24 px por nível) vira subtarefa, à esquerda sobe um nível; no meio de uma linha também vira subtarefa'],
     [['Clique direito'], 'Adicionar subtarefa, Vincular tarefa pai…, Desvincular']]]
 ];
@@ -9159,13 +9265,10 @@ const view = {
     { // v9 (desktop): ☰ collapses the sidebar, the list icon sits left of the title (the print's header)
       const tb = document.getElementById('topbar'), t1 = document.getElementById('view-title');
       if (tb && t1) {
-        const st = h('button', 'btn icon ghost side-toggle', ico('menu'), { type: 'button', id: 'btn-side-toggle', 'aria-label': 'Recolher a barra lateral', 'aria-pressed': 'false', title: 'Recolher / mostrar a barra lateral' });
-        const app = document.getElementById('app');
-        const apply = off => { if (app) app.classList.toggle('side-off', off); st.setAttribute('aria-pressed', String(off)); st.setAttribute('aria-label', off ? 'Mostrar a barra lateral' : 'Recolher a barra lateral'); };
-        st.addEventListener('click', () => { const off = !(app && app.classList.contains('side-off')); apply(off); try { localStorage.setItem('mt-side-off', off ? '1' : '0'); } catch (e) { /* ignore */ } });
-        try { if (localStorage.getItem('mt-side-off') === '1') apply(true); } catch (e) { /* ignore */ }
+        const st = h('button', 'btn icon ghost side-toggle', ico('menu'), { type: 'button', id: 'btn-side-toggle', 'aria-label': 'Recolher a barra lateral', 'aria-pressed': 'false', title: 'Recolher / expandir a barra lateral ([)' });
+        st.addEventListener('click', () => setSideCollapsed(!sideIsCollapsed(), true)); // v13: the ☰ button collapses to icons (no more fully hidden mode)
         TBI = h('span', 'tb-ico', null, { 'aria-hidden': 'true' }); TBI.hidden = true;
-        tb.insertBefore(st, t1); tb.insertBefore(TBI, t1);
+        tb.insertBefore(st, t1); tb.insertBefore(TBI, t1); syncSideBtns();
       }
     }
     NP = buildNotePage();
@@ -10040,7 +10143,7 @@ ui.setDetailHandler({
   const saveW = w => { try { localStorage.setItem(DS.key, String(w)); } catch (e) { /* private mode: kept for this visit only */ } };
   /** the widest the panel may be: the list keeps at least `listMin` px (rail + sidebar + divider are subtracted) */
   const upper = () => {
-    const sideW = app && app.classList.contains('side-off') ? 0 : 260;
+    const sideW = sideWidth();
     const room = window.innerWidth - 56 - sideW - 6 - DS.listMin; // the window, not #app (hidden while the page boots)
     return Math.max(DS.min, Math.min(DS.max, Math.floor(room)));
   };
@@ -10054,7 +10157,7 @@ ui.setDetailHandler({
   };
   apply(cur, false);
   window.addEventListener('resize', () => apply(cur, false));
-  if (app && window.MutationObserver) new MutationObserver(() => apply(cur, false)).observe(app, { attributes: true, attributeFilter: ['class'] }); // sidebar shown / hidden changes the room
+  if (app && window.MutationObserver) new MutationObserver(() => apply(cur, false)).observe(app, { attributes: true, attributeFilter: ['class'] }); // sidebar collapsed / expanded changes the room
   if (split) {
     let drag = null;
     split.addEventListener('pointerdown', e => {
@@ -10293,9 +10396,37 @@ body.cal-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .cal-hg-body{position:relative}
 .cal-hg-hours{position:sticky;left:0;z-index:4;background:var(--bg);height:100%}
 .cal-hg-hours span{position:absolute;right:8px;transform:translateY(-50%);font-size:11px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.cal-hg-hours span.edge{transform:none}
+/* v13 collapsed hour bars: full width, overlay the top/bottom of the body (the columns keep room for them) */
+.cal-hgb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:28px;padding:0 10px;border:0;background:var(--hover);color:var(--mute);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
+.cal-hgb:hover{color:var(--ink)}
+.cal-hgb:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cal-hgb-top{position:absolute;left:0;right:0;top:0;z-index:5;border-bottom:1px solid var(--line)}
+.cal-hgb-bottom{position:absolute;left:0;right:0;bottom:0;z-index:5;border-top:1px solid var(--line)}
+.cal-hgb-c{display:inline-flex}
+.cal-hgb-c .ic{width:14px;height:14px}
+.cal-hgb-top .cal-hgb-c{transform:rotate(180deg)}
+.cal-hgb[aria-expanded=true] .cal-hgb-c{transform:rotate(180deg)}
+.cal-hgb-top[aria-expanded=true] .cal-hgb-c{transform:none}
+.cal-hgb-n{font-weight:500}
+.cal-md .cal-hgb{position:relative;top:auto;bottom:auto;height:auto;min-height:44px;width:auto}
+.cal-hrs.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.cal-hrs.on[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+/* popover "Mostrar horas" (fixed; bottom sheet on mobile) */
+.cal-hpop{position:fixed;z-index:60;width:300px;max-width:calc(100vw - 16px);padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.cal-hpop.sheet{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;border-radius:16px 16px 0 0;padding:16px 18px calc(16px + env(safe-area-inset-bottom))}
+.cal-hpop-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cal-hpop-h h2{font-size:15px;margin:0}
+.cal-hpop-t{margin:6px 0 12px;font-size:13px;color:var(--mute)}
+.cal-hpop-f{display:flex;align-items:flex-end;gap:10px}
+.cal-hpop-l{display:flex;flex-direction:column;gap:4px;flex:1;font-size:12px;font-weight:600;color:var(--mute)}
+.cal-hpop-l select{min-height:40px;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:0 8px}
+.cal-hpop-dash{padding-bottom:10px;color:var(--mute)}
+.cal-hpop-a{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.cal-hpop-a .btn{min-height:40px}
 .cal-hg-col{position:relative;border-left:1px solid var(--line);min-width:0;cursor:cell;
   background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(color-mix(in srgb,var(--line) 45%,transparent) 1px,transparent 1px);
-  background-size:100% 48px,100% 24px;background-position:0 0,0 0}
+  background-size:100% var(--hpx,48px),100% calc(var(--hpx,48px) / 2);background-position:0 var(--off,0px),0 var(--off,0px)}
 .cal-hg-col.today{background-color:color-mix(in srgb,var(--accent) 5%,var(--bg))}
 .cal-now{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--danger);z-index:3;pointer-events:none}
 .cal-now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
@@ -10452,7 +10583,77 @@ const monthGrid = d => {
 };
 const weekDays = d => { const s = U.startOfWeek(d); return Array.from({ length: 7 }, (_, i) => U.addDays(s, i)); };
 /* hour grid math: 48 px / hour, 15-min snap */
-const HOUR_H = 48, PPM = HOUR_H / 60, SNAP = 15, DEF_DUR = 30, DAY_MIN = 1440;
+const HOUR_H = 48, PPM = HOUR_H / 60, SNAP = 15, DEF_DUR = 30, DAY_MIN = 1440, BAR_H = 28;
+/* v13 faixa de horas visíveis: settings hourStart/hourEnd (whole hours). The collapsed bars expand hidden hours for this session only. */
+let hourPx = HOUR_H; // px per hour of the last paint: fitted to the grid height while a range is set
+const hgExp = { top: false, bottom: false };
+const normHours = (s, e) => (Number.isInteger(+s) && Number.isInteger(+e) && +s >= 0 && +e <= 24 && +e - +s >= 2 ? [+s, +e] : null);
+/** the range in use: set = saved [start, end]; h0/h1 = hours drawn (a bar expanded shows the hidden part); off = px of the top bar */
+function hourRange() {
+  const v = normHours(App.store.settings().hourStart, App.store.settings().hourEnd) || [0, 24];
+  const barTop = v[0] > 0, barBot = v[1] < 24;
+  const h0 = hgExp.top ? 0 : v[0], h1 = hgExp.bottom ? 24 : v[1];
+  return { set: v, active: barTop || barBot, barTop, barBot, expTop: hgExp.top, expBot: hgExp.bottom, h0, h1, vis: h1 - h0,
+    off: barTop ? BAR_H : 0, bars: (barTop ? 1 : 0) + (barBot ? 1 : 0) };
+}
+/** px from the top of a column to minute m (the same for the hour labels, blocks, now line, drags) */
+const yPx = m => { const r = hourRange(); return r.off + (m - r.h0 * 60) * hourPx / 60; };
+/** minute at px py from the top of a column (fractional) */
+const minAtPx = py => { const r = hourRange(); return (py - r.off) * 60 / hourPx + r.h0 * 60; };
+/** minute clamped into the drawn hours so that an item of `dur` minutes still ends inside them */
+const clampMin = (m, dur) => { const r = hourRange(); return Math.max(r.h0 * 60, Math.min(m, Math.max(r.h0 * 60, r.h1 * 60 - (dur || 0)))); };
+/** the part of [s, e) that is drawn, or null when it is fully hidden */
+const clip = (s, e) => { const r = hourRange(), a = Math.max(s, r.h0 * 60), b = Math.min(e, r.h1 * 60); return b > a ? [a, b] : null; };
+const ppm = () => hourPx / 60;
+/** hour height that fills `avail` px with the drawn hours (never below the default HOUR_H) */
+function fitPx(avail) { const r = hourRange(); return r.active ? Math.max(HOUR_H, Math.floor((avail - r.bars * BAR_H) / r.vis)) : HOUR_H; }
+function placeBlk(b, s, d) {
+  const c = clip(s, s + d);
+  if (!c) { b.style.display = 'none'; return; }
+  b.style.display = ''; b.style.top = r2(yPx(c[0])) + 'px'; b.style.height = r2((c[1] - c[0]) * ppm()) + 'px';
+}
+function placeNow(n) {
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), r = hourRange();
+  n.style.top = r2(yPx(m)) + 'px'; n.hidden = m < r.h0 * 60 || m >= r.h1 * 60;
+}
+/** hidden timed items that start in the collapsed part, over the given days (0 when the bar is expanded or absent) */
+function hiddenCount(days, map, side, r) {
+  if (side === 'top' ? !r.barTop || r.expTop : !r.barBot || r.expBot) return 0;
+  const lim = side === 'top' ? r.set[0] * 60 : r.set[1] * 60;
+  let n = 0;
+  days.forEach(d => dayBlocks(map.get(d) || EMPTY, d).forEach(it => { if (side === 'top' ? it.start < lim : it.start >= lim) n++; }));
+  return n;
+}
+/** collapsed bar "00–07" / "20–24" with chevron and item count; md = inside the mobile list */
+function hgBarHTML(side, count, r, md) {
+  const exp = side === 'top' ? r.expTop : r.expBot, lab = side === 'top' ? '00–' + pad(r.set[0]) : pad(r.set[1]) + '–24';
+  return '<button type="button" class="cal-hgb cal-hgb-' + side + (md ? ' cal-md-hgb' : '') + '" data-hgbar="' + side + '" aria-expanded="' + exp + '" aria-label="' +
+    (exp ? 'Recolher ' : 'Mostrar ') + lab + '"><span class="cal-hgb-c">' + U.icon('chevron-down') + '</span><span>' + lab + '</span>' +
+    (count && !exp ? '<span class="cal-hgb-n">· ' + count + ' ' + U.pluralize(count, 'item', 'itens') + '</span>' : '') + '</button>';
+}
+function toggleBar(side) { hgExp[side] = !hgExp[side]; }
+function hgReset() { hgExp.top = false; hgExp.bottom = false; }
+if (typeof window.addEventListener === 'function') window.addEventListener('hashchange', hgReset); // bars expand for this session only: a route change collapses them again
+/** Horas visíveis button: pressed + accent tint while a range is active */
+function syncHrsBtn(root) { const b = root && root.querySelector('[data-hrs]'); if (!b) return; const r = hourRange(); b.setAttribute('aria-pressed', String(r.active)); b.classList.toggle('on', r.active); }
+/** true when the grid in host no longer fills its box at the current hour height (window resized while a range is set) */
+function needsRefit(host) {
+  if (!hourRange().active) return false;
+  const sc = host && host.querySelector('.cal-hg-scroll'), top = host && host.querySelector('.cal-hg-top');
+  return !!sc && sc.clientHeight > 0 && fitPx(sc.clientHeight - (top ? top.offsetHeight : 0)) !== hourPx;
+}
+/** renders the hour grid into host (wrap optional). With a range the hour height is fitted to the measured scroll box (at most two passes) */
+function paintGrid(host, days, map, wrap) {
+  if (!hourRange().active) hourPx = HOUR_H;
+  for (let pass = 0; pass < 2; pass++) {
+    host.innerHTML = wrap ? wrap(gridHTML(days, map)) : gridHTML(days, map);
+    const sc = host.querySelector('.cal-hg-scroll'), top = host.querySelector('.cal-hg-top');
+    if (!hourRange().active || !sc) break;
+    const fit = fitPx(sc.clientHeight - (top ? top.offsetHeight : 0));
+    if (fit === hourPx) break;
+    hourPx = fit;
+  }
+}
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Math.min(DAY_MIN - 1, (+m[1]) * 60 + (+m[2])) : null; };
 const fmtMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 /** like toMin, but '24:00' (end of day) is allowed: minutes 0..1440 or null */
@@ -10634,15 +10835,18 @@ function mobileDayHTML(date, map) {
   }).join('') + '</div>';
   const x = map.get(date) || EMPTY, blocks = dayBlocks(x, date), free = App.sched.free(date), isT = date === today;
   const untimed = x.t.filter(t => toMin(t.time) == null).map(chip).concat(x.e.filter(o => toMin(o.time) == null).map(o => evChip(o, date))).join('');
-  let rows = '';
-  for (let h = 0; h < 24; h++) {
-    const hb = blocks.filter(b => Math.floor(b.start / 60) === h), hf = free.filter(w => Math.floor(w.s / 60) === h);
+  const r = hourRange();
+  let rows = r.barTop ? hgBarHTML('top', hiddenCount([date], map, 'top', r), r, true) : '';
+  for (let h = r.h0; h < r.h1; h++) {
+    // a block that starts above the drawn hours shows in the first row, clipped in the label only by its real times
+    const hb = blocks.filter(b => Math.floor(b.start / 60) === h || (h === r.h0 && b.start < h * 60 && b.end > h * 60)), hf = free.filter(w => Math.floor(w.s / 60) === h);
     rows += '<div class="cal-md-r" data-hour="' + h + '" data-min="' + (h * 60) + '">' + (isT && nowM >= h * 60 && nowM < h * 60 + 60 ? '<i class="cal-md-now" aria-label="Agora"></i>' : '') +
       '<span class="cal-md-t">' + pad(h) + ':00</span><div class="cal-md-s">' + hb.map(mdBlockHTML).join('') +
       hf.map(w => '<button type="button" class="cal-md-free" data-free="' + w.s + '" data-date="' + date + '">Livre ' + fmtMin(w.s) + '–' + fmtMin(w.e) + ' · encaixar</button>').join('') +
       '</div></div>';
   }
-  const rail = '<nav class="cal-md-rail" aria-label="Ir para o horário">' + MD_RAIL.map(h => '<button type="button" data-jump="' + h + '">' + pad(h) + '</button>').join('') + '</nav>';
+  if (r.barBot) rows += hgBarHTML('bottom', hiddenCount([date], map, 'bottom', r), r, true);
+  const rail = '<nav class="cal-md-rail" aria-label="Ir para o horário">' + MD_RAIL.filter(h => h >= r.h0 && h < r.h1).map(h => '<button type="button" data-jump="' + h + '">' + pad(h) + '</button>').join('') + '</nav>';
   return '<div class="cal-md">' + strip + '<div class="cal-md-un" aria-label="Sem horário">' + untimed + '<button type="button" class="cal-md-add" data-md-add="' + date + '">+ Nova tarefa</button></div>' +
     '<div class="cal-md-body"><div class="cal-md-list" data-date="' + date + '">' + rows + '</div>' + rail + '</div></div>';
 }
@@ -10701,8 +10905,10 @@ function dayBlocks(x, date) {
   return layoutBlocks(items);
 }
 function blockHTML(it) {
+  const cut = clip(it.start, it.end);
+  if (!cut) return ''; // fully outside the drawn hours: counted on the bar instead
   const w = 100 / it.cols, left = it.col * w, last = it.col + 1 === it.cols;
-  const geo = 'top:' + r2(it.start * PPM) + 'px;height:' + r2(it.dur * PPM) + 'px;left:calc(' + r2(left) + '% + 1px);width:calc(' + r2(w) + '% - ' + (last ? 6 : 2) + 'px)';
+  const geo = 'top:' + r2(yPx(cut[0])) + 'px;height:' + r2((cut[1] - cut[0]) * ppm()) + 'px;left:calc(' + r2(left) + '% + 1px);width:calc(' + r2(w) + '% - ' + (last ? 6 : 2) + 'px)';
   const when = fmtMin(it.start) + '–' + fmtMin(it.end), sm = it.dur <= 30 ? ' sm' : '';
   if (it.kind === 'x') return App.icsBlock(it.o, geo, when, sm);
   if (it.kind === 't') {
@@ -10719,10 +10925,15 @@ function blockHTML(it) {
     (loc && it.dur >= 60 ? '<span class="cal-bl">' + esc(loc) + '</span>' : '') + (e.repeat ? '' : '<span class="cal-rs" aria-hidden="true"></span>') + '</div>';
 }
 function gridHTML(days, map) {
-  const today = U.todayStr(), n = days.length, nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  const today = U.todayStr(), n = days.length, nowM = new Date().getHours() * 60 + new Date().getMinutes(), r = hourRange();
   let hh = '<div class="cal-hg-corner"></div>', ad = '<div class="cal-hg-corner cal-hg-adl"><span>dia todo</span></div>', body = '<div class="cal-hg-hours" aria-hidden="true">';
-  for (let h = 1; h < 24; h++) body += '<span style="top:' + (h * HOUR_H) + 'px">' + pad(h) + ':00</span>';
+  for (let h = Math.max(1, r.h0); h < r.h1; h++) { // the hour labels of the drawn hours (00:00 is not labelled, as before)
+    const edge = h === r.h0 && r.h0 > 0;
+    body += '<span' + (edge ? ' class="edge"' : '') + ' style="top:' + r2(yPx(h * 60) + (edge ? 2 : 0)) + 'px">' + pad(h) + ':00</span>';
+  }
   body += '</div>';
+  if (r.barTop) body += hgBarHTML('top', hiddenCount(days, map, 'top', r), r);
+  if (r.barBot) body += hgBarHTML('bottom', hiddenCount(days, map, 'bottom', r), r);
   days.forEach(d => {
     const dt = U.parseDate(d), x = map.get(d) || EMPTY, isT = d === today;
     hh += '<div class="cal-hg-h' + (isT ? ' today' : '') + '"><button type="button" class="cal-hg-hb" data-goday="' + d + '" aria-label="Abrir ' + esc(dayLabel(d)) + '"><span class="cal-wd">' +
@@ -10730,24 +10941,24 @@ function gridHTML(days, map) {
     const untimedT = x.t.filter(t => toMin(t.time) == null), untimedE = x.e.filter(o => toMin(o.time) == null);
     ad += '<div class="cal-hg-ad' + (isT ? ' today' : '') + '" data-date="' + d + '">' + untimedE.map(o => evChip(o, d)).join('') + (App.icsAllDay ? App.icsAllDay(d) : '') + untimedT.map(chip).join('') + '</div>';
     body += '<div class="cal-hg-col' + (isT ? ' today' : '') + '" data-date="' + d + '" aria-label="' + esc(dayLabel(d)) + '">' + offHTML(d) + dayBlocks(x, d).map(blockHTML).join('') +
-      (isT ? '<i class="cal-now" style="top:' + r2(nowM * PPM) + 'px"></i>' : '') + '</div>';
+      (isT ? '<i class="cal-now" style="top:' + r2(yPx(nowM)) + 'px"' + (nowM < r.h0 * 60 || nowM >= r.h1 * 60 ? ' hidden' : '') + '></i>' : '') + '</div>';
   });
-  return '<div class="cal-hg cal-hg-' + (n === 1 ? 'day' : 'week') + '"><div class="cal-hg-scroll"><div class="cal-hg-in" style="--n:' + n + '">' +
+  return '<div class="cal-hg cal-hg-' + (n === 1 ? 'day' : 'week') + '" style="--hpx:' + hourPx + 'px;--off:' + r.off + 'px"><div class="cal-hg-scroll"><div class="cal-hg-in" style="--n:' + n + '">' +
     '<div class="cal-hg-top"><div class="cal-hg-row">' + hh + '</div><div class="cal-hg-row cal-hg-allday">' + ad + '</div></div>' +
-    '<div class="cal-hg-row cal-hg-body" style="height:' + (24 * HOUR_H) + 'px">' + body + '</div></div></div></div>';
+    '<div class="cal-hg-row cal-hg-body" style="height:' + (r.off + r.vis * hourPx + (r.barBot ? BAR_H : 0)) + 'px">' + body + '</div></div></div></div>';
 }
 const gridMode = () => mode === 'day' || (mode === 'week' && !App.ui.isMobile());
 function updateNow() {
   if (!el) return;
   const n = el.querySelector('.cal-now');
-  if (n) { const d = new Date(); n.style.top = r2((d.getHours() * 60 + d.getMinutes()) * PPM) + 'px'; }
+  if (n) placeNow(n);
 }
 function scrollGrid() {
   const sc = el && el.querySelector('.cal-hg-scroll');
   if (!sc) return;
   const today = U.todayStr(), vis = Array.from(el.querySelectorAll('.cal-hg-col')).some(c => c.dataset.date === today);
   const d = new Date(), nowM = d.getHours() * 60 + d.getMinutes();
-  sc.scrollTop = Math.max(0, (vis ? Math.max(nowM - 90, 0) : 7 * 60) * PPM);
+  sc.scrollTop = Math.max(0, yPx(Math.max(vis ? Math.max(nowM - 90, 0) : 7 * 60, hourRange().h0 * 60)));
 }
 
 /* ---------------- render ---------------- */
@@ -10762,11 +10973,13 @@ function build(force) {
   const map = dayMap(span[0], span[span.length - 1]);
   const old = el.querySelector('.cal-hg-scroll'), keep = old ? [old.scrollTop, old.scrollLeft] : null;
   el.classList.toggle('cal-fit', grid);
-  el.innerHTML = '<div class="cal-root">' + (mobile ? mbarHTML() : '') +
-    (listDay ? mobileDayHTML(cursor, map) : grid ? gridHTML(days, map) : mode === 'week' ? weekHTML(map) : mobile ? mobileMonthHTML(map) : monthHTML(map)) + '</div>';
-  if (listDay && scrollTo) { // after a day change: start at the current hour (today) or at 07:00
-    const today = U.todayStr(), h = cursor === today ? Math.max(0, new Date().getHours() - 1) : 7;
-    jumpHour(h);
+  if (grid) paintGrid(el, days, map, h => '<div class="cal-root">' + h + '</div>');
+  else el.innerHTML = '<div class="cal-root">' + (mobile ? mbarHTML() : '') +
+    (listDay ? mobileDayHTML(cursor, map) : mode === 'week' ? weekHTML(map) : mobile ? mobileMonthHTML(map) : monthHTML(map)) + '</div>';
+  syncHrsBtn(ctl);
+  if (listDay && scrollTo) { // after a day change: start at the current hour (today) or at 07:00, inside the drawn hours
+    const today = U.todayStr(), r = hourRange(), want = cursor === today ? Math.max(0, new Date().getHours() - 1) : 7;
+    jumpHour(Math.min(Math.max(want, r.h0), r.h1 - 1));
     scrollTo = false;
   }
   if (grid) {
@@ -10944,7 +11157,7 @@ function dragEnd() {
   noClick = true; setTimeout(() => { noClick = false; }, 60);
   const date = d.over && d.over.dataset.date;
   let slot = null; // dropped on an hour-grid column: also sets the time
-  if (d.over && d.over.classList.contains('cal-hg-col') && d.cy != null) slot = fmtMin(clamp(Math.floor((d.cy - d.over.getBoundingClientRect().top) / PPM / SNAP) * SNAP, 0, DAY_MIN - SNAP));
+  if (d.over && d.over.classList.contains('cal-hg-col') && d.cy != null) slot = fmtMin(clampMin(Math.floor(minAtPx(d.cy - d.over.getBoundingClientRect().top) / SNAP) * SNAP, SNAP));
   const untime = !!(d.over && d.over.classList.contains('cal-hg-ad')); // "dia todo" row: keep the date, drop the time
   if (d.eid) {
     const ev = App.store.get(d.eid), f = {};
@@ -11017,10 +11230,10 @@ function bdMove(e) {
   const dy = (e.clientY - bd.y) + (bd.sc.scrollTop - bd.sy);
   const b = bd.blk;
   if (bd.rs) {
-    bd.nd = clamp(snap(bd.d + dy / PPM), SNAP, DAY_MIN - bd.s);
-    b.style.height = r2(bd.nd * PPM) + 'px';
+    bd.nd = clamp(snap(bd.d + dy / ppm()), SNAP, Math.max(SNAP, hourRange().h1 * 60 - bd.s));
+    placeBlk(b, bd.s, bd.nd);
   } else {
-    bd.ns = clamp(snap(bd.s + dy / PPM), 0, DAY_MIN - bd.d);
+    bd.ns = clampMin(snap(bd.s + dy / ppm()), bd.d);
     const h = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
     const c = h && h.closest ? h.closest('.cal-hg-col') : null, ad = h && h.closest ? h.closest('.cal-hg-ad') : null;
     bd.untime = !!(ad && bd.grid.contains(ad) && !c);
@@ -11030,7 +11243,7 @@ function bdMove(e) {
     const nc = c && bd.grid.contains(c) ? c : ad && bd.grid.contains(ad) ? null : bd.col;
     bd.ndate = nc ? nc.dataset.date : ad ? ad.dataset.date : bd.date;
     if (nc && nc !== b.parentNode) { nc.appendChild(b); b.style.left = '1px'; b.style.width = 'calc(100% - 6px)'; }
-    b.style.top = r2(bd.ns * PPM) + 'px';
+    placeBlk(b, bd.ns, bd.d);
     b.style.opacity = bd.untime ? '.45' : '';
   }
   const t = b.querySelector('.cal-bt');
@@ -11091,7 +11304,7 @@ function bdEnd() {
  * from the 15-min snap of the press to the snap under the pointer; the release opens the editor. A smaller move stays a click
  * (quick add). Escape during the drag drops the ghost; the release then does nothing and its click is swallowed. */
 let crt = null; // {col, date, sy, a, c, lo, hi, active, cancelled, ghost}
-const colMin = (col, y) => clamp(snap((y - col.getBoundingClientRect().top) / PPM), 0, DAY_MIN);
+const colMin = (col, y) => clampMin(snap(minAtPx(y - col.getBoundingClientRect().top)), 0);
 function createDown(e, col) {
   if (crt || e.pointerType !== 'mouse' || e.button !== 0) return;
   crt = { col, date: col.dataset.date, sy: e.clientY, a: colMin(col, e.clientY), c: null, lo: 0, hi: 0, active: false, cancelled: false, ghost: null };
@@ -11102,7 +11315,8 @@ function createDown(e, col) {
 /** [lo, hi] of the ghost: at least one 15-min step, kept inside the day */
 function createRange() {
   let lo = Math.min(crt.a, crt.c), hi = Math.max(crt.a, crt.c);
-  if (hi - lo < SNAP) { if (hi + SNAP <= DAY_MIN) hi = lo + SNAP; else lo = hi - SNAP; }
+  const top = hourRange().h1 * 60;
+  if (hi - lo < SNAP) { if (hi + SNAP <= top) hi = lo + SNAP; else lo = hi - SNAP; }
   crt.lo = lo; crt.hi = hi;
 }
 function createMove(e) {
@@ -11119,8 +11333,8 @@ function createMove(e) {
   if (crt.cancelled) return;
   crt.c = colMin(crt.col, e.clientY);
   createRange();
-  crt.ghost.style.top = r2(crt.lo * PPM) + 'px';
-  crt.ghost.style.height = r2((crt.hi - crt.lo) * PPM) + 'px';
+  crt.ghost.style.top = r2(yPx(crt.lo)) + 'px';
+  crt.ghost.style.height = r2((crt.hi - crt.lo) * ppm()) + 'px';
   crt.ghost.innerHTML = '<b>' + fmtMin(crt.lo) + '–' + fmtMin(crt.hi) + '</b>';
 }
 /** removes the listeners and the ghost; returns the finished press */
@@ -11153,6 +11367,7 @@ function onClick(e) {
   const t = e.target;
   if (!t.closest) return;
   let b;
+  if ((b = t.closest('[data-hgbar]'))) { toggleBar(b.dataset.hgbar); build(true); return; }
   if ((b = t.closest('[data-close]'))) { closePop(); return; }
   if ((b = t.closest('[data-eid]'))) { closePop(); App.ui.openEvent(b.dataset.eid, { occDate: b.dataset.edate }); return; }
   if ((b = t.closest('[data-id]'))) { closePop(); App.ui.openTask(b.dataset.id); return; }
@@ -11176,7 +11391,7 @@ function onClick(e) {
   if ((b = t.closest('[data-goday]'))) { cursor = sel = b.dataset.goday; setMode('day'); return; }
   if ((b = t.closest('.cal-hg-col')) && !t.closest('.cal-blk')) {
     const y = e.clientY - b.getBoundingClientRect().top;
-    openHgQa(b.dataset.date, clamp(Math.floor(y / PPM / SNAP) * SNAP, 0, DAY_MIN - SNAP), e.clientX, e.clientY); return;
+    openHgQa(b.dataset.date, clampMin(Math.floor(minAtPx(y) / SNAP) * SNAP, SNAP), e.clientX, e.clientY); return;
   }
   if ((b = t.closest('.cal-hg-ad')) && !t.closest('.cal-chip')) { openHgQa(b.dataset.date, null, e.clientX, e.clientY); return; }
   const host = t.closest('.cal-cell,.cal-col');
@@ -11517,21 +11732,78 @@ function openEditor(id, defaults) {
   if (f.title.value) f.title.select();
 }
 
+/* ---------------- v13 Horas visíveis: toolbar button + "Mostrar horas" popover (bottom sheet on mobile), shared by Calendário and Planejador ---------------- */
+const hrsBtnHTML = () => '<button type="button" class="btn icon ghost cal-hrs" data-hrs aria-label="Horas visíveis" title="Horas visíveis" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false">' + U.icon('clock') + '</button>';
+let hpop = null;
+function closeHours(focus) {
+  if (!hpop) return;
+  const h = hpop; hpop = null;
+  h.el.remove();
+  document.removeEventListener('pointerdown', h.out, true);
+  if (h.anchor) h.anchor.setAttribute('aria-expanded', 'false');
+  if (focus && h.anchor && h.anchor.isConnected) h.anchor.focus();
+}
+/** onDone() runs after a saved change, so the caller re-renders its own view */
+function openHours(anchor, onDone) {
+  closeHours(false); closePop();
+  const r = hourRange(), s0 = r.set[0], e0 = r.set[1];
+  const p = document.createElement('div');
+  p.className = 'cal-hpop' + (App.ui.isMobile() ? ' sheet' : '');
+  p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Mostrar horas');
+  const starts = Array.from({ length: 24 }, (_, i) => '<option value="' + i + '"' + (i === s0 ? ' selected' : '') + '>' + pad(i) + ':00</option>').join('');
+  const ends = Array.from({ length: 24 }, (_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === e0 ? ' selected' : '') + '>' + pad(i + 1) + ':00</option>').join('');
+  p.innerHTML = '<div class="cal-hpop-h"><h2>Mostrar horas</h2><button type="button" class="btn icon ghost" data-hx="close" aria-label="Fechar">' + U.icon('close') + '</button></div>' +
+    '<p class="cal-hpop-t">Esconde o resto do dia em faixas recolhidas.</p>' +
+    '<div class="cal-hpop-f"><label class="cal-hpop-l">Início<select data-hs aria-describedby="cal-hpop-msg">' + starts + '</select></label>' +
+    '<span class="cal-hpop-dash" aria-hidden="true">–</span><label class="cal-hpop-l">Fim<select data-he aria-describedby="cal-hpop-msg">' + ends + '</select></label></div>' +
+    '<p class="cal-err" id="cal-hpop-msg" data-hmsg role="alert" hidden></p>' +
+    '<div class="cal-hpop-a"><button type="button" class="btn ghost" data-hx="reset">Restaurar</button><button type="button" class="btn primary" data-hx="apply">Aplicar</button></div>';
+  const save = (a, b) => {
+    App.store.patch('settings', { hourStart: a, hourEnd: b });
+    hgReset(); closeHours(true);
+    if (onDone) onDone();
+  };
+  p.addEventListener('click', e => {
+    const b = e.target.closest('[data-hx]');
+    if (!b) return;
+    if (b.dataset.hx === 'close') closeHours(true);
+    else if (b.dataset.hx === 'reset') save(0, 24);
+    else { // apply: at least two whole hours, the end after the start
+      const a = +p.querySelector('[data-hs]').value, z = +p.querySelector('[data-he]').value, msg = p.querySelector('[data-hmsg]');
+      if (z - a < 2) { msg.textContent = 'A faixa precisa ter pelo menos 2 horas (fim depois do início).'; msg.hidden = false; p.querySelector('[data-he]').setAttribute('aria-invalid', 'true'); return; }
+      save(a, z);
+    }
+  });
+  p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHours(true); } });
+  document.body.appendChild(p);
+  if (!App.ui.isMobile()) {
+    const rc = anchor.getBoundingClientRect(), w = p.offsetWidth || 300;
+    p.style.left = Math.max(8, Math.min(rc.right - w, window.innerWidth - w - 8)) + 'px';
+    p.style.top = Math.min(rc.bottom + 6, window.innerHeight - (p.offsetHeight || 220) - 8) + 'px';
+  }
+  const out = e => { if (hpop && !hpop.el.contains(e.target) && !(hpop.anchor && hpop.anchor.contains(e.target))) closeHours(false); };
+  document.addEventListener('pointerdown', out, true);
+  anchor.setAttribute('aria-expanded', 'true');
+  hpop = { el: p, anchor, out };
+  p.querySelector('[data-hs]').focus();
+}
+
 /* ---------------- controls in #topbar-actions ---------------- */
 function buildControls() {
   const host = document.getElementById('topbar-actions');
   ctl = document.createElement('div');
   ctl.style.display = 'contents';
   ctl.innerHTML = '<div class="cal-seg" role="group" aria-label="Visualização"><button type="button" data-mode="month">Mês</button>' +
-    '<button type="button" data-mode="week">Semana</button><button type="button" data-mode="day">Dia</button></div>' +
+    '<button type="button" data-mode="week">Semana</button><button type="button" data-mode="day">Dia</button></div>' + hrsBtnHTML() +
     '<div class="cal-navg"><button type="button" class="btn icon ghost" data-nav="-1" aria-label="Anterior">' + U.icon('chevron-left') + '</button>' +
     '<button type="button" class="btn icon ghost" data-nav="1" aria-label="Próximo">' + U.icon('chevron-right') + '</button>' +
     '<button type="button" class="btn" data-nav="0">Hoje</button></div>' +
     (App.icsBtn ? App.icsBtn() : '') +
     '<button type="button" class="btn primary cal-new" data-new aria-label="Novo evento">' + U.icon('plus') + '<span>Novo</span></button>';
   ctl.addEventListener('click', e => {
-    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]'), w = e.target.closest('[data-new]');
+    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]'), w = e.target.closest('[data-new]'), hr = e.target.closest('[data-hrs]');
     if (m) setMode(m.dataset.mode); else if (n) step(+n.dataset.nav); else if (w) App.ui.openEvent(null, { date: U.todayStr() });
+    else if (hr) openHours(hr, () => { forceNext = true; App.ui.render(); });
   });
   if (host) host.appendChild(ctl);
 }
@@ -11568,6 +11840,11 @@ App.ui.registerView('calendar', {
       const mq = window.matchMedia('(max-width: 759px)');
       if (mq.addEventListener) mq.addEventListener('change', () => { forceNext = true; App.ui.render(); });
     }
+    let rsz = 0; // v13: with a visible-hours range the hour height follows the window height
+    window.addEventListener('resize', () => {
+      clearTimeout(rsz);
+      rsz = setTimeout(() => { if (App.ui.route.view === 'calendar' && !bd && !drag && !crt && needsRefit(el)) { forceNext = true; App.ui.render(); } }, 150);
+    });
   },
   render() { const f = forceNext; forceNext = false; build(f); },
   title() {
@@ -11620,7 +11897,10 @@ function bindGrid(box, onChange, opts) {
 App.cal = {
   gridHTML: (days, map) => gridHTML(days, map || new Map()),
   dayMap, dayBlocks, blockHTML, capHTML, offHTML, layoutBlocks, bindGrid,
-  toMin, fmtMin, snap, HOUR_H, PPM, SNAP, DAY_MIN, DEF_DUR
+  toMin, fmtMin, snap, HOUR_H, PPM, SNAP, DAY_MIN, DEF_DUR,
+  /* v13: visible-hours range; every minute<->px conversion goes through these (y: px of minute m from the column top) */
+  BAR_H, hrsBtnHTML, needsRefit, hourRange, y: yPx, minAt: minAtPx, clampMin, clip, ppm, paintGrid, placeNow, placeBlk, syncHrsBtn, openHours, toggleBar, hiddenCount, hgReset,
+  get hourPx() { return hourPx; }
 };
 }</script>
 <style>
@@ -11851,7 +12131,9 @@ body.pl-dragging,body.pl-dragging *{user-select:none;-webkit-user-select:none;cu
    desenhar, "Próximo horário livre" e, no celular, a folha "Agendar". Toda a lógica de horários vem de App.sched; a grade, de App.cal. */
 const App = window.App, U = App.util, esc = U.esc, S = App.store, T = App.tasks;
 const KEY = 'mt_planner', pad = n => String(n).padStart(2, '0');
-const PPM = App.cal.PPM, SNAP = App.cal.SNAP, DAY_MIN = App.cal.DAY_MIN;
+const SNAP = App.cal.SNAP, DAY_MIN = App.cal.DAY_MIN;
+/* v13: minute <-> px through App.cal (the hour height follows the visible-hours range) */
+const yOf = m => App.cal.y(m), minAt = py => App.cal.minAt(py), clampMin = (m, d) => App.cal.clampMin(m, d), ppm = () => App.cal.ppm();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const MODES = [['day', 'Dia'], ['3d', '3 dias'], ['wk5', 'Semana útil'], ['wk7', 'Semana']];
 const CHIPS = [['overdue', 'Atrasadas'], ['today', 'Hoje'], ['week', 'Esta semana'], ['nodate', 'Sem data'], ['unsched', 'Sem horário']];
@@ -12047,12 +12329,13 @@ function rangeText() {
 function renderGrid() {
   const days = visDays(), map = App.cal.dayMap(days[0], days[days.length - 1]);
   const old = box.querySelector('.cal-hg-scroll'), keep = old ? [old.scrollTop, old.scrollLeft] : null;
-  box.innerHTML = App.cal.gridHTML(days, map);
+  App.cal.paintGrid(box, days, map);
   const sc = box.querySelector('.cal-hg-scroll');
   if (sc) {
     if (keep && !firstScroll) { sc.scrollTop = keep[0]; sc.scrollLeft = keep[1]; }
-    else { sc.scrollTop = Math.max(0, (App.sched.workHours().start - 60) * PPM); if (sc.clientHeight) firstScroll = false; }
+    else { sc.scrollTop = Math.max(0, yOf(Math.max(App.cal.hourRange().h0 * 60, App.sched.workHours().start - 60))); if (sc.clientHeight) firstScroll = false; }
   }
+  App.cal.syncHrsBtn(ctl);
   snapMap.clear();
   map.forEach(x => x.t.forEach(t => snapMap.set(t.id, { due: t.due, time: t.time || null, duration: t.duration || null })));
   if (ctl) {
@@ -12376,11 +12659,11 @@ function pdMove(e) {
   const h = document.elementFromPoint(e.clientX, e.clientY), col = h && h.closest ? h.closest('.cal-hg-col') : null, ad = h && h.closest ? h.closest('.cal-hg-ad') : null;
   const t = S.get(pd.id), dur = est(t);
   if (col && box.contains(col)) {
-    const top = col.getBoundingClientRect().top, d = Math.min(dur, DAY_MIN), min = clamp(Math.floor((e.clientY - top) / PPM / SNAP) * SNAP, 0, DAY_MIN - Math.max(SNAP, Math.min(d, DAY_MIN)));
+    const top = col.getBoundingClientRect().top, d = Math.min(dur, DAY_MIN), min = clampMin(Math.floor(minAt(e.clientY - top) / SNAP) * SNAP, Math.max(SNAP, Math.min(d, DAY_MIN)));
     if (!pd.over || pd.over.col !== col) { clearOver(); col.classList.add('pl-colhl'); const dp = document.createElement('div'); dp.className = 'pl-drop'; col.appendChild(dp); pd.over = { col, drop: dp }; }
     const len = Math.min(dur, DAY_MIN - min);
     pd.over.date = col.dataset.date; pd.over.min = min; pd.over.len = len;
-    pd.over.drop.style.top = (min * PPM) + 'px'; pd.over.drop.style.height = Math.max(14, len * PPM - 1) + 'px';
+    pd.over.drop.style.top = yOf(min) + 'px'; pd.over.drop.style.height = Math.max(14, len * ppm() - 1) + 'px';
     pd.over.drop.textContent = dayShort(col.dataset.date) + ' · ' + hhmm(min) + '–' + hhmm(min + len);
   } else if (ad && box.contains(ad)) {
     if (!pd.over || pd.over.ad !== ad) { clearOver(); ad.classList.add('cal-drop'); pd.over = { ad }; }
@@ -12418,7 +12701,7 @@ function pdEnd() {
 function gridDown(e) {
   const col = e.target.classList && e.target.classList.contains('cal-hg-col') ? e.target : null;
   if (!col || (e.pointerType !== 'touch' && e.button !== 0) || dr || pd) return;
-  const a = clamp(Math.floor((e.clientY - col.getBoundingClientRect().top) / PPM / SNAP) * SNAP, 0, DAY_MIN - SNAP);
+  const a = clampMin(Math.floor(minAt(e.clientY - col.getBoundingClientRect().top) / SNAP) * SNAP, SNAP);
   dr = { col, a, b: a, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', active: false, timer: null, prev: null, moved: false };
   if (dr.touch) dr.timer = setTimeout(() => { if (dr && !dr.active) drActivate(); }, 400);
   window.addEventListener('pointermove', drMove); window.addEventListener('pointerup', drEnd); window.addEventListener('pointercancel', drCancel);
@@ -12430,10 +12713,10 @@ function drActivate() {
   if (dr.touch) { try { document.dispatchEvent(new Event('pointercancel')); } catch (e) { /* ignore */ } if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e2) { /* ignore */ } } }
   drPaint();
 }
-function drRange() { const s = Math.min(dr.a, dr.b), e = clamp(Math.max(dr.a, dr.b) + SNAP, s + SNAP, DAY_MIN); return [s, e]; }
+function drRange() { const s = Math.min(dr.a, dr.b), e = clamp(Math.max(dr.a, dr.b) + SNAP, s + SNAP, App.cal.hourRange().h1 * 60); return [s, e]; }
 function drPaint() {
   const [s, e] = drRange();
-  dr.prev.style.top = (s * PPM) + 'px'; dr.prev.style.height = Math.max(14, (e - s) * PPM - 1) + 'px';
+  dr.prev.style.top = yOf(s) + 'px'; dr.prev.style.height = Math.max(14, (e - s) * ppm() - 1) + 'px';
   dr.prev.innerHTML = '<span>' + hhmm(s) + '–' + hhmm(e) + '</span>';
 }
 function drMove(e) {
@@ -12445,7 +12728,7 @@ function drMove(e) {
     drActivate();
   }
   dr.moved = true;
-  dr.b = clamp(Math.floor((e.clientY - dr.col.getBoundingClientRect().top) / PPM / SNAP) * SNAP, 0, DAY_MIN - SNAP);
+  dr.b = clampMin(Math.floor(minAt(e.clientY - dr.col.getBoundingClientRect().top) / SNAP) * SNAP, SNAP);
   const sc = box.querySelector('.cal-hg-scroll');
   if (sc) { const r = sc.getBoundingClientRect(); if (e.clientY < r.top + 36) sc.scrollTop -= 14; else if (e.clientY > r.bottom - 36) sc.scrollTop += 14; }
   drPaint();
@@ -12465,12 +12748,12 @@ function drEnd() {
   if (!d.active) { // plain click on an empty slot: a default-sized block there
     if (d.touch) return;
     const p = document.createElement('div'); p.className = 'pl-draw'; d.col.appendChild(p); d.prev = p;
-    const s = d.a, en = clamp(s + App.sched.DEF_EST, s + SNAP, DAY_MIN);
-    p.style.top = (s * PPM) + 'px'; p.style.height = Math.max(14, (en - s) * PPM - 1) + 'px'; p.innerHTML = '<span>' + hhmm(s) + '–' + hhmm(en) + '</span>';
+    const s = d.a, en = clamp(s + App.sched.DEF_EST, s + SNAP, App.cal.hourRange().h1 * 60);
+    p.style.top = yOf(s) + 'px'; p.style.height = Math.max(14, (en - s) * ppm() - 1) + 'px'; p.innerHTML = '<span>' + hhmm(s) + '–' + hhmm(en) + '</span>';
     openCreate(d.col.dataset.date, s, en, p); return;
   }
   lastDragEnd = Date.now();
-  const s = Math.min(d.a, d.b), en = clamp(Math.max(d.a, d.b) + SNAP, s + SNAP, DAY_MIN);
+  const s = Math.min(d.a, d.b), en = clamp(Math.max(d.a, d.b) + SNAP, s + SNAP, App.cal.hourRange().h1 * 60);
   openCreate(d.col.dataset.date, s, en, d.prev);
 }
 /** duration options for the create popover (15m…3h); the drawn length is added when it is not one of them */
@@ -12618,6 +12901,8 @@ function onPanelClick(e) {
 function onGridClick(e) {
   if (Date.now() - lastDragEnd < 200) return;
   const t = e.target;
+  const hb = t.closest('[data-hgbar]');
+  if (hb) { App.cal.toggleBar(hb.dataset.hgbar); render(true); return; }
   const go = t.closest('[data-goday]');
   if (go) { cursor = go.dataset.goday; st.mode = 'day'; save(); render(true); return; }
   const blk = t.closest('.cal-blk');
@@ -12647,12 +12932,13 @@ function step(n) {
 function buildControls() {
   const host = document.getElementById('topbar-actions');
   ctl = document.createElement('div'); ctl.className = 'pl-ctl';
-  ctl.innerHTML = '<div class="cal-seg" role="group" aria-label="Visualização">' + MODES.map(m => '<button type="button" data-mode="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>' +
+  ctl.innerHTML = '<div class="cal-seg" role="group" aria-label="Visualização">' + MODES.map(m => '<button type="button" data-mode="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>' + App.cal.hrsBtnHTML() +
     '<div class="cal-navg"><button type="button" class="btn icon ghost" data-step="-1" aria-label="Anterior">' + ic('chevron-left') + '</button><span class="pl-rng" aria-live="polite"></span>' +
     '<button type="button" class="btn icon ghost" data-step="1" aria-label="Próximo">' + ic('chevron-right') + '</button><button type="button" class="btn" data-step="0">Hoje</button></div>' + (App.icsBtn ? App.icsBtn() : '');
   ctl.addEventListener('click', e => {
-    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-step]');
+    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-step]'), hr = e.target.closest('[data-hrs]');
     if (m) { st.mode = m.dataset.mode; save(); render(true); } else if (n) step(+n.dataset.step);
+    else if (hr) App.cal.openHours(hr, () => App.ui.render());
   });
   if (host) host.appendChild(ctl);
 }
@@ -12712,12 +12998,17 @@ App.ui.registerView('planner', {
     }, true);
     if (!nowTimer) nowTimer = setInterval(() => {
       const n = box && box.querySelector('.cal-now');
-      if (n) { const d = new Date(); n.style.top = Math.round((d.getHours() * 60 + d.getMinutes()) * PPM * 100) / 100 + 'px'; }
+      if (n) App.cal.placeNow(n);
     }, 60000);
     if (window.matchMedia) {
       const mq = window.matchMedia('(max-width: 759px)');
       if (mq.addEventListener) mq.addEventListener('change', () => { closeSheet(); firstScroll = true; App.ui.render(); });
     }
+    let rsz = 0; // v13: with a visible-hours range the hour height follows the window height
+    window.addEventListener('resize', () => {
+      clearTimeout(rsz);
+      rsz = setTimeout(() => { if (App.ui.route.view === 'planner' && !dr && !pd && !createPop && box && App.cal.needsRefit(box)) render(true); }, 150);
+    });
   },
   render() { render(false); },
   title: () => 'Planejador'
