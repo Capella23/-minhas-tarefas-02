@@ -1,6 +1,6 @@
-/* Minhas Tarefas - service worker. 20261209025233 is replaced by build.sh (cache version). */
+/* Minhas Tarefas - service worker. 20261209151241 is replaced by build.sh (cache version). */
 'use strict';
-const BUILD = '20261209025233';
+const BUILD = '20261209151241';
 const CACHE = 'mt-v' + BUILD;
 const PRECACHE = ['./', './index.html', './manifest.webmanifest', './vendor/supabase.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
