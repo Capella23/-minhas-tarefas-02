@@ -549,7 +549,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -1949,8 +1949,12 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     ALERT_OPTS, ALERT_MAX,
     /** alert offsets of an event (see alertsOf) */
     alertsOf,
+    /** v14: alerts a new event gets when none are given (settings.eventAlert, minutes before; -1 = none) */
+    defaultAlerts() { const v = Number(S.settings().eventAlert); return ALERT_OPTS.includes(v) ? [v] : []; },
     create(fields) {
-      const now = Date.now(), src = fields || {};
+      const now = Date.now();
+      let src = fields || {};
+      if (!Array.isArray(src.alerts) && (!src.type || src.type === 'event')) src = Object.assign({}, src, { alerts: E.defaultAlerts() });
       const ev = Object.assign({
         id: U.id('e'), kind: 'event', type: 'event', title: '', body: '', date: U.todayStr(), time: null, remind: 0,
         repeat: null, until: null, acks: {}, countdown: false, deleted: false, deletedAt: null, createdAt: now,
@@ -11469,7 +11473,7 @@ function openEditor(id, defaults) {
   const src = ev || defaults;
   const st = {
     type: TYPE_ICON[src.type] ? src.type : (ev ? 'notice' : 'event'),
-    alerts: App.events.alertsOf(src), // V12b: several alerts (minutes before); an old single remind reads as one
+    alerts: !ev && !Array.isArray(src.alerts) && (!src.type || src.type === 'event') ? App.events.defaultAlerts() : App.events.alertsOf(src), // v14: new event starts with the default alert; V12b: several alerts (minutes before); an old single remind reads as one
     occDate: ev && isDayStr(defaults.occDate) ? defaults.occDate : null,
     repeat: REPEAT.some(r => r[0] === src.repeat) && src.repeat ? src.repeat : '',
     color: evColor(src.color),
@@ -11721,12 +11725,14 @@ function openEditor(id, defaults) {
     if (!b) return;
     if (b.dataset.type) {
       const wasAllDay = allDay();
-      st.type = b.dataset.type; sync(); err('time', '');
+      st.type = b.dataset.type;
+      if (!ev && !st.alertsTouched) st.alerts = st.type === 'event' ? App.events.defaultAlerts() : []; // v14: the default alert belongs to Evento only, until the user edits the list
+      sync(); err('time', '');
       if (st.type === 'alert' && wasAllDay) err('allday', 'Alertas precisam de horário.'); // Dia inteiro is dropped for an alert
     }
     else if (b.hasAttribute('data-color')) { st.color = b.dataset.color; sync(); }
     else if (b.hasAttribute('data-wd')) toggleWd(+b.dataset.wd);
-    else if (b.hasAttribute('data-alert-del')) { st.alerts = st.alerts.filter(x => x !== +b.dataset.alertDel); renderAlerts(); }
+    else if (b.hasAttribute('data-alert-del')) { st.alertsTouched = true; st.alerts = st.alerts.filter(x => x !== +b.dataset.alertDel); renderAlerts(); }
     else if (b.dataset.x === 'close' || b.dataset.x === 'cancel') closeEditor();
     else if (b.dataset.x === 'save') save();
     else if (b.dataset.x === 'del') del();
@@ -11741,7 +11747,7 @@ function openEditor(id, defaults) {
   f.repeat.addEventListener('change', sync);
   $q(back, '[data-alert-add]').addEventListener('change', e => {
     const v = +e.target.value;
-    if (v === v && App.events.ALERT_OPTS.includes(v) && !st.alerts.includes(v) && st.alerts.length < App.events.ALERT_MAX) st.alerts = st.alerts.concat(v).sort((a, b) => a - b);
+    if (v === v && App.events.ALERT_OPTS.includes(v) && !st.alerts.includes(v) && st.alerts.length < App.events.ALERT_MAX) st.alertsTouched = true, st.alerts = st.alerts.concat(v).sort((a, b) => a - b);
     renderAlerts();
     $q(back, '[data-alert-add]').focus();
   });
@@ -15707,6 +15713,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ro
 .stg-wrap{max-width:min(100%,760px);display:flex;flex-direction:column;gap:16px;padding-top:8px}
 .stg-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
 .stg-push-label{margin-top:18px}.stg-push .rem-desk{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.stg-select{display:block;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;max-width:100%}
 .stg-card h2{font-size:17px;font-weight:700;line-height:1.3;margin-bottom:12px}
 .stg-empty{font-size:14px;color:var(--mute)}
 .stg-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
@@ -15896,6 +15903,15 @@ const remindersCard = () => {
     group.appendChild(b);
   });
   c.append(label, group);
+  // v14: default alert for new events (settings.eventAlert, minutes before; -1 = none)
+  const el = mk('label', 'stg-acc-label stg-push-label', 'Alerta padrão de novos eventos', { for: 'stg-ev-alert' });
+  const sel = mk('select', 'stg-select', null, { id: 'stg-ev-alert' });
+  [[-1, 'Nenhum'], [0, 'No horário'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes'], [1440, '1 dia antes']].forEach(([v, t]) => {
+    const o = document.createElement('option'); o.value = String(v); o.textContent = t; sel.appendChild(o);
+  });
+  const cur = Number(S.settings().eventAlert); sel.value = String([-1, 0, 5, 15, 30, 60, 120, 1440].includes(cur) ? cur : 15);
+  sel.addEventListener('change', () => S.patch('settings', { eventAlert: Number(sel.value) }));
+  c.append(el, sel);
   // v14: push activation for this device (same block as the bell panel)
   const pl = mk('div', 'stg-acc-label stg-push-label', 'Notificações fora do app (neste aparelho)');
   const pbox = mk('div', 'stg-push');
