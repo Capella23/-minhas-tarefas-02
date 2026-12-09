@@ -4,8 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas Tarefas</title>
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+<meta id="mt-tc-light" name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta id="mt-tc-dark" name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+<script>
+/* Tema (Configurações > Aparência). Chave 'mt-theme': 'system' (padrão) | 'light' | 'dark'.
+   Roda antes do CSS para não haver flash. Em 'system' o atributo some e prefers-color-scheme decide. */
+(function () {
+  var KEY = 'mt-theme', stored = 'system';
+  try { var s = window.localStorage.getItem(KEY); if (s === 'light' || s === 'dark') stored = s; } catch (e) { /* storage bloqueado */ }
+  window.mtApplyTheme = function (t, persist) {
+    if (t !== 'light' && t !== 'dark') t = 'system';
+    var root = document.documentElement;
+    if (t === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+    /* theme-color: metas com media explícito; 'not all' desliga a meta que não vale no tema escolhido */
+    var L = document.getElementById('mt-tc-light'), D = document.getElementById('mt-tc-dark');
+    if (L) L.setAttribute('media', t === 'system' ? '(prefers-color-scheme: light)' : t === 'light' ? 'all' : 'not all');
+    if (D) D.setAttribute('media', t === 'system' ? '(prefers-color-scheme: dark)' : t === 'dark' ? 'all' : 'not all');
+    if (persist) { try { window.localStorage.setItem(KEY, t); } catch (e) { /* ignore */ } }
+  };
+  window.mtGetTheme = function () {
+    try { var s = window.localStorage.getItem(KEY); if (s === 'light' || s === 'dark') return s; } catch (e) { /* ignore */ }
+    return 'system';
+  };
+  window.mtApplyTheme(stored, false);
+})();
+</script>
 <meta name="description" content="Tarefas, notas, calendário e foco.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -383,6 +406,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
         <span id="side-email" class="side-email"></span>
         <button id="btn-signout" class="btn ghost sm" type="button">Sair</button>
       </div>
+      <a id="side-settings" class="btn ghost sm" href="#settings" data-nav="settings"><svg class="ic" aria-hidden="true"><use href="#i-li-wrench"/></svg><span>Configurações</span></a>
       <button id="btn-install" class="btn ghost sm" type="button" hidden>Instalar app</button>
       <span id="sync-status" role="status"></span>
     </div>
@@ -405,6 +429,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
     <section id="view-countdown" class="view" hidden></section>
     <section id="view-stats" class="view" hidden></section>
     <section id="view-timeline" class="view" hidden></section>
+    <section id="view-settings" class="view" hidden></section>
   </main>
   <div id="detail-split" class="dsplit" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel" tabindex="0" aria-valuemin="300" aria-valuemax="720" aria-valuenow="380" title="Arraste para redimensionar. Duplo clique: tamanho padrão"></div>
   <aside id="detail" class="detail" aria-label="Detalhes da tarefa" hidden></aside>
@@ -413,7 +438,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
     <a href="#calendar" data-nav="calendar"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendário</span></a>
     <a href="#focus" data-nav="pomodoro"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg><span>Foco</span></a>
     <a href="#kanban" data-nav="kanban"><svg class="ic" aria-hidden="true"><use href="#i-kanban"/></svg><span>Kanban</span></a>
-    <button type="button" class="tab-more" data-more data-nav-group="planner countdown stats timeline" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
+    <button type="button" class="tab-more" data-more data-nav-group="planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
   </nav>
   <nav id="rail" class="rail" aria-label="Navegação principal">
     <a href="#today" data-nav="list" title="Tarefas" aria-label="Tarefas"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></a>
@@ -464,9 +489,13 @@ const U = App.util = {
     return U.dateStr(d);
   },
   diffDays: (a, b) => Math.round((U.parseDate(b) - U.parseDate(a)) / 864e5),
+  /** 1 = semana começa na segunda (padrão), 0 = no domingo. Lê settings.weekStart; fallback 'mon' (U roda antes do store existir). */
+  weekStartDow() {
+    try { return App.store.settings().weekStart === 'sun' ? 0 : 1; } catch (e) { return 1; }
+  },
   startOfWeek(str) {
-    const dow = U.parseDate(str).getDay();
-    return U.addDays(str, -((dow + 6) % 7)); // Monday-based
+    const dow = U.parseDate(str).getDay(), first = U.weekStartDow();
+    return U.addDays(str, -((dow - first + 7) % 7));
   },
   monthName: i => MONTHS[i],
   monthShort: i => MONTHS_SHORT[i],
@@ -520,7 +549,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -2929,13 +2958,14 @@ App.parseQuickAdd = function (text, ctx) {
 /* ================================================================ ui (shell, router, toast, dialog) */
 {
   const $ = id => document.getElementById(id);
-  const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'templates'];
-  const VIEW_TITLES = { templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo' };
+  const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates'];
+  const VIEW_TITLES = { templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
   const MORE = [{ view: 'planner', label: 'Planejador', icon: 'planner', hash: '#planner' },
     { view: 'countdown', label: 'Contagem regressiva', icon: 'hourglass', hash: '#countdown' },
     { view: 'stats', label: 'Estatísticas', icon: 'chart', hash: '#stats' },
     { view: 'timeline', label: 'Linha do tempo', icon: 'timeline', hash: '#timeline' },
-    { view: 'templates', label: 'Modelos', icon: 'copy', hash: '#templates' }];
+    { view: 'templates', label: 'Modelos', icon: 'copy', hash: '#templates' },
+    { view: 'settings', label: 'Configurações', icon: 'li-wrench', hash: '#settings' }];
   const KB_KEY = 'mt_kanban_list';
   let kanbanList = null, moreEl = null, morePrev = null;
   const kbGet = () => { if (!kanbanList) { try { kanbanList = window.localStorage.getItem(KB_KEY) || 'inbox'; } catch (e) { kanbanList = 'inbox'; } } return kanbanList; };
@@ -2953,6 +2983,7 @@ App.parseQuickAdd = function (text, ctx) {
     if (r.view === 'countdown') return '#countdown';
     if (r.view === 'stats') return '#stats';
     if (r.view === 'timeline') return '#timeline';
+    if (r.view === 'settings') return '#settings';
     if (r.view === 'planner') return '#planner';
     if (r.view === 'templates') return '#templates';
     if (r.filterId) return '#filter-' + r.filterId.replace(/_/g, '-');
@@ -2974,7 +3005,7 @@ App.parseQuickAdd = function (text, ctx) {
     if (h === 'focus') return { view: 'pomodoro' };
     if (h === 'kanban') return { view: 'kanban', listId: kbGet() };
     if (/^kanban-(inbox|l-[a-z0-9]+)$/.test(h)) return { view: 'kanban', listId: h.slice(7) === 'inbox' ? 'inbox' : h.slice(7).replace(/^l-/, 'l_') };
-    if (h === 'countdown' || h === 'stats' || h === 'timeline') return { view: h };
+    if (h === 'countdown' || h === 'stats' || h === 'timeline' || h === 'settings') return { view: h };
     if (/^filter-f-[a-z0-9]+$/.test(h)) return { view: 'list', filterId: h.slice(7).replace(/^f-/, 'f_') };
     if (/^note-n-[a-z0-9]+$/.test(h)) return { view: 'list', noteId: h.slice(5).replace(/^n-/, 'n_') };
     if (/^list-l-[a-z0-9]+$/.test(h)) return { view: 'list', listId: h.slice(5).replace(/^l-/, 'l_') };
@@ -3603,6 +3634,7 @@ const saveNotified = () => ls.set(NOTIFIED_KEY, JSON.stringify(Array.from(loadNo
 let audioCtx = null;
 const beep = () => {
   try {
+    if (!App.store.settings().sound) return; // 'Som de alerta' desligado em Configurações
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     audioCtx = audioCtx || new AC();
@@ -10716,7 +10748,7 @@ const hex = c => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '');
 const evColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 const locOf = e => String((e && e.location) || '').trim();
 const dayLabel = d => { const t = U.parseDate(d); return U.weekdayName(t.getDay()) + ', ' + t.getDate() + ' ' + U.monthShort(t.getMonth()); };
-const wdHeader = () => '<div class="cal-wdh" aria-hidden="true">' + [1, 2, 3, 4, 5, 6, 0].map(i => '<span>' + U.weekdayShort(i) + '</span>').join('') + '</div>';
+const wdHeader = () => '<div class="cal-wdh" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6].map(k => (U.weekStartDow() + k) % 7).map(i => '<span>' + U.weekdayShort(i) + '</span>').join('') + '</div>';
 const isDone = o => !!(o.event.acks && o.event.acks[o.date] && o.event.acks[o.date].done);
 
 /* ---------------- markup ---------------- */
@@ -14617,19 +14649,6 @@ App.ui.registerView('templates', {
 .pomo-s-min{font-size:13px;font-weight:600;flex:none}
 .pomo-empty{color:var(--mute);font-size:14px}
 
-.pomo-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.pomo-field span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
-.pomo-check{display:flex;align-items:center;gap:10px;min-height:40px;margin-top:12px}
-.pomo-wk{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
-.pomo-wk h3{margin:0 0 12px;font-size:15px}
-.pomo-wkf{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
-.pomo-days{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:12px 0 0;padding:0;min-width:0}
-.pomo-days legend{font-size:13px;color:var(--mute);margin-bottom:6px;padding:0}
-.pomo-day{display:inline-flex;align-items:center;justify-content:center;min-height:40px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;color:var(--mute)}
-.pomo-day input{position:absolute;opacity:0;pointer-events:none}
-.pomo-day:has(input:checked){border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
-.pomo-day:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.pomo-day{position:relative}
 
 @media (max-width:899px){.pomo-wrap{grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto}}
 @media (max-width:420px){.pomo-card{padding:16px}.pomo-tab{padding:0 10px;font-size:14px}.pomo-go{min-width:120px}}
@@ -14722,7 +14741,7 @@ function createEngine(deps) {
   };
   return api;
 }
-App.pomo = { createEngine };
+App.pomo = { createEngine, SETTING_FIELDS }; // SETTING_FIELDS: read by the Configurações view (src/75-settings.html)
 
 /* ================================================================ view */
 if (typeof document !== 'undefined') {
@@ -14732,7 +14751,6 @@ if (typeof document !== 'undefined') {
   const q = sel => root.querySelector(sel);
   const pad = n => String(n).padStart(2, '0');
   const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
   const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
 
   const lsGet = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
@@ -14749,7 +14767,7 @@ if (typeof document !== 'undefined') {
   };
   const beep = () => {
     try {
-      if (!audio) return;
+      if (!audio || !S.settings().sound) return; // 'Som de alerta' desligado em Configurações
       [0, 0.28, 0.56].forEach((off, i) => {
         const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + off;
         o.type = 'sine'; o.frequency.value = i === 2 ? 1046 : 784;
@@ -14874,35 +14892,6 @@ if (typeof document !== 'undefined') {
       '<h3>Sessões de hoje</h3>' + (rows ? '<ul class="pomo-sessions">' + rows + '</ul>' : '<p class="pomo-empty">Nenhuma sessão hoje ainda.</p>');
   }
 
-  /* ---- settings ---- */
-  const saveSettings = U.debounce(() => {
-    const patch = { autoStartBreak: q('.pomo-auto').checked, autoCarryOver: q('.pomo-carry').checked }; // autoCarryOver: v11b, Meu dia
-    SETTING_FIELDS.forEach(([k, , lo, hi]) => {
-      const v = parseFloat(q('[data-key=' + k + ']').value);
-      patch[k] = Number.isFinite(v) ? clamp(v, lo, hi) : S.settings()[k];
-    });
-    // v11a: expediente (HH:MM; an end not after the start keeps the saved values) and workdays (0 = Sunday)
-    const cur = S.settings(), hm = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
-    const ws = hm(q('[data-wk=workStart]').value) || cur.workStart, we = hm(q('[data-wk=workEnd]').value) || cur.workEnd;
-    const ok = App.sched.toMin(we) > App.sched.toMin(ws);
-    patch.workStart = ok ? ws : cur.workStart;
-    patch.workEnd = ok ? we : cur.workEnd;
-    patch.workDays = Array.from(root.querySelectorAll('[data-wd]')).filter(i => i.checked).map(i => +i.dataset.wd);
-    // v11a ajustes: pausa de almoço dentro do expediente (vazio = sem pausa; início não depois do fim = sem pausa)
-    const ls = q('[data-wk=lunchStart]').value, le = q('[data-wk=lunchEnd]').value;
-    patch.lunchStart = ls ? (hm(ls) || '') : ''; patch.lunchEnd = le ? (hm(le) || '') : '';
-    if (!(App.sched.toMin(patch.lunchEnd) > App.sched.toMin(patch.lunchStart))) { patch.lunchStart = ''; patch.lunchEnd = ''; }
-    S.patch('settings', patch);
-  }, 500);
-  function paintSettings() {
-    const s = S.settings();
-    SETTING_FIELDS.forEach(([k]) => { const el = q('[data-key=' + k + ']'); if (document.activeElement !== el) el.value = s[k]; });
-    const a = q('.pomo-auto'); if (document.activeElement !== a) a.checked = !!s.autoStartBreak;
-    const c = q('.pomo-carry'); if (document.activeElement !== c) c.checked = !!s.autoCarryOver;
-    ['workStart', 'workEnd', 'lunchStart', 'lunchEnd'].forEach(k => { const el = q('[data-wk=' + k + ']'); if (document.activeElement !== el) el.value = s[k] || ''; });
-    root.querySelectorAll('[data-wd]').forEach(i => { i.checked = (s.workDays || []).includes(+i.dataset.wd); });
-  }
-
   /* ---- actions ---- */
   const toggle = () => { unlockAudio(); if (eng.state.running) eng.pause(Date.now()); else eng.start(Date.now()); };
   const changeMode = mode => {
@@ -14926,19 +14915,7 @@ if (typeof document !== 'undefined') {
         '<button type="button" class="btn primary pomo-go"></button>' +
         '<button type="button" class="btn icon ghost pomo-skip" aria-label="Pular" title="Pular">' + U.icon('skip') + '</button></div></section>' +
         '<section class="pomo-card pomo-task"><label for="pomo-sel">Focar em…</label><select id="pomo-sel" class="pomo-sel"></select><div class="pomo-task-info"></div></section>' +
-        '</div><div class="pomo-col"><section class="pomo-card"><h2>Estatísticas</h2><div class="pomo-stats"></div></section>' +
-        '<section class="pomo-card"><h2>Configurações</h2><div class="pomo-fields">' +
-        SETTING_FIELDS.map(([k, label, lo, hi]) => '<label class="pomo-field"><span>' + label + '</span><input type="number" inputmode="numeric" data-key="' + k +
-          '" min="' + lo + '" max="' + hi + '" step="1"></label>').join('') + '</div>' +
-        '<label class="pomo-check"><input type="checkbox" class="pomo-auto"> Iniciar pausas automaticamente</label>' +
-        '<div class="pomo-wk"><h3>Expediente</h3><div class="pomo-wkf">' +
-        '<label class="pomo-field"><span>Início</span><input type="time" data-wk="workStart" step="900"></label>' +
-        '<label class="pomo-field"><span>Fim</span><input type="time" data-wk="workEnd" step="900"></label></div>' +
-        '<div class="pomo-wkf"><label class="pomo-field"><span>Pausa de almoço (início)</span><input type="time" data-wk="lunchStart" step="900"></label>' +
-        '<label class="pomo-field"><span>Pausa de almoço (fim)</span><input type="time" data-wk="lunchEnd" step="900"></label></div>' +
-        '<fieldset class="pomo-days"><legend>Dias úteis</legend>' +
-        ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d, i) => '<label class="pomo-day"><input type="checkbox" data-wd="' + i + '"><span>' + d + '</span></label>').join('') +
-        '</fieldset><label class="pomo-check"><input type="checkbox" class="pomo-carry"> Levar atrasadas para hoje automaticamente</label></div>' + (App.icsSettings ? App.icsSettings() : '') + '</section></div></div>';
+        '</div><div class="pomo-col"><section class="pomo-card"><h2>Estatísticas</h2><div class="pomo-stats"></div></section></div></div>';
       mounted = true;
 
       eng = makeEngine();
@@ -14955,14 +14932,6 @@ if (typeof document !== 'undefined') {
       q('.pomo-reset').addEventListener('click', () => eng.reset());
       q('.pomo-skip').addEventListener('click', () => eng.skip(Date.now()));
       q('.pomo-sel').addEventListener('change', e => eng.setTask(e.target.value));
-      el.querySelectorAll('.pomo-fields input,.pomo-auto').forEach(i => i.addEventListener('input', saveSettings));
-      el.querySelectorAll('.pomo-wk input').forEach(i => i.addEventListener('change', saveSettings));
-      el.querySelectorAll('.pomo-wk [data-wk]').forEach(i => i.addEventListener('input', saveSettings));
-      el.querySelectorAll('.pomo-fields input').forEach(i => i.addEventListener('change', () => {
-        const f = SETTING_FIELDS.find(x => x[0] === i.dataset.key), v = parseFloat(i.value);
-        i.value = Number.isFinite(v) ? clamp(v, f[2], f[3]) : S.settings()[f[0]];
-        saveSettings();
-      }));
       document.addEventListener('keydown', e => {
         if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
         if (!App.ui.route || App.ui.route.view !== 'pomodoro') return;
@@ -14980,7 +14949,7 @@ if (typeof document !== 'undefined') {
         App.ui.focusTaskId = null;
       }
       eng.applySettings();
-      paintSettings(); paintStats(); paintState();
+      paintStats(); paintState();
     },
     title: () => 'Foco'
   };
@@ -15718,6 +15687,235 @@ App.ui.registerView('countdown', {
 });
 // day rollover: refresh when the tab becomes visible again
 document.addEventListener('visibilitychange', () => { if (!document.hidden && root && !root.hidden) { sig = ''; ui.render(); } });
+}</script>
+<style>
+/* Configurações view (base). Selectors prefixed .stg- ; core tokens only */
+.stg-wrap{max-width:min(100%,760px);display:flex;flex-direction:column;gap:16px;padding-top:8px}
+.stg-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.stg-card h2{font-size:17px;font-weight:700;line-height:1.3;margin-bottom:12px}
+.stg-empty{font-size:14px;color:var(--mute)}
+.stg-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stg-field{display:block;min-width:0}
+.stg-field span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.stg-check{display:flex;align-items:center;gap:10px;min-height:40px;margin-top:12px;cursor:pointer}
+.stg-acc-label{font-size:13px;color:var(--mute);margin-bottom:4px}
+.stg-acc-mail{font-size:15px;font-weight:600;overflow-wrap:anywhere;margin-bottom:14px}
+.stg-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:420px}
+.stg-seg-btn{min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);color:var(--ink);font-size:15px;font-weight:600;line-height:1.2;text-align:center;transition:background-color .15s,box-shadow .15s}
+.stg-seg.stg-seg-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stg-seg-btn:hover{background:var(--hover)}
+.stg-seg-btn[aria-pressed=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pomo-wk{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.pomo-wk h3{margin:0 0 12px;font-size:15px}
+.pomo-wkf{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.pomo-days{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:12px 0 0;padding:0;min-width:0}
+.pomo-days legend{font-size:13px;color:var(--mute);margin-bottom:6px;padding:0}
+.pomo-day{display:inline-flex;align-items:center;justify-content:center;min-height:40px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;color:var(--mute)}
+.pomo-day input{position:absolute;opacity:0;pointer-events:none}
+.pomo-day:has(input:checked){border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.pomo-day:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pomo-day{position:relative}
+.pomo-wkf .pomo-field{display:block;min-width:0}
+.pomo-wkf .pomo-field span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.stg-card .pomo-wk:first-child{margin-top:0;padding-top:0;border-top:0}
+@media (max-width:759px){.stg-card{padding:16px}}
+@media (max-width:420px){.stg-card{padding:14px}.stg-card h2{font-size:16px}}
+</style>
+<script>'use strict';{
+/* Minhas Tarefas - Configurações. Foco: lê e grava App.store settings (S.settings / S.patch), como a view Foco.
+   Conta: e-mail de App.auth.user; "Sair" aciona o botão já ligado a App.auth.signOut em src/22-auth.html. */
+const App = window.App, U = App.util, S = App.store;
+const FIELDS = (App.pomo && App.pomo.SETTING_FIELDS) || []; // key, label, min, max (defined in src/50-pomodoro.html)
+let wrap = null, mailEl = null, autoEl = null;
+const fieldEls = {};
+const mk = (tag, cls, text, attrs) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  if (attrs) for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  return e;
+};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
+const card = (key, title) => {
+  const c = mk('section', 'stg-card'), id = 'stg-h-' + key;
+  c.setAttribute('aria-labelledby', id);
+  c.appendChild(mk('h2', null, title, { id }));
+  return c;
+};
+const soon = key => { const c = card(key, 'Lembretes e notificações'); c.appendChild(mk('p', 'stg-empty', 'Em breve')); return c; };
+
+/* ---- Calendário: primeiro dia da semana (settings.weekStart: 'mon' padrão | 'sun'; lido por U.weekStartDow) ---- */
+const WEEK_START = [['mon', 'Segunda'], ['sun', 'Domingo']];
+const weekBtns = {};
+const paintWeekStart = () => {
+  const cur = S.settings().weekStart === 'sun' ? 'sun' : 'mon';
+  WEEK_START.forEach(([v]) => { const b = weekBtns[v]; if (b) b.setAttribute('aria-pressed', String(v === cur)); });
+};
+const calendarCard = () => {
+  const c = card('calendario', 'Calendário'), label = mk('div', 'stg-acc-label', 'Primeiro dia da semana', { id: 'stg-weekstart-label' });
+  const group = mk('div', 'stg-seg stg-seg-2', null, { role: 'group', 'aria-labelledby': 'stg-weekstart-label' });
+  WEEK_START.forEach(([v, text]) => {
+    const b = mk('button', 'stg-seg-btn', text, { type: 'button', 'aria-pressed': 'false', 'data-weekstart-choice': v });
+    b.addEventListener('click', () => { S.patch('settings', { weekStart: v }); paintWeekStart(); });
+    weekBtns[v] = b;
+    group.appendChild(b);
+  });
+  c.append(label, group);
+  return c;
+};
+
+/* ---- Aparência: tema (chave 'mt-theme'; aplicação e persistência em mtApplyTheme, no <head>) ---- */
+const THEMES = [['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']];
+const themeBtns = {};
+const paintTheme = () => {
+  const cur = window.mtGetTheme ? window.mtGetTheme() : 'system';
+  THEMES.forEach(([v]) => { const b = themeBtns[v]; if (b) b.setAttribute('aria-pressed', String(v === cur)); });
+};
+const appearanceCard = () => {
+  const c = card('aparencia', 'Aparência'), label = mk('div', 'stg-acc-label', 'Tema', { id: 'stg-theme-label' });
+  const group = mk('div', 'stg-seg', null, { role: 'group', 'aria-labelledby': 'stg-theme-label' });
+  THEMES.forEach(([v, text]) => {
+    const b = mk('button', 'stg-seg-btn', text, { type: 'button', 'aria-pressed': 'false', 'data-theme-choice': v });
+    b.addEventListener('click', () => { if (window.mtApplyTheme) window.mtApplyTheme(v, true); paintTheme(); });
+    themeBtns[v] = b;
+    group.appendChild(b);
+  });
+  c.append(label, group);
+  return c;
+};
+
+/* ---- Foco (Pomodoro): same data and rules as src/50-pomodoro.html ---- */
+/* ---- Planejador (v11a/v11b): expediente, almoço, dias úteis, atrasadas, calendários ICS ---- */
+let plannerEl = null;
+const pq = sel => plannerEl.querySelector(sel);
+const plannerPatch = () => {
+  const patch = { autoCarryOver: pq('.pomo-carry').checked };
+  const cur = S.settings(), hm = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  const ws = hm(pq('[data-wk=workStart]').value) || cur.workStart, we = hm(pq('[data-wk=workEnd]').value) || cur.workEnd;
+  const ok = App.sched.toMin(we) > App.sched.toMin(ws);
+  patch.workStart = ok ? ws : cur.workStart;
+  patch.workEnd = ok ? we : cur.workEnd;
+  patch.workDays = Array.from(plannerEl.querySelectorAll('[data-wd]')).filter(i => i.checked).map(i => +i.dataset.wd);
+  const ls = pq('[data-wk=lunchStart]').value, le = pq('[data-wk=lunchEnd]').value;
+  patch.lunchStart = ls ? (hm(ls) || '') : ''; patch.lunchEnd = le ? (hm(le) || '') : '';
+  if (!(App.sched.toMin(patch.lunchEnd) > App.sched.toMin(patch.lunchStart))) { patch.lunchStart = ''; patch.lunchEnd = ''; }
+  return patch;
+};
+const paintPlanner = () => {
+  if (!plannerEl) return;
+  const s = S.settings();
+  const c = pq('.pomo-carry'); if (document.activeElement !== c) c.checked = !!s.autoCarryOver;
+  ['workStart', 'workEnd', 'lunchStart', 'lunchEnd'].forEach(k => { const el = pq('[data-wk=' + k + ']'); if (document.activeElement !== el) el.value = s[k] || ''; });
+  plannerEl.querySelectorAll('[data-wd]').forEach(i => { i.checked = (s.workDays || []).includes(+i.dataset.wd); });
+};
+const plannerCard = () => {
+  const c = card('planejador', 'Planejador');
+  const box = mk('div');
+  box.innerHTML =
+    '<div class="pomo-wk"><h3>Expediente</h3><div class="pomo-wkf">' +
+    '<label class="pomo-field"><span>Início</span><input type="time" data-wk="workStart" step="900"></label>' +
+    '<label class="pomo-field"><span>Fim</span><input type="time" data-wk="workEnd" step="900"></label></div>' +
+    '<div class="pomo-wkf"><label class="pomo-field"><span>Pausa de almoço (início)</span><input type="time" data-wk="lunchStart" step="900"></label>' +
+    '<label class="pomo-field"><span>Pausa de almoço (fim)</span><input type="time" data-wk="lunchEnd" step="900"></label></div>' +
+    '<fieldset class="pomo-days"><legend>Dias úteis</legend>' +
+    ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d, i) => '<label class="pomo-day"><input type="checkbox" data-wd="' + i + '"><span>' + d + '</span></label>').join('') +
+    '</fieldset><label class="pomo-check stg-check"><input type="checkbox" class="pomo-carry"> Levar atrasadas para hoje automaticamente</label></div>' +
+    (App.icsSettings ? App.icsSettings() : '');
+  plannerEl = box;
+  box.querySelectorAll('.pomo-wk input').forEach(i => i.addEventListener('change', () => saveFocus()));
+  box.querySelectorAll('.pomo-wk [data-wk]').forEach(i => i.addEventListener('input', () => saveFocus()));
+  c.appendChild(box);
+  return c;
+};
+
+const saveFocus = U.debounce(() => {
+  const patch = { autoStartBreak: !!(autoEl && autoEl.checked) };
+  FIELDS.forEach(([k, , lo, hi]) => {
+    const v = parseFloat(fieldEls[k].value);
+    patch[k] = Number.isFinite(v) ? clamp(v, lo, hi) : S.settings()[k];
+  });
+  if (plannerEl) Object.assign(patch, plannerPatch());
+  S.patch('settings', patch);
+}, 500);
+const paintFocus = () => {
+  const s = S.settings();
+  FIELDS.forEach(([k]) => { const el = fieldEls[k]; if (el && document.activeElement !== el) el.value = s[k]; });
+  if (autoEl && document.activeElement !== autoEl) autoEl.checked = !!s.autoStartBreak;
+};
+const focusCard = () => {
+  const c = card('foco', 'Foco (Pomodoro)'), grid = mk('div', 'stg-fields');
+  FIELDS.forEach(([k, label, lo, hi]) => {
+    const f = mk('label', 'stg-field'), i = mk('input', null, null, { type: 'number', inputmode: 'numeric', min: String(lo), max: String(hi), step: '1', 'data-key': k });
+    fieldEls[k] = i;
+    f.append(mk('span', null, label), i);
+    i.addEventListener('input', saveFocus);
+    i.addEventListener('change', () => {
+      const v = parseFloat(i.value);
+      i.value = Number.isFinite(v) ? clamp(v, lo, hi) : S.settings()[k];
+      saveFocus();
+    });
+    grid.appendChild(f);
+  });
+  autoEl = mk('input', null, null, { type: 'checkbox' });
+  autoEl.addEventListener('input', saveFocus);
+  const chk = mk('label', 'stg-check');
+  chk.append(autoEl, 'Iniciar pausas automaticamente');
+  c.append(grid, chk);
+  return c;
+};
+
+/* ---- Lembretes e notificações: 'Som de alerta' (settings.sound, padrão true; mesmo padrão do Foco) ---- */
+const soundBtns = [];
+const paintSound = () => {
+  if (!soundBtns.length) return;
+  const on = S.settings().sound !== false;
+  soundBtns.forEach(([v, b]) => b.setAttribute('aria-pressed', String(v === on)));
+};
+const remindersCard = () => {
+  const c = card('lembretes', 'Lembretes e notificações'), label = mk('div', 'stg-acc-label', 'Som de alerta', { id: 'stg-sound-label' });
+  const group = mk('div', 'stg-seg stg-seg-2', null, { role: 'group', 'aria-labelledby': 'stg-sound-label' });
+  [[true, 'Ligado'], [false, 'Desligado']].forEach(([v, text]) => {
+    const b = mk('button', 'stg-seg-btn', text, { type: 'button', 'aria-pressed': 'false', 'data-sound-choice': String(v) });
+    b.addEventListener('click', () => { S.patch('settings', { sound: v }); paintSound(); });
+    soundBtns.push([v, b]);
+    group.appendChild(b);
+  });
+  c.append(label, group);
+  return c;
+};
+
+/* ---- Conta: e-mail + Sair (reuses the sign-out button wired in src/22-auth.html) ---- */
+const accountCard = () => {
+  const c = card('conta', 'Conta');
+  mailEl = mk('div', 'stg-acc-mail');
+  const out = mk('button', 'btn', 'Sair', { type: 'button' });
+  out.addEventListener('click', () => { const b = document.getElementById('btn-signout'); if (b) b.click(); });
+  c.append(mk('div', 'stg-acc-label', 'E-mail'), mailEl, out);
+  return c;
+};
+
+function render() {
+  if (!wrap) return;
+  paintFocus();
+  paintPlanner();
+  paintTheme();
+  paintSound();
+  paintWeekStart();
+  const u = App.auth && App.auth.user;
+  if (mailEl) mailEl.textContent = u && u.email ? u.email : '';
+}
+
+App.ui.registerView('settings', {
+  mount(el) {
+    wrap = mk('div', 'stg-wrap');
+    wrap.append(appearanceCard(), calendarCard(), focusCard(), plannerCard(), remindersCard(), accountCard());
+    paintTheme();
+    paintWeekStart();
+    el.appendChild(wrap);
+  },
+  render,
+  title() { return 'Configurações'; }
+});
 }</script>
 <style>
 /* Stats view (v4). Selectors prefixed .st- ; charts are inline SVG drawn at the container's real width */
