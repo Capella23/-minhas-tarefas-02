@@ -366,6 +366,25 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 </svg>
 
 <style>
+/* v15 P-02: faixas de sincronização logo abaixo do cabeçalho (.sync-row.rej = erro do servidor, .warn = servidor devolveu menos, .info = pendências) */
+.sync-strip:empty{display:none}
+.sync-row{display:flex;align-items:center;gap:10px;padding:8px 24px;font-size:14px;border-bottom:1px solid var(--line);color:var(--ink);background:var(--accent-soft)}
+.sync-row .sync-ic{display:flex;flex:none;color:var(--accent)}
+.sync-row .sync-txt{flex:1;min-width:0;overflow-wrap:anywhere}
+.sync-row .sync-act{display:flex;align-items:center;gap:2px;flex:none}
+.sync-btn{min-height:44px;padding:0 10px;border:0;background:none;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;border-radius:8px}
+.sync-btn:hover{background:var(--hover)}
+.sync-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.sync-btn.sync-x{min-width:44px;padding:0;color:var(--mute);display:inline-flex;align-items:center;justify-content:center}
+.sync-row.rej{background:color-mix(in srgb,var(--danger) 12%,var(--panel))}
+.sync-row.rej .sync-ic,.sync-row.rej .sync-btn:not(.sync-x){color:var(--danger)}
+.sync-row.warn{background:color-mix(in srgb,#f0a020 16%,var(--panel))}
+.sync-row.warn .sync-ic{color:#b87400}
+@media (max-width:759px){
+  .sync-row{flex-wrap:wrap;padding:6px 14px;gap:0 10px}
+  .sync-row .sync-txt{flex:1 1 190px}
+  .sync-row .sync-act{flex:0 0 auto;margin-left:auto}
+}
 /* v13 3A: barra lateral recolhível (desktop >= 760px). Estado: #app.side-collapsed e #side.collapsed (localStorage mt-side-collapsed). */
 #btn-side-collapse{display:none}
 .side-rail{display:none}
@@ -424,6 +443,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
       <button id="btn-bell" class="btn icon ghost" type="button" aria-label="Avisos e alertas" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="bell-badge" hidden></span></button>
       <div id="topbar-actions"></div>
     </header>
+    <div id="sync-strip" class="sync-strip" aria-live="polite"></div>
     <div id="banners" class="banners"></div>
     <section id="view-list" class="view" hidden></section>
     <section id="view-calendar" class="view" hidden></section>
@@ -554,6 +574,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
+  const REJECTED_KEY = 'mt_rejected', CONFLICTS_KEY = 'mt_conflicts', BRAKE_KEY = 'mt_reload_brake'; // v15 (P-02): never silently lose an edit
+  const MAX_CONFLICTS = 50, PENDING_HINT_MS = 10000;
   const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], inboxView: null, listDefaults: null, weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
@@ -566,6 +588,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   let flushing = false, flushAgain = false, flushTimer = null, retryTimer = null, retryDelay = 15000, pollTimer = null;
   let cacheTimer = null, netErr = false, reloading = false, lastReload = 0, subscribedOnce = false, dropToast = false;
   let recovery = false;
+  let rejected = [], conflicts = [];   // v15: writes the server refused / local edits replaced by a newer remote one (persisted, this user only)
+  let rejDismissed = false, brake = null, brakeSeen = '', pendingSince = 0, pendingTimer = null, conflictToast = false;
 
   // localStorage wrapper: falls back to memory when storage throws (private mode)
   const mem = {};
@@ -584,7 +608,15 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     return kindCache[kind] || [];
   };
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
-  const notifyStatus = () => statusListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+  const notifyStatus = () => {
+    if (!outbox.size) { pendingSince = 0; clearTimeout(pendingTimer); pendingTimer = null; }
+    else {
+      if (!pendingSince) pendingSince = Date.now();
+      const wait = pendingSince + PENDING_HINT_MS - Date.now();
+      if (wait > 0 && !pendingTimer) pendingTimer = setTimeout(() => { pendingTimer = null; notifyStatus(); }, wait + 30); // re-evaluate the "not sent" strip
+    }
+    statusListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+  };
   const offlineNow = () => typeof navigator !== 'undefined' && navigator.onLine === false;
   const msgOf = e => String((e && (e.message || e.code)) || e || '').slice(0, 200); // never log objects (may hold tokens)
 
@@ -612,6 +644,24 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       else if (o.item && o.item.id === o.id) outbox.set(o.id, { item: o.item });
     });
   };
+
+  /* ---- v15: rejected writes + replaced local versions (kept, never discarded). One shared key; entries carry the uid. ---- */
+  const readLog = key => { try { const a = JSON.parse(ls.get(key)); return Array.isArray(a) ? a.filter(x => x && x.id) : []; } catch (e) { return []; } };
+  const saveLog = (key, mine) => { // keeps other users' entries untouched
+    try {
+      const others = readLog(key).filter(x => x.uid !== uid);
+      const all = others.concat(mine);
+      if (all.length) ls.set(key, JSON.stringify(all)); else ls.del(key);
+    } catch (e) { /* ignore */ }
+  };
+  const saveRejected = () => { if (uid) saveLog(REJECTED_KEY, rejected); };
+  const saveConflicts = () => { if (uid) saveLog(CONFLICTS_KEY, conflicts); };
+  const loadLogs = () => {
+    rejected = readLog(REJECTED_KEY).filter(x => x.uid === uid);
+    conflicts = readLog(CONFLICTS_KEY).filter(x => x.uid === uid);
+  };
+  const rejectedOf = id => rejected.find(r => r.id === id) || null;
+  const toastSafe = (msg, o) => { try { if (App.ui && App.ui.toast) App.ui.toast(msg, o); } catch (e) { /* ignore */ } };
 
   /* ---- error translation (pt-BR) ---- */
   const ptError = e => {
@@ -668,7 +718,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         return { ok: true };
       } catch (e) { return { error: ptError(e) }; }
     },
-    async signOut() {
+    async signOut(opts) {
       if (!client) return;
       const u = uid;
       if (u && outbox.size && !offlineNow()) { // try to send what is pending (max 3 s)
@@ -676,10 +726,12 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         const end = Date.now() + 3000;
         while ((flushing || outbox.size) && !netErr && Date.now() < end) await new Promise(r => setTimeout(r, 40));
       }
-      const clean = !outbox.size;
+      const clean = !outbox.size && !rejected.length;
       try { await client.auth.signOut({ scope: 'local' }); } catch (e) { console.warn('signOut failed:', msgOf(e)); }
       stopStore();
-      if (u && clean) { ls.del(CACHE_PREFIX + u); ls.del(OUTBOX_PREFIX + u); }
+      // v15: unsent / refused changes are never deleted (they stay on this device for the next sign-in); with `discard` only the cache goes
+      if (u && (clean || (opts && opts.discard))) ls.del(CACHE_PREFIX + u);
+      if (u && clean) ls.del(OUTBOX_PREFIX + u);
       setAuth('out', null);
     }
   };
@@ -749,9 +801,16 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     if (netErr === v) return;
     netErr = v; notifyStatus();
   };
-  const dropOp = (id, op) => {
-    if (outbox.get(id) === op) outbox.delete(id);
-    if (!dropToast) { dropToast = true; App.ui.toast('Não foi possível salvar um item no servidor'); }
+  const dropOp = (id, op, res) => { // v15: the server refused this write for good: keep it in the "rejected" list (never discard it)
+    if (outbox.get(id) !== op) return;  // a newer edit replaced it meanwhile: that one carries the data
+    const err = res && res.error;
+    const rec = { id, uid, at: Date.now(), status: (res && res.status) || (err && err.status) || 0, message: msgOf(err) };
+    if (op.del) rec.del = true; else rec.item = clone(op.item);
+    rejected = rejected.filter(r => r.id !== id); rejected.push(rec);
+    saveRejected();            // persisted BEFORE leaving the outbox
+    outbox.delete(id); saveOutbox();
+    rejDismissed = false;
+    if (!dropToast) { dropToast = true; toastSafe('Não foi possível salvar um item no servidor'); }
   };
   const scheduleFlush = () => {
     if (flushTimer || !uid) return;
@@ -789,7 +848,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
               if (uid !== me) return;
               const c1 = classify(r1);
               if (c1 === 'ok') { if (outbox.get(id) === op) outbox.delete(id); }
-              else if (c1 === 'permanent') { console.warn('write rejected:', msgOf(r1.error)); dropOp(id, op); }
+              else if (c1 === 'permanent') { console.warn('write rejected:', msgOf(r1.error)); dropOp(id, op, r1); }
               else throw r1;
             }
           } else throw res;
@@ -800,7 +859,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
           if (uid !== me) return;
           const c = classify(res);
           if (c === 'ok') { if (outbox.get(id) === op) outbox.delete(id); }
-          else if (c === 'permanent') { console.warn('delete rejected:', msgOf(res.error)); dropOp(id, op); }
+          else if (c === 'permanent') { console.warn('delete rejected:', msgOf(res.error)); dropOp(id, op, res); }
           else throw res;
         }
         saveOutbox();
@@ -824,11 +883,23 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     it.id = r.id || it.id; it.kind = it.kind || r.kind;
     return it && it.id && KINDS.includes(it.kind) ? it : null;
   };
+  const keepConflict = (lost, remote) => {
+    conflicts = conflicts.filter(c => !(c.id === lost.id && c.item && c.item.updatedAt === lost.updatedAt));
+    conflicts.push({ id: lost.id, uid, at: Date.now(), item: clone(lost), remoteUpdatedAt: remote.updatedAt || 0 });
+    if (conflicts.length > MAX_CONFLICTS) conflicts = conflicts.slice(-MAX_CONFLICTS);
+    saveConflicts();
+    if (!conflictToast) { conflictToast = true; setTimeout(() => { conflictToast = false; }, 4000); toastSafe('Uma alteração sua foi substituída pela de outro aparelho'); }
+  };
   const applyRemote = remote => {
-    const op = outbox.get(remote.id), local = items.get(remote.id);
+    const op = outbox.get(remote.id), local = items.get(remote.id), rej = op ? null : rejectedOf(remote.id);
     if (op) { // a local change is waiting to be sent: remote wins only if newer
       if (op.del || (remote.updatedAt || 0) <= (op.item.updatedAt || 0)) return false;
+      keepConflict(op.item, remote);   // v15: the discarded local version is kept
       outbox.delete(remote.id); saveOutbox();
+    } else if (rej) { // v15: the server refused our last write of this item: keep it unless the remote copy is newer
+      if (rej.del || (remote.updatedAt || 0) <= ((rej.item && rej.item.updatedAt) || 0)) return false;
+      if (rej.item) keepConflict(rej.item, remote);
+      rejected = rejected.filter(r => r !== rej); saveRejected();
     } else if (local && (remote.updatedAt || 0) <= (local.updatedAt || 0)) return false;
     items.set(remote.id, remote);
     return true;
@@ -844,7 +915,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (!id) return;
       const op = outbox.get(id);
       if (op && op.del) { outbox.delete(id); saveOutbox(); }
-      if (!(op && !op.del) && items.delete(id)) changed = true;
+      if (!(op && !op.del) && !(rejectedOf(id) && rejectedOf(id).item) && items.delete(id)) changed = true; // v15: a refused local edit is never dropped by a remote delete
     } else if (p.new) {
       if (p.new.user_id && p.new.user_id !== uid) return;
       const it = rowToItem(p.new);
@@ -875,17 +946,30 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (uid !== me) return;
       const remote = new Map();
       rows.forEach(r => { const it = rowToItem(r); if (it) remote.set(it.id, it); });
+      // v15 brake: an empty / much smaller answer than what this device holds is more likely a server or query problem than a mass delete
+      const live = it => it && it.kind !== 'settings' && !it.deleted;
+      const synced = Array.from(items.values()).filter(it => live(it) && !outbox.has(it.id) && !rejectedOf(it.id));
+      let rcount = 0; remote.forEach(it => { if (live(it)) rcount++; });
+      const braked = (synced.length > 0 && rcount === 0) || (synced.length >= 20 && rcount < synced.length * 0.5);
       remote.forEach(it => applyRemote(it));
-      Array.from(items.keys()).forEach(id => { // gone from the server (deleted elsewhere)
-        if (remote.has(id)) return;
-        const op = outbox.get(id);
-        if (op && !op.del) return;           // local create/edit still to be sent
-        items.delete(id);
-        if (op) outbox.delete(id);
-      });
+      if (braked) {
+        brake = { local: synced.length, remote: rcount, at: Date.now() };
+        try { ls.set(BRAKE_KEY, JSON.stringify(Object.assign({ uid: me }, brake))); } catch (e) { /* ignore */ }
+        console.warn('reload brake: server returned', rcount, 'items, this device holds', synced.length, '- nothing was deleted');
+      } else {
+        brake = null; ls.del(BRAKE_KEY);
+        Array.from(items.keys()).forEach(id => { // gone from the server (deleted elsewhere)
+          if (remote.has(id)) return;
+          const op = outbox.get(id), rej = rejectedOf(id);
+          if (op && !op.del) return;           // local create/edit still to be sent
+          if (rej && rej.item) return;         // v15: refused by the server, kept for the user to retry/copy
+          items.delete(id);
+          if (op) outbox.delete(id);
+        });
+      }
       items.forEach((it, id) => { // local copy is newer than the server and was never queued: queue it
         const r = remote.get(id);
-        if (r && !outbox.has(id) && (it.updatedAt || 0) > (r.updatedAt || 0)) outbox.set(id, { item: it });
+        if (r && !outbox.has(id) && !rejectedOf(id) && (it.updatedAt || 0) > (r.updatedAt || 0)) outbox.set(id, { item: it });
       });
       saveOutbox();
       S.mode = 'cloud'; touch(); migrateChecklist(); // v9.1/v9.3: checklist -> child tasks, on every server load (after touch(): the kind cache must see the loaded items)
@@ -927,8 +1011,9 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     uid = user.id;
     const cached = readArr(CACHE_PREFIX + uid);
     (cached || []).forEach(it => items.set(it.id, it)); // instant first paint
-    loadOutbox();
+    loadOutbox(); loadLogs();
     outbox.forEach((op, id) => { if (op.del) items.delete(id); else items.set(id, op.item); });
+    rejected.forEach(r => { if (r.item && !items.has(r.id)) items.set(r.id, r.item); }); // a refused create must not vanish from the screen
     S.mode = cached ? 'cloud' : 'loading';
     touch(); migrateChecklist(); // v9.1/v9.3: works offline on the cached copy too (idempotent); after touch() (kind cache)
     notify(); notifyStatus();
@@ -946,6 +1031,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     clearInterval(pollTimer); pollTimer = null;
     holds.forEach(t => clearTimeout(t)); holds.clear();
     outbox.clear(); items.clear();
+    rejected = []; conflicts = []; brake = null; brakeSeen = ''; rejDismissed = false; pendingSince = 0; clearTimeout(pendingTimer); pendingTimer = null;
     uid = null; flushing = false; flushAgain = false; netErr = false; reloading = false; retryDelay = 15000; dropToast = false;
     S.mode = 'loading';
     touch(); notify(); notifyStatus();
@@ -960,6 +1046,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const persist = (id, it, debounce) => {
     if (!uid) return; // signed out: memory only
     outbox.set(id, it ? { item: it } : { del: true });
+    if (rejectedOf(id)) { rejected = rejected.filter(r => r.id !== id); saveRejected(); } // a newer edit supersedes the refused one (it carries the data)
+    rejDismissed = false;
     saveOutbox(); saveCache();
     clearTimeout(holds.get(id)); holds.delete(id);
     if (debounce && it) holds.set(id, setTimeout(() => { holds.delete(id); scheduleFlush(); }, 600));
@@ -981,18 +1069,59 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         window.addEventListener('online', () => { retryDelay = 15000; notifyStatus(); flush(); reload(); });
         window.addEventListener('offline', () => notifyStatus());
       }
+      try { if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) { const p = navigator.storage.persist(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ } // v15: ask the browser not to evict our data
       return initAuth();
     },
     status() {
       if (!uid) return '';
       if (netErr || offlineNow()) return OFFLINE_MSG;
       if (S.mode === 'loading') return 'Carregando…';
+      if (rejected.length && !outbox.size) return 'Algumas alterações não foram salvas';
       return flushing || outbox.size ? 'Sincronizando…' : 'Sincronizado';
     },
     onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     client: () => client,
     flushNow: () => { saveCacheNow(); saveOutbox(); return flush(true); },
-    pending: () => outbox.size,
+    /** pending() -> number of unsent changes; pending(id) -> 'pending' (queued / being sent) | 'rejected' (the server refused it) | null (v15) */
+    pending(id) {
+      if (id === undefined) return outbox.size;
+      if (outbox.has(id) || holds.has(id)) return 'pending';
+      return rejectedOf(id) ? 'rejected' : null;
+    },
+    onPending(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn); },
+    /** v15: what the sync strips show */
+    syncInfo() {
+      const off = !!uid && (netErr || offlineNow());
+      const n = outbox.size;
+      const showPending = !!uid && n > 0 && (off || (pendingSince > 0 && Date.now() - pendingSince >= PENDING_HINT_MS));
+      return {
+        pending: n, showPending, offline: off,
+        rejected: rejected.slice(), showRejected: rejected.length > 0 && !rejDismissed,
+        brake: brake && brakeSeen !== brake.local + ':' + brake.remote ? Object.assign({}, brake) : null
+      };
+    },
+    rejected: () => rejected.slice(),
+    conflicts: () => conflicts.slice(),
+    /** items not yet safely on the server (queued + refused) */
+    unsent: () => outbox.size + rejected.length,
+    dismissRejected() { rejDismissed = true; notifyStatus(); },
+    ackBrake() { if (brake) brakeSeen = brake.local + ':' + brake.remote; notifyStatus(); },
+    /** re-queue every refused write (newest local version wins) and try to send now */
+    retryRejected() {
+      if (!uid) return Promise.resolve();
+      rejected.slice().forEach(r => {
+        if (outbox.has(r.id)) return;
+        if (r.del) { items.delete(r.id); outbox.set(r.id, { del: true }); }
+        else { const cur = items.get(r.id) || r.item; items.set(cur.id, cur); outbox.set(r.id, { item: cur }); }
+      });
+      rejected = []; rejDismissed = false; touch(); saveOutbox(); saveRejected(); notify();
+      retryDelay = 15000; clearTimeout(retryTimer); retryTimer = null;
+      return S.flushNow();
+    },
+    /** human readable JSON of the refused writes (for the "Copiar" button) */
+    rejectedText() {
+      return JSON.stringify(rejected.map(r => ({ id: r.id, acao: r.del ? 'excluir' : 'salvar', erro: { status: r.status, mensagem: r.message }, quando: new Date(r.at).toISOString(), item: r.item || null })), null, 2);
+    },
     all: () => Array.from(items.values()),
     get: id => items.get(id) || null,
     tasks: () => byKind('task'),
@@ -1074,6 +1203,59 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     return App.util.dateStr(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
   };
+
+  // V15 E (P-08): repetição personalizada. repeatRule = {every:1..999, unit:'day'|'week'|'month'|'year', days:[0-6] (só 'week'), from:'due'|'done'}.
+  // Presets antigos (task.repeat diário, dias úteis, ...) continuam com a regra própria acima; estas funções só servem à regra.
+  const RULE_UNITS = ['day', 'week', 'month', 'year'];
+  const ruleDow = str => U.parseDate(str).getDay();
+  const ruleNormalize = (rule, due) => {
+    const r = rule || {};
+    const every = Math.min(999, Math.max(1, Math.round(Number(r.every)) || 1));
+    const unit = RULE_UNITS.includes(r.unit) ? r.unit : 'week';
+    const out = { every, unit, from: r.from === 'done' ? 'done' : 'due' };
+    if (unit === 'week') {
+      const days = Array.from(new Set((Array.isArray(r.days) ? r.days : []).map(Number).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))).sort((a, b) => a - b);
+      out.days = days.length ? days : [ruleDow(due || U.todayStr())];
+    }
+    return out;
+  };
+  /** the rule of a preset (task.repeat 'daily' ...), anchored at the due date (weekday of 'weekly'); null for unknown presets */
+  const ruleFromPreset = (preset, due) => {
+    const d = due || U.todayStr();
+    switch (preset) {
+      case 'daily': return ruleNormalize({ every: 1, unit: 'day' }, d);
+      case 'weekdays': return ruleNormalize({ every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }, d);
+      case 'weekly': return ruleNormalize({ every: 1, unit: 'week', days: [ruleDow(d)] }, d);
+      case 'monthly': return ruleNormalize({ every: 1, unit: 'month' }, d);
+      case 'yearly': return ruleNormalize({ every: 1, unit: 'year' }, d);
+      default: return null;
+    }
+  };
+  /** the preset a rule equals (so editing the section keeps "Diariamente" etc. instead of 'custom'), or null */
+  const rulePreset = (rule, due) => {
+    const r = ruleNormalize(rule, due);
+    if (r.from !== 'due') return null;
+    for (const p of ['daily', 'weekdays', 'weekly', 'monthly', 'yearly']) {
+      const q = ruleFromPreset(p, due);
+      if (q.every === r.every && q.unit === r.unit && (q.unit !== 'week' || q.days.join() === r.days.join())) return p;
+    }
+    return null;
+  };
+  const ruleNextDue = (rule, due) => {
+    const r = ruleNormalize(rule, due);
+    const base = r.from === 'done' ? U.todayStr() : (due || U.todayStr());
+    if (r.unit === 'day') return U.addDays(base, r.every);
+    if (r.unit === 'month') return addMonths(base, r.every);
+    if (r.unit === 'year') return addMonths(base, 12 * r.every);
+    // weeks run Monday to Sunday; the next day in `days` that falls in a week whose index is a multiple of `every`
+    const back = (U.parseDate(base).getDay() + 6) % 7; // days since the Monday of base's week
+    for (let i = 1; i <= 7 * r.every + 7; i++) {
+      const d = U.addDays(base, i);
+      if (Math.floor((back + i) / 7) % r.every === 0 && r.days.includes(ruleDow(d))) return d;
+    }
+    return base; // unreachable: `days` is never empty
+  };
+  App.repeatRule = { normalize: ruleNormalize, fromPreset: ruleFromPreset, presetOf: rulePreset, next: ruleNextDue };
 
   // reminders: unique non-negative integer minutes, ascending, max 5
   const normReminders = arr => Array.from(new Set((Array.isArray(arr) ? arr : []).map(Number).filter(n => Number.isFinite(n) && n >= 0).map(Math.round))).sort((a, b) => a - b).slice(0, 5);
@@ -1242,6 +1424,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       return out;
     },
     nextDue(task) {
+      if (task.repeat === 'custom' && task.repeatRule) return ruleNextDue(task.repeatRule, task.due); // V15 E: personalizada
       const base = task.due || U.todayStr();
       switch (task.repeat) {
         case 'daily': return U.addDays(base, 1);
@@ -3045,6 +3228,7 @@ App.parseQuickAdd = function (text, ctx) {
   const kbSet = id => { kanbanList = id || 'inbox'; try { window.localStorage.setItem(KB_KEY, kanbanList); } catch (e) { /* ignore */ } };
   const views = {}, mounted = {}, actionStash = {};
   let sidebar = null, detailHandler = null, booted = false, scheduled = false, lastView = null, lastListHash = '#today';
+  const renderHooks = []; // v15: modules that sync their own chrome (e.g. the mobile "+" button) after each render
   let toastTimer = null, dlg = null, eventEditor = null;
   const safe = (fn, label) => { try { return fn(); } catch (e) { console.error(label || 'ui error', e); } };
   const mq = q => (window.matchMedia ? window.matchMedia(q) : { matches: false, addEventListener() {} });
@@ -3148,21 +3332,14 @@ App.parseQuickAdd = function (text, ctx) {
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   };
-  /* v7: on desktop the detail column stays in place on list views; with nothing selected it shows a quiet empty state (so the layout never jumps) */
-  const keepCol = () => wide() && ui.route.view === 'list';
+  /* v15 (P-06): with nothing selected the detail column and its divider are hidden on desktop and the list takes the full width (capped to a reading width, see .list-solo);
+     the column opens only when a task or note is selected */
   const syncEmptyDetail = () => {
     const el = $('detail');
     if (ui.selectedTaskId != null) return;
-    if (keepCol()) {
-      if (!el.querySelector(':scope > .dt-empty')) {
-        el.textContent = '';
-        const box = document.createElement('div'); box.className = 'dt-empty';
-        const p1 = document.createElement('p'); p1.className = 'dt-empty-t'; p1.textContent = 'Selecione uma tarefa';
-        const p2 = document.createElement('p'); p2.className = 'dt-empty-s'; p2.textContent = 'Os detalhes aparecem aqui. Use as setas para navegar e ? para ver os atalhos.';
-        box.append(p1, p2); el.append(box);
-      }
-      el.hidden = false; $('app').classList.add('has-detail');
-    } else if (!el.hidden) { el.hidden = true; el.textContent = ''; $('app').classList.remove('has-detail'); }
+    if (!el.hidden) { el.hidden = true; el.textContent = ''; }
+    $('app').classList.remove('has-detail');
+    $('app').classList.toggle('list-solo', wide() && ui.route.view === 'list');
   };
   const renderDetail = () => {
     const el = $('detail');
@@ -3184,6 +3361,7 @@ App.parseQuickAdd = function (text, ctx) {
     if (sidebar) safe(() => sidebar.render($('side-body')), 'sidebar render');
     renderDetail();
     renderNav();
+    renderHooks.forEach(fn => safe(fn, 'render hook'));
     $('sync-status').textContent = App.store.status();
   };
 
@@ -3195,6 +3373,7 @@ App.parseQuickAdd = function (text, ctx) {
     registerView(name, def) { views[name] = def; },
     registerSidebar(def) { sidebar = def; },
     setDetailHandler(h) { detailHandler = h; },
+    onRender(fn) { renderHooks.push(fn); },
     render() {
       if (scheduled) return;
       scheduled = true;
@@ -3211,11 +3390,12 @@ App.parseQuickAdd = function (text, ctx) {
       ui.selectedTaskId = id;
       $('detail').hidden = false;
       $('app').classList.add('has-detail');
+      $('app').classList.remove('list-solo');
       updateScrim();
       doRender(); // synchronous so the detail handler can focus fields right away
     },
     closeTask() {
-      if (ui.selectedTaskId == null && ($('detail').hidden || $('detail').querySelector(':scope > .dt-empty'))) return;
+      if (ui.selectedTaskId == null && $('detail').hidden) return;
       if (detailHandler && detailHandler.close) safe(() => detailHandler.close(), 'detail close');
       ui.selectedTaskId = null;
       const el = $('detail');
@@ -3308,7 +3488,10 @@ App.parseQuickAdd = function (text, ctx) {
         const row = document.createElement('div'); row.className = 'dialog-actions';
         const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn ghost'; cancel.textContent = 'Cancelar';
         const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn ' + (o.danger ? 'danger' : 'primary'); ok.textContent = o.okLabel || 'OK';
-        row.append(cancel, ok); card.appendChild(row);
+        let alt = null;
+        if (o.altLabel) { alt = document.createElement('button'); alt.type = 'button'; alt.className = 'btn ghost'; alt.textContent = o.altLabel; } // v15: third choice, resolves 'alt'
+        if (o.hideCancel) cancel.hidden = true;
+        row.append(cancel); if (alt) row.append(alt); row.append(ok); card.appendChild(row);
         const finish = v => {
           if (!dlg || dlg.card !== card) return;
           dlg = null; host.hidden = true; host.textContent = '';
@@ -3317,11 +3500,13 @@ App.parseQuickAdd = function (text, ctx) {
         };
         cancel.addEventListener('click', () => finish(false));
         ok.addEventListener('click', () => finish(true));
+        if (alt) alt.addEventListener('click', () => finish('alt'));
         host.onclick = e => { if (e.target === host) finish(false); };
         card.addEventListener('keydown', e => { // keep Tab inside the dialog
           if (e.key !== 'Tab') return;
           e.preventDefault();
-          (document.activeElement === ok ? cancel : ok).focus();
+          const seq = [cancel, alt, ok].filter(b => b && !b.hidden), i = seq.indexOf(document.activeElement);
+          seq[(i + (e.shiftKey ? seq.length - 1 : 1)) % seq.length].focus();
         });
         dlg = { card, finish };
         host.textContent = ''; host.appendChild(card); host.hidden = false;
@@ -3346,6 +3531,42 @@ App.parseQuickAdd = function (text, ctx) {
     } else el.className = 'sb-dot' + (opts && opts.cls ? ' ' + opts.cls : '');
     return el;
   };
+
+  /** v15 (P-02): strips under the topbar: refused writes, server-returned-less warning, unsent changes. Texts via textContent only. */
+  const renderSyncStrip = () => {
+    const host = $('sync-strip');
+    if (!host) return;
+    const I = App.store.syncInfo(), want = [];
+    const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    if (I.showRejected) want.push({ key: 'rej', cls: 'rej', text: I.rejected.length === 1 ? '1 alteração não pôde ser salva (erro do servidor)' : I.rejected.length + ' alterações não puderam ser salvas (erro do servidor)',
+      acts: [['Tentar de novo', () => App.store.retryRejected()], ['Copiar', () => copySyncError()]], close: () => App.store.dismissRejected() });
+    if (I.brake) want.push({ key: 'brake', cls: 'warn', text: 'O servidor devolveu menos itens que este aparelho. Nada foi apagado.', acts: [['Entendi', () => App.store.ackBrake()]] });
+    if (I.showPending) want.push({ key: 'pend', cls: 'info', text: I.pending === 1 ? '1 alteração não foi enviada' : I.pending + ' alterações não foram enviadas', acts: [['Tentar de novo', () => { App.store.flushNow(); }]] });
+    const sig = JSON.stringify(want.map(w => [w.key, w.text]));
+    if (host.dataset.sig === sig) return; // unchanged: do not rebuild (keeps focus)
+    host.dataset.sig = sig;
+    host.textContent = '';
+    want.forEach(w => {
+      const row = document.createElement('div'); row.className = 'sync-row ' + w.cls; row.setAttribute('role', w.cls === 'rej' ? 'alert' : 'status'); row.dataset.key = w.key;
+      const ic = document.createElement('span'); ic.className = 'sync-ic'; ic.setAttribute('aria-hidden', 'true');
+      ic.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/></svg>';
+      const t = document.createElement('span'); t.className = 'sync-txt'; t.textContent = w.text;
+      const act = document.createElement('span'); act.className = 'sync-act';
+      w.acts.forEach(([label, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-btn'; b.textContent = label; b.addEventListener('click', () => safe(fn, 'sync strip')); act.appendChild(b); });
+      if (w.close) { const x = document.createElement('button'); x.type = 'button'; x.className = 'sync-btn sync-x'; x.setAttribute('aria-label', 'Fechar aviso'); x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-close"/></svg>'; x.addEventListener('click', () => safe(w.close, 'sync strip')); act.appendChild(x); }
+      row.append(ic, t, act); host.appendChild(row);
+    });
+  };
+  const copySyncError = async () => {
+    const txt = App.store.rejectedText();
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; } } catch (e) { ok = false; }
+    if (!ok) { // fallback: hidden textarea + execCommand
+      try { const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:-9999px'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) { ok = false; }
+    }
+    ui.toast(ok ? 'Copiado' : 'Não foi possível copiar');
+  };
+  ui.syncStrip = renderSyncStrip;
 
   /* ---- boot ---- */
   App.boot = function () {
@@ -3383,7 +3604,7 @@ App.parseQuickAdd = function (text, ctx) {
     window.addEventListener('hashchange', applyRoute);
 
     App.store.onChange(() => ui.render());
-    App.store.onStatus(() => { const el = $('sync-status'); if (el) el.textContent = App.store.status(); });
+    App.store.onStatus(() => { const el = $('sync-status'); if (el) el.textContent = App.store.status(); renderSyncStrip(); });
     App.store.init();
     VIEWS.forEach(n => { // mount once; any topbar buttons a view adds are parked until it is active
       if (!views[n] || mounted[n]) return;
@@ -3540,9 +3761,16 @@ if (host) {
     if (out && !out.dataset.wired) {
       out.dataset.wired = '1';
       out.addEventListener('click', async () => {
-        if (App.store.pending() > 0 && typeof navigator !== 'undefined' && navigator.onLine === false) {
-          const ok = await App.ui.confirm({ title: 'Sair agora?', message: 'Há alterações ainda não enviadas ao servidor. Elas ficam salvas neste aparelho e serão enviadas quando você entrar de novo com esta conta.', okLabel: 'Sair', danger: true });
-          if (!ok) return;
+        const n = App.store.unsent();
+        if (n > 0) { // v15: never leave silently with changes that are not on the server
+          const r = await App.ui.confirm({ title: 'Sair agora?', message: 'Há ' + n + (n === 1 ? ' alteração não enviada' : ' alterações não enviadas') + '. Sair apaga o cache deste aparelho.', okLabel: 'Enviar agora', altLabel: 'Sair e apagar', hideCancel: true });
+          if (r !== 'alt') {
+            if (r === true) { out.disabled = true; try { await App.store.retryRejected(); } finally { out.disabled = false; } const left = App.store.unsent(); App.ui.toast(left ? 'Ainda há ' + left + (left === 1 ? ' alteração não enviada' : ' alterações não enviadas') : 'Tudo enviado'); }
+            return; // "Enviar agora" never signs out; Esc / outside click = stay
+          }
+          out.disabled = true;
+          try { await App.auth.signOut({ discard: true }); } finally { out.disabled = false; }
+          return;
         }
         out.disabled = true;
         try { await App.auth.signOut(); } finally { out.disabled = false; }
@@ -4794,6 +5022,35 @@ App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItem
 .md-bar .md-bar-blk span{overflow:hidden;text-overflow:ellipsis}
 .md-bar-sep{flex:none;width:1px;height:22px;margin:0 3px;background:var(--line)}
 .md-bmenu{width:min(230px,calc(100vw - 16px))}
+/* v15: faixa de alteração remota, mini popover de link, barra de edição do celular, indicador de salvamento */
+.md-remote{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 8px;padding:10px 12px;border:1px solid #f0c75e;border-radius:10px;background:#fff4cf;color:#5c4400;font-size:14px}
+.md-remote[hidden]{display:none}
+.md-remote span{flex:1 1 100%}
+.md-remote button{min-height:32px;padding:0 2px;border:0;background:none;color:#1d4ed8;font:inherit;font-weight:600;cursor:pointer}
+.md-remote button:focus-visible,.md-lp button:focus-visible,.md-mbar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+:root[data-theme=dark] .md-remote{background:#3a2f0f;border-color:#8a6d1c;color:#f5e3ad}
+:root[data-theme=dark] .md-remote button{color:#8fb0ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .md-remote{background:#3a2f0f;border-color:#8a6d1c;color:#f5e3ad}:root:not([data-theme=light]) .md-remote button{color:#8fb0ff}}
+.md-lp{position:fixed;z-index:300;display:flex;align-items:center;gap:4px;max-width:min(420px,calc(100vw - 16px));padding:6px 8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:14px}
+.md-lp-url{flex:1 1 auto;min-width:0;max-width:220px;padding:0 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute)}
+.md-lp button{flex:none;min-height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.md-lp button:hover{background:var(--hover)}
+@media (pointer:coarse){.md-lp button{min-height:44px;min-width:44px}}
+.md-mbar{position:fixed;left:0;right:0;z-index:295;display:flex;align-items:stretch;height:44px;background:var(--panel);color:var(--ink);border-top:1px solid var(--line);box-shadow:0 -2px 8px rgba(0,0,0,.08)}
+.md-mbar[hidden]{display:none}
+.md-mbar button{flex:1 1 0;min-width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-size:17px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.md-mbar button:disabled{color:var(--mute);opacity:.45}
+.md-mbar button .ic{width:22px;height:22px}
+.md-mbar .md-mbar-redo .ic{transform:scaleX(-1)}
+.md-mbar .md-mbar-it{font-style:italic;font-family:Georgia,serif}
+.md-mbar-sep{flex:none;width:1px;margin:8px 2px;background:var(--line)}
+.dt-saverow{position:sticky;bottom:0;display:flex;justify-content:flex-end;min-height:0;padding:0 16px 8px;pointer-events:none}
+.dt-save{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;color:var(--mute)}
+.dt-save:empty{display:none}
+.dt-save[data-s=err]{color:var(--danger,#d92d20)}
+.dt-save .dt-spin{width:11px;height:11px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:dt-spin .8s linear infinite}
+@keyframes dt-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dt-save .dt-spin{animation:none}}
 @media (max-width:760px){.md-bar button{min-width:40px;height:40px}.md-bar button .ic{width:20px;height:20px}}
 </style>
 <script>'use strict';{
@@ -5136,11 +5393,87 @@ function createEditor(o) {
     if (!ed.lastElementChild || tagOf(ed.lastElementChild) !== 'p') ed.append(mkP());
   };
   F.value = '';
+
+  /* ---------------- v15: histórico próprio (desfazer/refazer) ----------------
+   * Snapshots do HTML do editor + seleção. A digitação é agrupada por pausa (~500 ms), por tipo de entrada (inserir/apagar) e por troca de bloco;
+   * toda operação estrutural (atalho de bloco, colar, Enter/Backspace, checkbox, barra, "/") grava o estado anterior e o novo. Limite 100. */
+  const H = { st: [], i: -1, dirty: false, timer: 0, kind: '', blk: null, shadow: null, restoring: false, onChange: null };
+  const snapHtml = () => {
+    if (!ed.querySelector('img[data-att]')) return ed.innerHTML;
+    const c = ed.cloneNode(true);
+    c.querySelectorAll('img[data-att]').forEach(i => { i.removeAttribute('src'); i.removeAttribute('data-h'); });
+    return c.innerHTML;
+  };
+  const pathOf = n => { const p = []; while (n && n !== ed) { p.unshift(Array.prototype.indexOf.call(n.parentNode.childNodes, n)); n = n.parentNode; } return p; };
+  const nodeAt = p => { let n = ed; for (let k = 0; k < p.length && n; k++) n = n.childNodes[p[k]]; return n || null; };
+  const selSnap = () => { const r = range(); return r ? { a: pathOf(r.startContainer), ao: r.startOffset, f: pathOf(r.endContainer), fo: r.endOffset } : null; };
+  const snap = () => ({ h: snapHtml(), s: selSnap() });
+  const applySel = s => {
+    const a = s && nodeAt(s.a), f = s && nodeAt(s.f);
+    const lim = (n, k) => Math.min(k, n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length);
+    const sl = selection(); if (!sl) return;
+    if (a && f) { const r = document.createRange(); r.setStart(a, lim(a, s.ao)); r.setEnd(f, lim(f, s.fo)); sl.removeAllRanges(); sl.addRange(r); return; }
+    if (ed.lastElementChild) caretIn(ed.lastElementChild, true);
+  };
+  const pushState = s => {
+    const top = H.st[H.i];
+    if (top && top.h === s.h) { if (s.s) top.s = s.s; return; }
+    H.st.length = H.i + 1; H.st.push(s);
+    if (H.st.length > 100) H.st.shift();
+    H.i = H.st.length - 1;
+    if (H.onChange) H.onChange();
+  };
+  const histReset = () => { clearTimeout(H.timer); H.dirty = false; H.shadow = snap(); H.st = [H.shadow]; H.i = 0; if (H.onChange) H.onChange(); };
+  const histFlush = () => { clearTimeout(H.timer); if (!H.dirty) return; H.dirty = false; pushState(snap()); };
+  /** typing: the group stays open until a pause, a change of kind/block, a structural operation or a blur */
+  const typed = () => {
+    if (H.restoring) return;
+    H.dirty = true; clearTimeout(H.timer); H.timer = setTimeout(histFlush, 500);
+    H.shadow = snap();
+  };
+  /** structural change: the state before it (shadow) and the new one become two entries */
+  const structCommit = () => {
+    if (H.restoring) return;
+    clearTimeout(H.timer); H.dirty = false;
+    if (H.shadow) pushState(H.shadow);
+    const s = snap(); pushState(s); H.shadow = s;
+  };
+  const announce = msg => { try { const l = document.getElementById('live') || document.querySelector('[aria-live]'); if (l && !l.closest('.md-field')) { l.textContent = ''; setTimeout(() => { l.textContent = msg; }, 20); } } catch (e) { /* ignore */ } };
+  const restoreState = st => {
+    H.restoring = true;
+    try {
+      if (F.open) closeMenu();
+      ed.innerHTML = st.h;
+      if (!ed.firstChild) mdToDom(ed, '');
+      ensureTail(ed);
+      ed.focus();
+      applySel(st.s);
+      syncEmpty();
+      const md = domToMd(ed);
+      H.shadow = { h: snapHtml(), s: selSnap() };
+      hydrate();
+      if (md !== F.value) { F.value = md; o.onInput(md, true); }
+    } finally { H.restoring = false; }
+    if (H.onChange) H.onChange();
+  };
+  const undo = () => {
+    histFlush();
+    if (H.i > 0) { H.i--; restoreState(H.st[H.i]); return true; }
+    announce('Nada para desfazer'); return false;
+  };
+  const redo = () => {
+    histFlush();
+    if (H.i < H.st.length - 1) { H.i++; restoreState(H.st[H.i]); return true; }
+    announce('Nada para refazer'); return false;
+  };
+  F.undo = undo; F.redo = redo;
+  F.canUndo = () => H.i > 0 || H.dirty; F.canRedo = () => H.i < H.st.length - 1;
   const emit = now => {
     syncEmpty();
     const md = domToMd(ed);
     if (md === F.value) return;
     F.value = md;
+    if (now === true) structCommit();
     hydrate();
     o.onInput(md, !!now);
   };
@@ -5819,15 +6152,26 @@ function createEditor(o) {
   /* ---------------- events ---------------- */
   ed.addEventListener('input', e => {
     if (e.target !== ed && e.target.nodeName === 'INPUT') return; // a checkbox: its 'change' handler saves right away
-    if (e.isComposing) { emit(false); return; }
+    if (e.isComposing) { emit(false); typed(); return; }
     const typedSlash = e.inputType === 'insertText' && e.data === '/';
-    if (e.inputType === 'insertText' && e.data != null && /^[\s\u00a0]$/.test(e.data)) shortcut();
-    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`' || e.data === '~')) inlineShortcut();
+    let did = false;
+    if (e.inputType === 'insertText' && e.data != null && /^[\s\u00a0]$/.test(e.data)) did = shortcut();
+    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`' || e.data === '~')) did = inlineShortcut();
     normalize();
-    emit(false);
+    const structural = did || !TYPING_RE.test(e.inputType || '');
+    emit(structural);
+    if (!structural) typed();
     if (typedSlash || F.open) refreshMenu(typedSlash);
   });
+  const TYPING_RE = /^(insertText|insertCompositionText|deleteContent(Backward|Forward)|deleteWord(Backward|Forward)|deleteSoftLine(Backward|Forward))$/;
   ed.addEventListener('beforeinput', e => {
+    if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); return; }
+    if (e.inputType === 'historyRedo') { e.preventDefault(); redo(); return; }
+    if (!H.restoring && TYPING_RE.test(e.inputType || '')) { // closes the typing group when the kind of input or the block changes
+      const kind = /^insert/.test(e.inputType) ? 'i' : 'd', rr = range(), blk = rr ? topBlock(rr.startContainer) : null;
+      if (H.dirty && (kind !== H.kind || (blk && H.blk && blk !== H.blk))) { clearTimeout(H.timer); H.dirty = false; pushState(snap()); }
+      H.kind = kind; H.blk = blk;
+    }
     if (e.isComposing) return;
     const r = range();
     if (!r) return;
@@ -5947,6 +6291,9 @@ function createEditor(o) {
   ed.addEventListener('keydown', e => {
     if (e.isComposing) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (lp) closeLp();
+    if (mod && !e.altKey && /^z$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && !e.altKey && !e.shiftKey && /^y$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); redo(); return; }
     if (F.open) {
       if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; drawMenu(); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; drawMenu(); return; }
@@ -5987,10 +6334,11 @@ function createEditor(o) {
     }
   });
   ed.addEventListener('keyup', e => { if (F.open && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) refreshMenu(false); });
-  ed.addEventListener('blur', () => { checkBarFocus(); setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
+  ed.addEventListener('blur', () => { histFlush(); mbHide(); checkBarFocus(); setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
   ed.addEventListener('focus', () => {
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* not supported */ }
     if (!ed.firstChild) mdToDom(ed, '');
+    mbShow();
   });
   let wasFocused = false;
   ed.addEventListener('pointerdown', () => { wasFocused = document.activeElement === ed; });
@@ -6004,7 +6352,9 @@ function createEditor(o) {
     const aid = a.getAttribute('data-att');
     if (aid) { if (o.openAtt) o.openAtt(aid); return; }
     const href = a.getAttribute('href');
-    if (httpsUrl(href) && (!wasFocused || e.ctrlKey || e.metaKey)) { try { window.open(href, '_blank', 'noopener'); } catch (x) { /* popup blocked */ } }
+    if (!httpsUrl(href)) return;
+    if (!wasFocused || e.ctrlKey || e.metaKey) { try { window.open(href, '_blank', 'noopener'); } catch (x) { /* popup blocked */ } }
+    else showLp(a);
   });
   ed.addEventListener('change', e => {
     const cb = e.target;
@@ -6015,25 +6365,444 @@ function createEditor(o) {
   const onSel = () => {
     if (!ed.isConnected) { closeMenu(); closePop(false); document.removeEventListener('selectionchange', onSel); return; }
     if (F.open && document.activeElement === ed) refreshMenu(false);
+    if (H.shadow && !H.restoring && document.activeElement === ed) { const sn = selSnap(); if (sn) H.shadow.s = sn; }
   };
   document.addEventListener('selectionchange', onSel);
 
+  /* ---------------- v15 E-3: mini popover do link (Abrir / Editar / Remover) ---------------- */
+  let lp = null, lpOff = null;
+  function closeLp() {
+    if (lp) { lp.remove(); lp = null; }
+    if (lpOff) { lpOff(); lpOff = null; }
+  }
+  function showLp(a) {
+    closeLp();
+    const href = a.getAttribute('href') || '';
+    const open = h('button', '', 'Abrir', { type: 'button', 'aria-label': 'Abrir link em nova aba' });
+    const edit = h('button', '', 'Editar', { type: 'button', 'aria-label': 'Editar link' });
+    const rem = h('button', '', 'Remover', { type: 'button', 'aria-label': 'Remover link (mantém o texto)' });
+    const url = h('span', 'md-lp-url', href.replace(/^https:\/\//i, 'https://'), { title: href });
+    lp = h('div', 'md-lp', [url, open, edit, rem], { role: 'dialog', 'aria-label': 'Link' });
+    lp.addEventListener('mousedown', e => e.preventDefault());
+    lp.addEventListener('pointerdown', e => e.preventDefault());
+    document.body.append(lp);
+    const rc = a.getBoundingClientRect(), vw = window.innerWidth || 800;
+    lp.style.left = Math.max(8, Math.min(rc.left, vw - lp.offsetWidth - 8)) + 'px';
+    lp.style.top = Math.max(8, rc.bottom + 6) + 'px';
+    open.addEventListener('click', () => { closeLp(); try { window.open(href, '_blank', 'noopener'); } catch (x) { /* popup blocked */ } });
+    edit.addEventListener('click', () => { closeLp(); ed.focus(); const t = a.firstChild; if (t) setCaret(t, 0); else setCaret(a, 0); openLink(); });
+    rem.addEventListener('click', () => { closeLp(); ed.focus(); if (a.isConnected) { keepSel(() => unwrapEl(a)); normalize(); emit(true); } });
+    const out = e => { if (lp && !lp.contains(e.target)) closeLp(); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); closeLp(); } };
+    const scr = () => closeLp();
+    document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); window.addEventListener('scroll', scr, true);
+    lpOff = () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); window.removeEventListener('scroll', scr, true); };
+  }
+
+  /* ---------------- v15 E-2: barra de edição acima do teclado (celular) ---------------- */
+  let mb = null, mbBtns = null, mbVv = null;
+  const mbPlace = () => { if (!mb) return; const vv = window.visualViewport; mb.style.top = ((vv ? vv.offsetTop + vv.height : window.innerHeight) - 44) + 'px'; };
+  const mbSync = () => { if (!mbBtns) return; mbBtns.undo.disabled = !F.canUndo(); mbBtns.redo.disabled = !F.canRedo(); };
+  H.onChange = mbSync;
+  function mbShow() {
+    if (!(App.ui && App.ui.isMobile && App.ui.isMobile())) return;
+    if (!mb) {
+      const b = (act, label, content, cls) => { const x = h('button', cls || '', content, { type: 'button', 'aria-label': label, title: label, 'data-act': act }); return x; };
+      const redoIc = ico('undo');
+      mbBtns = { undo: b('undo', 'Desfazer', ico('undo')), redo: b('redo', 'Refazer', redoIc, 'md-mbar-redo') };
+      mb = h('div', 'md-mbar', [mbBtns.undo, mbBtns.redo, h('span', 'md-mbar-sep'),
+        b('bold', 'Negrito', 'B'), b('italic', 'Itálico', 'I', 'md-mbar-it'), b('ul', 'Lista com marcadores', ico('md-ul')), b('task', 'Lista de verificação', ico('md-task')),
+        b('indent', 'Aumentar recuo', ico('chevron-right')), b('slash', 'Menu de comandos "/"', '/')], { role: 'toolbar', 'aria-label': 'Edição da descrição' });
+      const keepFocus = e => e.preventDefault(); // the buttons never take the focus (the keyboard stays open)
+      ['mousedown', 'pointerdown', 'touchstart'].forEach(ev => mb.addEventListener(ev, keepFocus, { passive: false }));
+      mb.addEventListener('click', e => {
+        const x = e.target.closest && e.target.closest('button[data-act]'); if (!x || x.disabled) return;
+        ed.focus();
+        const act = x.getAttribute('data-act');
+        if (act === 'undo') undo(); else if (act === 'redo') redo();
+        else if (act === 'bold') fmt('bold'); else if (act === 'italic') fmt('italic');
+        else if (act === 'ul' || act === 'task') convertBlocks(act);
+        else if (act === 'indent') { const r = range(), li = r && liOf(r.startContainer); if (li) { keepSel(() => indentLi(li)); emit(true); } }
+        else if (act === 'slash') { try { document.execCommand('insertText', false, '/'); } catch (err) { /* ignore */ } }
+        mbSync();
+      });
+    }
+    if (!mb.isConnected) document.body.append(mb);
+    mb.hidden = false; mbSync(); mbPlace();
+    if (window.visualViewport && !mbVv) { mbVv = mbPlace; window.visualViewport.addEventListener('resize', mbVv); window.visualViewport.addEventListener('scroll', mbVv); }
+    window.addEventListener('resize', mbPlace);
+  }
+  function mbHide(now) {
+    const hide = () => {
+      if (!mb || (!now && (document.activeElement === ed || mb.contains(document.activeElement)))) return;
+      mb.hidden = true;
+      if (now) { mb.remove(); mb = null; mbBtns = null; }
+      if (window.visualViewport && mbVv) { window.visualViewport.removeEventListener('resize', mbVv); window.visualViewport.removeEventListener('scroll', mbVv); mbVv = null; }
+      window.removeEventListener('resize', mbPlace);
+    };
+    if (now) hide(); else setTimeout(hide, 120);
+  }
+
   /* ---------------- API ---------------- */
-  F.load = md => { mdToDom(ed, md); F.value = String(md == null ? '' : md); syncEmpty(); hydrate(); };
-  /** External value (store -> UI). Never touches the document while the editor (or its link box) has focus. */
+  F.load = (md, reset) => {
+    const keep = !reset && H.st.length > 1; // there is history worth keeping: the sync change becomes one more (undoable) step
+    if (keep) { histFlush(); pushState(snap()); }
+    mdToDom(ed, md); F.value = String(md == null ? '' : md); syncEmpty(); hydrate();
+    if (keep) { const s = snap(); pushState(s); H.shadow = s; } else histReset();
+  };
+
+  /* ---------------- v15: alteração vinda de outro aparelho com o editor em foco ---------------- */
+  let banner = null;
+  const what = /^(np|dn)-body$/.test(o.id || '') ? 'nota' : 'descrição';
+  const hideRemote = () => { F.remote = null; if (banner) { banner.remove(); banner = null; } };
+  const showRemote = v => {
+    F.remote = v;
+    if (banner) return;
+    const ver = h('button', '', 'Ver a outra versão', { type: 'button' }), keep = h('button', '', 'Manter a minha', { type: 'button' });
+    banner = h('div', 'md-remote', [h('span', '', 'Esta ' + what + ' foi alterada em outro aparelho.'), ver, keep], { role: 'status' });
+    F.el.insertBefore(banner, ed);
+    keep.addEventListener('click', () => { hideRemote(); o.onInput(F.value, true); ed.focus(); });
+    ver.addEventListener('click', async () => {
+      const remote = F.remote; if (remote == null) return;
+      const ui = App.ui;
+      const clip = remote.length > 1500 ? remote.slice(0, 1500) + '…' : remote;
+      const ok = ui && ui.confirm ? await ui.confirm({ title: 'Versão de outro aparelho', message: clip || '(vazio)', okLabel: 'Usar esta' }) : false;
+      if (ok && F.remote != null) { const rv = F.remote; hideRemote(); F.load(rv); }
+      else if (ed.isConnected) ed.focus();
+    });
+  };
+  /** External value (store -> UI). Never touches the document while the editor (or its link box) has focus: a different value shows the banner instead. */
   F.set = (v, reset) => {
     v = v || '';
-    if (document.activeElement === ed || (pop && pop.contains(document.activeElement))) return;
-    if (reset || v !== F.value || !ed.firstChild) F.load(v);
+    if (document.activeElement === ed || (pop && pop.contains(document.activeElement))) {
+      if (v !== F.value) showRemote(v); else hideRemote();
+      return;
+    }
+    if (!reset && F.remote != null) { if (v === F.value) hideRemote(); else F.remote = v; return; } // the user has not chosen yet
+    if (reset || v !== F.value || !ed.firstChild) { hideRemote(); F.load(v, reset); }
   };
   F.edit = () => { ed.focus(); const last = ed.lastElementChild; if (last) caretIn(last, true); };
-  F.destroy = () => { closeMenu(); closePop(false); destroyBar(); document.removeEventListener('selectionchange', onBarSel); };
+  F.destroy = () => { closeMenu(); closePop(false); closeLp(); mbHide(true); destroyBar(); document.removeEventListener('selectionchange', onBarSel); };
   F.get = () => F.value;
-  mdToDom(ed, ''); syncEmpty();
+  mdToDom(ed, ''); syncEmpty(); histReset();
   return F;
 }
 
 App.mdEditor = { create: createEditor };
+
+/** v15: desfazer/refazer por trecho para um <textarea>/<input> (título): digitação agrupada por pausa (~500 ms) ou troca de inserir/apagar. */
+App.mdEdit.textUndo = el => {
+  let st = [], i = -1, timer = 0, kind = '', dirty = false, busy = false;
+  const cur = () => ({ v: el.value, s: el.selectionStart, e: el.selectionEnd });
+  const reset = () => { clearTimeout(timer); dirty = false; st = [cur()]; i = 0; };
+  const push = x => {
+    const t = st[i];
+    if (t && t.v === x.v) { t.s = x.s; t.e = x.e; return; }
+    st.length = i + 1; st.push(x); if (st.length > 100) st.shift(); i = st.length - 1;
+  };
+  const flush = () => { clearTimeout(timer); if (!dirty) return; dirty = false; push(cur()); };
+  const apply = x => {
+    busy = true; el.value = x.v;
+    try { el.setSelectionRange(x.s, x.e); } catch (err) { /* ignore */ }
+    el.dispatchEvent(new Event('input', { bubbles: true })); busy = false;
+  };
+  const undo = () => { flush(); if (i > 0) { i--; apply(st[i]); } };
+  const redo = () => { flush(); if (i < st.length - 1) { i++; apply(st[i]); } };
+  el.addEventListener('focus', () => { if (!st.length || (!dirty && st[i].v !== el.value)) reset(); });
+  el.addEventListener('beforeinput', e => {
+    if (e.inputType === 'historyUndo') { e.preventDefault(); undo(); return; }
+    if (e.inputType === 'historyRedo') { e.preventDefault(); redo(); return; }
+    if (!st.length) reset();
+    const k = /^insert/.test(e.inputType) ? 'i' : 'd';
+    if (dirty && (k !== kind || e.inputType === 'insertFromPaste' || e.inputType === 'deleteByCut')) { clearTimeout(timer); dirty = false; push(cur()); }
+    kind = k;
+  });
+  el.addEventListener('input', () => { if (busy) return; dirty = true; clearTimeout(timer); timer = setTimeout(flush, 500); });
+  el.addEventListener('blur', flush);
+  el.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.altKey) return;
+    if (/^z$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) redo(); else undo(); }
+    else if (/^y$/i.test(e.key) && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); redo(); }
+  });
+  reset();
+  return { reset };
+};
+
+/**
+ * v15: indicador "Salvando… / Salvo / Sem conexão — será enviado depois" por item.
+ * getId() -> id do item. Usa App.store.pending(id) ('pending' | 'rejected' | null) quando existe (Parte A) e, se não, o status global.
+ * ind.touch() deve ser chamado a cada edição do usuário.
+ */
+App.mdEdit.saveIndicator = getId => {
+  const el = h('span', 'dt-save', null, { role: 'status', 'aria-live': 'polite' });
+  let edited = false, lastTouch = 0, was = false, timer = 0, offs = [];
+  const st = () => App.store || {};
+  const draw = (state, text) => {
+    el.textContent = '';
+    if (!state) { el.removeAttribute('data-s'); return; }
+    el.setAttribute('data-s', state);
+    if (state === 'saving') el.append(h('span', 'dt-spin'));
+    el.append(document.createTextNode(text));
+  };
+  const recompute = () => {
+    if (!el.isConnected && offs.length && lastTouch) { offs.forEach(f => f()); offs = []; return; }
+    const S = st(), id = getId && getId();
+    let p; try { p = S.pending && id ? S.pending(id) : undefined; } catch (e) { p = undefined; }
+    const api = typeof p !== 'number' && p !== undefined; // the new per-item API; the old pending() returns a count
+    const msg = (S.status && S.status()) || '';
+    const offline = /offline|sem conex/i.test(msg);
+    if (api && p === 'rejected') { was = false; draw('err', 'Não foi possível salvar'); return; }
+    const busy = api ? p === 'pending' : (edited && (/Sincronizando/i.test(msg) || Date.now() - lastTouch < 800 || (S.pending && S.pending() > 0)));
+    if (busy) { was = true; clearTimeout(timer); timer = 0; draw(offline ? 'off' : 'saving', offline ? 'Sem conexão — será enviado depois' : 'Salvando…'); return; }
+    if (was) {
+      was = false; edited = false; draw('saved', 'Salvo');
+      clearTimeout(timer); timer = setTimeout(() => { timer = 0; draw('', ''); }, 2000);
+      return;
+    }
+    if (!timer) draw('', '');
+  };
+  const S0 = st();
+  if (S0.onStatus) offs.push(S0.onStatus(recompute));
+  if (S0.onPending) offs.push(S0.onPending(recompute));
+  return {
+    el, recompute,
+    touch() { edited = true; lastTouch = Date.now(); recompute(); setTimeout(recompute, 850); setTimeout(recompute, 1800); },
+    destroy() { offs.forEach(f => { try { f(); } catch (e) { /* ignore */ } }); offs = []; clearTimeout(timer); }
+  };
+};
+}</script>
+<style>
+/* ---- P-11 paleta de comandos (Ctrl/Cmd+K) e atalhos g + letra ---- */
+.pal-host{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-start;justify-content:center;padding:min(12vh,96px) 12px 12px;background:var(--scrim)}
+.pal-card{width:min(560px,100%);max-height:min(70vh,640px);display:flex;flex-direction:column;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.pal-search{display:flex;align-items:center;gap:10px;margin:10px;padding:0 12px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pal-search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.pal-search .ic{width:18px;height:18px;color:var(--mute);flex:none}
+.pal-in{flex:1;min-width:0;min-height:42px;border:0;background:transparent;color:var(--ink);font:500 16px var(--font);outline:none}
+.pal-in::placeholder{color:var(--mute)}
+.pal-in:focus,.pal-in:focus-visible{outline:none;box-shadow:none}
+.pal-list{overflow-y:auto;padding:2px 0 6px;min-height:0}
+.pal-grp{padding:10px 16px 4px;font:600 12px var(--font);color:var(--mute)}
+.pal-opt{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 6px;padding:0 10px;border-radius:8px;cursor:pointer;font:500 15px var(--font);color:var(--ink);user-select:none}
+.pal-opt[aria-selected="true"]{background:var(--hover)}
+.pal-opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pal-opt .ic{width:18px;height:18px;color:var(--mute);flex:none}
+.pal-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-sub{max-width:45%;color:var(--mute);font-size:13px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pal-keys{flex:none;padding:1px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mute);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.pal-empty{padding:18px 16px;font-size:14px;color:var(--mute)}
+.pal-foot{padding:8px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+@media (max-width:759px){.pal-host{padding:8px}.pal-card{max-height:calc(100vh - 16px)}}
+</style>
+<script>'use strict';{
+const isTypingEl = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+// o editor de descrição usa Ctrl+K para inserir link: a paleta não abre ali
+const inEditor = el => !!el && (el.isContentEditable || (typeof el.closest === 'function' && !!el.closest('[data-md-editor]')));
+const hasOverlay = () => !!document.querySelector('.dialog:not([hidden]), .ctx-menu, .kb-help-host, .np-move');
+const normTxt = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const startsWithQ = q => it => (normTxt(it.label).startsWith(q) ? 1 : 0);
+
+// atalhos de duas teclas (fora de campos): g t, g i, g u, g c, g p
+const G_KEYS = { t: { smart: 'today' }, i: { smart: 'inbox' }, u: { smart: 'next7' }, c: { view: 'calendar' }, p: { view: 'planner' } };
+const G_LABEL = { t: 'g t', i: 'g i', u: 'g u', c: 'g c', p: 'g p' };
+
+const VIEW_TARGETS = [
+  { label: 'Hoje', icon: 'today', route: { smart: 'today' }, key: 't' },
+  { label: 'Caixa de entrada', icon: 'inbox', route: { smart: 'inbox' }, key: 'i' },
+  { label: 'Amanhã', icon: 'sun', route: { smart: 'tomorrow' } },
+  { label: 'Próximos 7 dias', icon: 'week', route: { smart: 'next7' }, key: 'u' },
+  { label: 'Todas', icon: 'all', route: { smart: 'all' } },
+  { label: 'Calendário', icon: 'calendar', route: { view: 'calendar' }, key: 'c' },
+  { label: 'Planejador', icon: 'planner', route: { view: 'planner' }, key: 'p' },
+  { label: 'Kanban', icon: 'kanban', route: { view: 'kanban' } },
+  { label: 'Foco', icon: 'timer', route: { view: 'pomodoro' } },
+  { label: 'Estatísticas', icon: 'chart', route: { view: 'stats' } },
+  { label: 'Configurações', icon: 'menu', route: { view: 'settings' } }
+];
+
+const isTheme = () => {
+  const cur = window.mtGetTheme ? window.mtGetTheme() : 'system';
+  return cur === 'dark' || (cur === 'system' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+};
+const focusQa = () => { const i = document.querySelector('.qa-in'); if (i) i.focus({ preventScroll: true }); };
+
+function goItems() {
+  const items = VIEW_TARGETS.map(v => ({ group: 'go', label: v.label, icon: v.icon, keys: v.key ? G_LABEL[v.key] : '', run: () => App.ui.navigate(App.ui.hashFor(v.route)) }));
+  App.store.all().forEach(x => {
+    if (x.deleted) return;
+    if (x.kind === 'list') items.push({ group: 'go', label: x.name, icon: 'list', run: () => App.ui.navigate(App.ui.hashFor({ listId: x.id })) });
+    else if (x.kind === 'filter') items.push({ group: 'go', label: x.name, icon: 'filter', run: () => App.ui.navigate(App.ui.hashFor({ filterId: x.id })) });
+  });
+  return items;
+}
+
+function actionItems() {
+  const items = [{ group: 'act', label: 'Nova tarefa', icon: 'plus', keys: 'n', run: () => {
+    if (App.ui.route.view === 'list') focusQa();
+    else { App.ui.navigate('#today'); setTimeout(focusQa, 120); }
+  } }];
+  if (App.dayplan) items.push({ group: 'act', label: 'Planejar meu dia', icon: 'calendar-clock', run: () => App.dayplan.open('plan') });
+  items.push({ group: 'act', label: 'Iniciar foco', icon: 'timer', run: () => App.ui.navigate('#focus') });
+  items.push({ group: 'act', label: 'Alternar tema', icon: 'sun', run: () => { if (window.mtApplyTheme) window.mtApplyTheme(isTheme() ? 'light' : 'dark', true); } });
+  return items;
+}
+
+function taskItems(q) {
+  if (!q) return [];
+  const out = [];
+  App.store.all().forEach(t => {
+    if (t.kind !== 'task' || t.deleted || !normTxt(t.title).includes(q)) return;
+    const l = t.listId && t.listId !== 'inbox' ? App.store.get(t.listId) : null;
+    const listName = l && l.kind === 'list' ? l.name : 'Caixa de entrada';
+    const due = t.due ? App.util.dueLabel(t.due, t.time) : '';
+    out.push({ group: 'task', label: t.title || 'Sem título', sub: [listName, due].filter(Boolean).join(' · '), icon: t.done ? 'check' : 'dot', run: () => App.ui.openTask(t.id) });
+  });
+  return out.sort((a, b) => startsWithQ(q)(b) - startsWithQ(q)(a)).slice(0, 8);
+}
+
+function buildGroups(rawQ) {
+  const q = normTxt(rawQ);
+  const pick = arr => arr.filter(it => !q || normTxt(it.label).includes(q)).sort((a, b) => (q ? startsWithQ(q)(b) - startsWithQ(q)(a) : 0));
+  const groups = [
+    { title: 'Ir para', items: pick(goItems()) },
+    { title: 'Ações', items: pick(actionItems()) },
+    { title: 'Tarefas', items: taskItems(q) }
+  ];
+  return groups.filter(g => g.items.length);
+}
+
+let open = null; // {host, input, list, flat, active, prev}
+
+function close(restore) {
+  if (!open) return;
+  const cur = open, prev = cur.prev;
+  open = null;
+  cur.host.remove();
+  if (restore && prev && prev.isConnected && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
+}
+
+function setActive(i) {
+  if (!open || !open.flat.length) return;
+  const n = open.flat.length;
+  open.active = ((i % n) + n) % n;
+  open.flat.forEach((it, k) => {
+    const el = it.el;
+    el.setAttribute('aria-selected', k === open.active ? 'true' : 'false');
+  });
+  const cur = open.flat[open.active].el;
+  open.input.setAttribute('aria-activedescendant', cur.id);
+  if (cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function runItem(it) {
+  close(false);
+  try { it.run(); } catch (e) { /* ação indisponível: a paleta só fecha */ }
+}
+
+function render() {
+  if (!open) return;
+  const groups = buildGroups(open.input.value);
+  open.list.textContent = '';
+  open.flat = [];
+  groups.forEach((g, gi) => {
+    const grp = document.createElement('div');
+    grp.setAttribute('role', 'group');
+    grp.setAttribute('aria-labelledby', 'pal-g' + gi);
+    const hd = document.createElement('div');
+    hd.className = 'pal-grp'; hd.id = 'pal-g' + gi; hd.textContent = g.title;
+    grp.append(hd);
+    g.items.forEach(it => {
+      const idx = open.flat.length;
+      const el = document.createElement('div');
+      el.className = 'pal-opt'; el.id = 'pal-o' + idx; el.setAttribute('role', 'option'); el.setAttribute('aria-selected', 'false');
+      const ic = document.createElement('span'); ic.innerHTML = App.util.icon(it.icon); // nomes de ícone são fixos do app
+      const lbl = document.createElement('span'); lbl.className = 'pal-lbl'; lbl.textContent = it.label;
+      el.append(ic.firstChild || ic, lbl);
+      if (it.sub) { const s = document.createElement('span'); s.className = 'pal-sub'; s.textContent = it.sub; el.append(s); }
+      if (it.keys) { const k = document.createElement('kbd'); k.className = 'pal-keys'; k.textContent = it.keys; el.append(k); }
+      el.addEventListener('mousemove', () => { if (open && open.active !== idx) setActive(idx); });
+      el.addEventListener('click', () => runItem(it));
+      it.el = el;
+      open.flat.push(it);
+      grp.append(el);
+    });
+    open.list.append(grp);
+  });
+  if (!open.flat.length) {
+    const em = document.createElement('div');
+    em.className = 'pal-empty'; em.textContent = 'Nenhum resultado. Tente outro termo.';
+    open.list.append(em);
+    open.input.setAttribute('aria-activedescendant', '');
+  }
+  setActive(0);
+}
+
+function openPal() {
+  if (open) { open.input.focus(); return; }
+  const prev = document.activeElement;
+  const host = document.createElement('div');
+  host.className = 'pal-host';
+  const card = document.createElement('div');
+  card.className = 'pal-card';
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Paleta de comandos');
+  const search = document.createElement('div'); search.className = 'pal-search';
+  const si = document.createElement('span'); si.innerHTML = App.util.icon('search');
+  const input = document.createElement('input');
+  input.type = 'text'; input.className = 'pal-in'; input.autocomplete = 'off'; input.spellcheck = false;
+  input.placeholder = 'Digite um comando ou busque tarefas…';
+  input.setAttribute('aria-label', 'Digite um comando ou busque tarefas');
+  input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', 'pal-lb');
+  search.append(si.firstChild || si, input);
+  const list = document.createElement('div');
+  list.className = 'pal-list'; list.id = 'pal-lb'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Resultados');
+  const foot = document.createElement('div'); foot.className = 'pal-foot';
+  foot.textContent = '↑↓ navegar · Enter abrir · Esc fechar';
+  card.append(search, list, foot);
+  host.append(card);
+  document.body.append(host);
+
+  open = { host, input, list, flat: [], active: 0, prev };
+  host.addEventListener('click', e => { if (e.target === host) close(true); });
+  host.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); input.focus(); } });
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(open.active + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(open.active - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const it = open && open.flat[open.active]; if (it) runItem(it); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+  });
+  render();
+  input.focus();
+}
+
+// Ctrl/Cmd+K abre (ou fecha) a paleta; fora do editor de descrição
+document.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+    if (open) { e.preventDefault(); close(true); return; }
+    if (inEditor(e.target)) return;
+    e.preventDefault();
+    openPal();
+    return;
+  }
+}, false);
+
+// atalhos g + letra: só fora de campos, sem modificadores, sem paleta/diálogo aberto
+let gAt = 0;
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || open) return;
+  const t = e.target;
+  if (isTypingEl(t) || inEditor(t) || hasOverlay()) { gAt = 0; return; }
+  if (e.key === 'g' && !e.shiftKey) { gAt = Date.now(); return; }
+  if (gAt && Date.now() - gAt < 1500) {
+    gAt = 0;
+    const dest = !e.shiftKey && G_KEYS[e.key];
+    if (dest) { e.preventDefault(); App.ui.navigate(App.ui.hashFor(dest)); }
+  }
+}, false);
 }</script>
 <style>
 /* ============ Tasks module: sidebar ============ */
@@ -6175,6 +6944,38 @@ input.qa-in{border:0!important;background:transparent!important;box-shadow:none!
 .dt-lab .dt-sub{margin-left:auto}
 .dt-when{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 40px;gap:8px;align-items:center}
 .dt-when input{padding:8px!important}
+.dt-agenda{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dt-ag-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-top:1px solid var(--line)}
+.dt-ag-row:first-child{border-top:0}
+.dt-ag-ico{flex:none;width:18px;height:18px;color:var(--mute)}
+.dt-ag-row input[type=time]{flex:1;min-width:0;border:0!important;background:transparent!important;padding:10px 0!important;font:inherit;color:inherit}
+.dt-ag-date{position:relative}
+.dt-ag-due{flex:1;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.dt-ag-due.empty{color:var(--accent);font-weight:600}
+.dt-ag-date.over .dt-ag-ico,.dt-ag-date.over .dt-ag-due{color:var(--danger)}
+.dt-ag-date input#dt-due{position:absolute;left:12px;top:50%;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0!important}
+.dt-ag-add,.dt-ag-x,.dt-ag-clr{min-height:44px;min-width:44px;margin-left:auto;background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer}
+.dt-ag-x{color:var(--mute)}
+.dt-ag-rem{align-items:flex-start}
+.dt-ag-rems{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0}
+.dt-ag-rem .dt-rem-add{flex:0 1 auto;border:0;background:transparent;color:var(--accent);min-height:36px}
+.dt-ag-rep .dt-ag-lab{color:var(--mute);white-space:nowrap}
+.dt-ag-rep select{flex:1;min-width:0;border:0;background:transparent;font-weight:600;min-height:44px;padding:0}
+.dt-repsec .rp-card{display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px}
+.rp-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rp-row>input#dt-rep-n{width:72px;flex:0 0 72px}
+.rp-row>select#dt-rep-unit{width:auto;flex:1 1 140px;max-width:220px;min-width:0}
+.rp-lead{color:var(--mute)}
+#dt-rep-n{width:80px;min-height:44px}
+#dt-rep-unit{min-height:44px}
+.rp-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.rp-day{aspect-ratio:1;max-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:50%;background:transparent;color:inherit;font-weight:600;cursor:pointer}
+.rp-day.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.rp-day:focus-visible,.dt-ag-add:focus-visible,.dt-ag-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rp-from{display:flex;flex-direction:column;gap:4px}
+.rp-cap{color:var(--mute);font-size:13px}
+.rp-opt{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.rp-sum{margin:0;color:var(--mute);font-size:13px}
 .dt-prio{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .pbtn{--pc:var(--mute);display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 8px;
   border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:14px;font-weight:600}
@@ -6487,9 +7288,8 @@ input.inl-in:focus-visible{outline:none}
 .trow.ted{align-items:center}
 .tmain.ted{flex-direction:row;align-items:center;min-height:40px;padding:0 6px 0 0}
 .tmain.ted input.inl-in{border:1px solid var(--accent)!important;border-radius:8px!important;background:var(--bg)!important;font-size:16px}
-.dt-empty{display:grid;align-content:center;justify-items:center;gap:6px;min-height:60%;padding:80px 28px;text-align:center;color:var(--mute)}
-.dt-empty-t{margin:0;font-weight:700;font-size:16px;color:var(--ink)}
-.dt-empty-s{margin:0;font-size:13px;max-width:240px}
+/* v15 (P-06): the panel exists only while a task/note is selected; the list keeps a comfortable reading width when it has the screen alone */
+@media (min-width:1100px){.app.list-solo .topbar,.app.list-solo #view-list{max-width:1040px;margin-left:auto;margin-right:auto;width:100%}}
 .dt-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:0;margin:-6px 0 -10px -6px;font-size:13px;color:var(--mute)}
 .dt-crumbs .cr{max-width:180px;min-height:32px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--mute);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dt-crumbs button.cr:hover{background:var(--hover);color:var(--ink)}
@@ -6653,7 +7453,8 @@ select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:
   /* side panel */
   .detail,.dt-top{background:var(--bg)}
   .dt-head{padding:6px 10px;gap:2px;border-bottom:0;background:transparent;min-height:46px}
-  .dt-head>.dt-ht,.dt-head>.btn.icon.ghost:first-child{display:none}
+  .dt-head>.dt-ht{display:none}
+  .dt-head>.btn.icon.ghost:first-child{order:10} /* v15 (P-06): × stays visible on desktop, at the right edge of the header (M-05) */
   .dt-tabs{padding:0 14px}
   .dt-tab{flex:none;min-height:36px;padding:0 12px;font-size:13px}
   .dt-tab::after{left:12px;right:12px}
@@ -7738,9 +8539,14 @@ function updatePreview() {
   const text = qaInput.value.trim();
   qaPrev.hidden = !text || curMode() === 'note';
   if (qaPrev.hidden) return;
+  qaChips(qaPrev, text, qaAsSub);
+}
+/** v15: the interpretation chips of a task line (also used by the mobile "+" sheet, src/31-fab.html) */
+function qaChips(host, text, sub) {
   const p = App.parseQuickAdd(text, qaCtx());
-  const chip = (cls, kids, color) => { const c = h('span', 'chip ' + cls, kids); if (color) c.style.color = color; qaPrev.append(c); };
-  if (qaAsSub && chainTarget()) { chip('accent sub', [ico('subtask'), 'subtarefa de ' + (chainTarget().title || 'Sem título')]); return; }
+  const chip = (cls, kids, color) => { const c = h('span', 'chip ' + cls, kids); if (color) c.style.color = color; host.append(c); };
+  host.textContent = '';
+  if (sub && chainTarget()) { chip('accent sub', [ico('subtask'), 'subtarefa de ' + (chainTarget().title || 'Sem título')]); return; }
   if (p.due) chip('accent', [ico('calendar'), U.dueLabel(p.due, p.time)]);
   if (p.duration) chip('', [ico('timer'), U.fmtMinutes(p.duration)]); // v11a: =1h / =30m estimate
   if (p.priority) { const pr = prioOf(p.priority); chip('', [ico('flag'), pr.label], pr.color); }
@@ -7748,6 +8554,15 @@ function updatePreview() {
   if (ui.route.tag && !tags.includes(ui.route.tag)) tags.push(ui.route.tag);
   tags.forEach(t => chip('', '#' + t));
   if (p.listId !== 'inbox') chip('', [ui.listMark(p.listId), T.listName(p.listId)]);
+}
+/** v15: creates a task from a parsed quick-add line in the current view (list pinned, route tag added); shared by the bar and the "+" sheet */
+function qaTaskFrom(p, parent) {
+  const r = ui.route, fixed = !ui.search && !r.noteId ? curListId() : null; // a list view pins the list: no "~list" jumps
+  const tags = p.tags.slice();
+  if (r.tag && !tags.includes(r.tag)) tags.push(r.tag);
+  const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags, listId: fixed || p.listId, duration: p.duration };
+  if (parent) { f.listId = parent.listId; f.parentId = parent.id; }
+  return T.create(f);
 }
 
 function syncQaMode() {
@@ -7764,7 +8579,6 @@ function syncQaMode() {
 function quickAdd() {
   const r = ui.route, parent = r.noteId ? S.get(r.noteId) : null;
   if (r.noteId && (!parent || parent.deleted)) return;
-  const fixed = !ui.search && !r.noteId ? curListId() : null; // a list view pins the list: no "~list" jumps
   if (curMode() === 'note') {
     const title = qaInput.value.trim();
     if (!title) return;
@@ -7783,11 +8597,7 @@ function quickAdd() {
       if (!c) { nestToast(); return; }
     } else {
       qaAsSub = false;
-      const tags = p.tags.slice();
-      if (r.tag && !tags.includes(r.tag)) tags.push(r.tag);
-      const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags, listId: fixed || p.listId, duration: p.duration };
-      if (parent) { f.listId = parent.listId; f.parentId = parent.id; }
-      const t = T.create(f);
+      const t = qaTaskFrom(p, parent);
       lastQaId = t ? t.id : null;
     }
   }
@@ -9387,6 +10197,8 @@ function listKeyup(e) { if ((e.key === ' ' || e.key === 'Spacebar') && e.target 
 
 /* ---- "?" : keyboard shortcut help ---- */
 const SHORTCUTS = [
+  ['Geral', [
+    [['Ctrl', 'K'], 'Paleta de comandos: ir para uma tela, lista ou filtro; criar tarefa; buscar tarefas'], [['g', 't'], 'Ir para Hoje (também g i caixa, g u próximos 7 dias, g c calendário, g p planejador)']]],
   ['Navegação', [
     [['↑', '↓'], 'Selecionar a linha anterior / seguinte, tarefa ou nota; o painel da direita acompanha (J e K também)'], [['←'], 'Recolher; se já estiver recolhida, ir ao pai'],
     [['→'], 'Expandir; se já estiver expandida, ir ao primeiro filho'], [['Home', 'End'], 'Primeira / última linha'],
@@ -9778,11 +10590,43 @@ function makeTabs(pfx) {
   TB.set(detailTab, { persist: false });
   return TB;
 }
-const REPEATS = [['', 'Nunca'], ['daily', 'Diariamente'], ['weekdays', 'Dias úteis'], ['weekly', 'Semanalmente'], ['monthly', 'Mensalmente'], ['yearly', 'Anualmente']];
+const REPEATS = [['', 'Não se repete'], ['daily', 'Diariamente'], ['weekdays', 'Dias úteis'], ['weekly', 'Semanalmente'], ['monthly', 'Mensalmente'], ['yearly', 'Anualmente'], ['custom', 'Personalizar…']];
+// V15 E: letters / names of the weekday toggles (0 = domingo, as Date#getDay)
+const REP_DAY_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'], REP_DAY_NAMES = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'], REP_DAY_SHORT = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** V15 E: the Data row label: Hoje / Amanhã / Ontem, else "Quarta, 9 dez" (year only when it is another year) */
+function agendaDateLabel(due) {
+  const diff = U.diffDays(U.todayStr(), due);
+  if (diff === 0) return 'Hoje';
+  if (diff === 1) return 'Amanhã';
+  if (diff === -1) return 'Ontem';
+  const d = U.parseDate(due), wd = U.weekdayName(d.getDay());
+  let s = wd.charAt(0).toUpperCase() + wd.slice(1) + ', ' + d.getDate() + ' ' + U.monthShort(d.getMonth());
+  if (d.getFullYear() !== new Date().getFullYear()) s += ' ' + d.getFullYear();
+  return s;
+}
+
+/** V15 E: "Repete a cada 2 semanas, segunda e quarta. Próxima: 21 dez." */
+function repSummary(r, due) {
+  const plural = { day: 'dias', week: 'semanas', month: 'meses', year: 'anos' };
+  const every = { day: 'todo dia', week: 'toda semana', month: 'todo mês', year: 'todo ano' };
+  let s = r.every === 1 ? 'Repete ' + every[r.unit] : 'Repete a cada ' + r.every + ' ' + plural[r.unit];
+  if (r.unit === 'week' && r.days) {
+    const names = r.days.map(d => REP_DAY_SHORT[d]);
+    s += ', ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]);
+  }
+  const nx = App.repeatRule.next(r, due || null), t = U.parseDate(nx);
+  return s + '. Próxima: ' + t.getDate() + ' ' + U.monthShort(t.getMonth()) + '.';
+}
+
+/** V15 E: the repetition rule the section edits: the saved custom rule, else the preset's rule */
+function repRuleOf(cur) {
+  return App.repeatRule.normalize(cur && (cur.repeatRule || App.repeatRule.fromPreset(cur.repeat, cur.due)) || { every: 1, unit: 'week' }, cur && cur.due);
+}
 
 function buildDetail(el, task) {
   const id = task.id, R = {};
-  const upd = (f, o) => T.update(id, f, o);
+  const upd = (f, o) => { if (R.save) R.save.touch(); return T.update(id, f, o); }; // v15: touch() feeds the "Salvando…/Salvo" indicator
   el.textContent = '';
   const field = (label, icon, control, forId, extra) => h('div', 'dt-field', [
     h('label', 'dt-lab', [ico(icon), label, extra || null], forId ? { for: forId } : null), control]);
@@ -9790,7 +10634,7 @@ function buildDetail(el, task) {
   R.setTab = TB.set;
 
   // header
-  const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar detalhes' });
+  const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar painel (Esc)', title: 'Fechar painel (Esc)' });
   close.addEventListener('click', () => ui.closeTask());
   R.prev = h('button', 'btn icon ghost dt-nav', ico('chevron-left', 'up'), { type: 'button', 'aria-label': 'Tarefa anterior', title: 'Tarefa anterior (Alt+↑ ou K)', 'data-fk': 'dt-prev' });
   R.next = h('button', 'btn icon ghost dt-nav', ico('chevron-right', 'dn'), { type: 'button', 'aria-label': 'Próxima tarefa', title: 'Próxima tarefa (Alt+↓ ou J)', 'data-fk': 'dt-next' });
@@ -9815,16 +10659,26 @@ function buildDetail(el, task) {
   R.cb.addEventListener('click', () => { toggleTask(id); R.cb.classList.remove('flash'); void R.cb.offsetWidth; R.cb.classList.add('flash'); });
   R.title = h('textarea', 'dt-title', null, { rows: '1', 'aria-label': 'Título da tarefa', placeholder: 'Título da tarefa', maxlength: '500' });
   R.title.addEventListener('input', () => { fit(R.title); const v = R.title.value.replace(/\n/g, ' ').trim(); if (v) upd({ title: v }, { debounce: true }); });
+  App.mdEdit.textUndo(R.title); // v15: Ctrl+Z / Ctrl+Y by phrase (the re-render on every key broke the native grouping)
+  R.save = App.mdEdit.saveIndicator(() => id);
   R.title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); R.title.blur(); } });
   R.title.addEventListener('blur', () => { const cur = S.get(id); if (cur && !R.title.value.trim()) { R.title.value = cur.title; fit(R.title); } });
 
   // when
   R.due = h('input', '', null, { type: 'date', id: 'dt-due', 'aria-label': 'Data' });
   R.time = h('input', '', null, { type: 'time', id: 'dt-time', 'aria-label': 'Hora' });
-  R.clear = h('button', 'btn icon ghost', ico('close'), { type: 'button', 'aria-label': 'Limpar data e hora', title: 'Limpar data e hora' });
+  R.clear = h('button', 'btn icon ghost dt-ag-clr', ico('close'), { type: 'button', 'aria-label': 'Limpar data', title: 'Limpar data' });
+  // V15 E: the row shows a PT-BR label; the native date input (#dt-due) stays in the DOM and opens with showPicker()
+  R.due.tabIndex = -1; R.due.setAttribute('aria-hidden', 'true');
+  R.dueLbl = h('button', 'dt-ag-due', 'Adicionar data', { type: 'button', 'aria-haspopup': 'dialog' });
+  // V15 E: "Adicionar hora" / × da linha Hora do bloco Agenda
+  R.timeAdd = h('button', 'dt-ag-add', 'Adicionar hora', { type: 'button' });
+  R.timeAdd.addEventListener('click', () => { const cur = S.get(id); if (!cur) return; const f = { time: '09:00' }; if (!cur.due) f.due = U.todayStr(); upd(f); R.time.focus(); });
+  R.timeX = h('button', 'btn icon ghost dt-ag-x', ico('close'), { type: 'button', 'aria-label': 'Remover hora', title: 'Remover hora' });
+  R.timeX.addEventListener('click', () => upd({ time: null }));
   R.due.addEventListener('change', () => upd({ due: R.due.value || null }));
   R.time.addEventListener('change', () => { const f = { time: R.time.value || null }; if (f.time && !S.get(id).due) f.due = U.todayStr(); upd(f); });
-  R.clear.addEventListener('click', () => upd({ due: null, time: null }));
+  R.clear.addEventListener('click', () => upd({ due: null }));
 
   // start date (timeline) + countdown
   R.start = h('input', '', null, { type: 'date', id: 'dt-start', 'aria-label': 'Início (linha do tempo)' });
@@ -9870,7 +10724,49 @@ function buildDetail(el, task) {
   R.note = h('select', '', null, { id: 'dt-note' });
   R.note.addEventListener('change', () => upd({ parentId: R.note.value || null }));
   R.repeat = h('select', '', REPEATS.map(([v, l]) => h('option', '', l, { value: v })), { id: 'dt-repeat' });
-  R.repeat.addEventListener('change', () => upd({ repeat: R.repeat.value || null }));
+  R.repeat.addEventListener('change', () => { // V15 E: "Personalizar…" starts from the preset's rule; presets drop the rule
+    const v = R.repeat.value, cur = S.get(id);
+    if (!cur) return;
+    if (!v) return upd({ repeat: null, repeatRule: null });
+    if (v === 'custom') return upd({ repeat: 'custom', repeatRule: cur.repeatRule || App.repeatRule.fromPreset(cur.repeat, cur.due) || App.repeatRule.normalize({ every: 1, unit: 'week' }, cur.due) });
+    upd({ repeat: v, repeatRule: null });
+  });
+  // V15 E: repetition section (only while the task repeats). Every edit goes through repWrite: a rule equal to a preset saves the preset.
+  const repWrite = partial => {
+    const cur = S.get(id);
+    if (!cur) return;
+    const base = cur.repeatRule || App.repeatRule.fromPreset(cur.repeat, cur.due) || App.repeatRule.normalize({ every: 1, unit: 'week' }, cur.due);
+    const rule = App.repeatRule.normalize(Object.assign({}, base, partial), cur.due);
+    const preset = App.repeatRule.presetOf(rule, cur.due);
+    upd(preset ? { repeat: preset, repeatRule: null } : { repeat: 'custom', repeatRule: rule });
+  };
+  const repRule = () => repRuleOf(S.get(id));
+  R.repN = h('input', '', null, { type: 'number', min: '1', max: '999', inputmode: 'numeric', id: 'dt-rep-n', 'aria-label': 'Repetir a cada (número)' });
+  R.repN.addEventListener('change', () => { const v = Math.round(+R.repN.value); if (v >= 1) repWrite({ every: v }); else R.repN.value = repRule().every; });
+  R.repU = h('select', '', [['day', 'dias'], ['week', 'semanas'], ['month', 'meses'], ['year', 'anos']].map(([v, l]) => h('option', '', l, { value: v })), { id: 'dt-rep-unit', 'aria-label': 'Unidade da repetição' });
+  R.repU.addEventListener('change', () => repWrite({ unit: R.repU.value }));
+  R.repDays = REP_DAY_LETTERS.map((ch, i) => {
+    const b = h('button', 'rp-day', ch, { type: 'button', 'aria-pressed': 'false', 'aria-label': REP_DAY_NAMES[i] });
+    b.addEventListener('click', () => {
+      const days = repRule().days, next = days.includes(i) ? days.filter(x => x !== i) : days.concat(i);
+      if (next.length) repWrite({ days: next }); // at least one day stays selected
+    });
+    return b;
+  });
+  R.repDaysBox = h('div', 'rp-days', R.repDays, { role: 'group', 'aria-label': 'Dias da semana' });
+  const repFrom = (val, txt) => { const inp = h('input', '', null, { type: 'radio', name: 'dt-rep-from', value: val }); inp.addEventListener('change', () => { if (inp.checked) repWrite({ from: val }); }); return { inp, lab: h('label', 'rp-opt', [inp, h('span', '', txt)]) }; };
+  const fromDue = repFrom('due', 'Data de vencimento'), fromDone = repFrom('done', 'Data de conclusão');
+  R.repFromDue = fromDue.inp; R.repFromDone = fromDone.inp;
+  R.repSum = h('p', 'rp-sum', null, { 'aria-live': 'polite' });
+  R.repSec = h('div', 'dt-field dt-repsec', [
+    h('div', 'dt-lab', [ico('repeat'), 'Repetição']),
+    h('div', 'rp-card', [
+      h('div', 'rp-row', [h('span', 'rp-lead', 'A cada'), R.repN, R.repU]),
+      R.repDaysBox,
+      h('div', 'rp-from', [h('span', 'rp-cap', 'Contar a partir de'), fromDue.lab, fromDone.lab]),
+      R.repSum
+    ])
+  ], { role: 'group', 'aria-label': 'Repetição' });
 
   // tags
   R.tagChips = h('span', 'dt-chips');
@@ -9960,20 +10856,30 @@ function buildDetail(el, task) {
   const kidAdd = h('div', 'dt-kadd', [ico('plus'), R.kidInp]);
   R.kidAddRow = kidAdd;
 
+  // V15 E (P-05): Agenda block between Descrição and Subtarefas: Data, Hora, Lembretes, Repetir (the controls moved from Configurações)
+  R.agDate = h('div', 'dt-ag-row dt-ag-date', [ico('calendar', 'dt-ag-ico'), R.dueLbl, R.due, R.clear]);
+  R.agDate.addEventListener('click', e => { // the whole row opens the date picker (the × only clears)
+    if (R.clear.contains(e.target) || !S.get(id)) return;
+    try { R.due.showPicker(); } catch (x) { R.due.focus(); R.due.click(); }
+  });
+  R.timeRow = h('div', 'dt-ag-row dt-ag-time', [ico('clock', 'dt-ag-ico'), R.time, R.timeAdd, R.timeX]);
+  R.remRow = h('div', 'dt-ag-row dt-ag-rem', [ico('bell', 'dt-ag-ico'), h('div', 'dt-ag-rems', [R.remChips, R.remAdd, R.remHint])]);
+  R.repRow = h('div', 'dt-ag-row dt-ag-rep', [ico('repeat', 'dt-ag-ico'), h('span', 'dt-ag-lab', 'Repetir:'), R.repeat]);
+  R.agenda = h('div', 'dt-agenda', [R.agDate, R.timeRow, R.remRow, R.repRow], { role: 'group', 'aria-label': 'Agenda' });
+
   const infoBody = h('div', 'dt-body', [
     R.crumbs,
     h('div', 'dt-titlerow', [R.cb, R.title]),
     (R.evLink = h('button', 'dt-evlink', '', { type: 'button', title: 'Abrir evento' })), // V12b: the event this task belongs to
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('note'), 'Descrição'], { id: 'dt-desc-lab' }), R.md.el]),
+    R.agenda,
+    R.repSec,
     (R.kidField = h('div', 'dt-field dt-kidsf', [h('div', 'dt-lab', [ico('subtask'), 'Subtarefas', R.kidCount]), R.kidTree, kidAdd])),
     (R.chkField = h('div', 'dt-field dt-chk', [h('div', 'dt-lab', [ico('list'), 'Itens de verificação', R.subCount, (R.chkConv = h('button', 'btn ghost sm dt-chk-conv', 'Converter em subtarefas', { type: 'button', title: 'Cada item vira uma subtarefa (tarefa filha)' }))]), R.subList]))
   ]);
   const cfgBody = h('div', 'dt-body', [
-    h('div', 'dt-field', [h('div', 'dt-lab', [ico('calendar'), 'Data e hora']), h('div', 'dt-when', [R.due, R.time, R.clear])]),
     h('div', 'dt-field', [h('div', 'dt-lab', [ico('flag'), 'Prioridade']), R.prio]),
     h('div', 'dt-field', [h('label', 'dt-lab', [ico('timeline'), 'Início (linha do tempo)'], { for: 'dt-start' }), h('div', 'dt-start', [R.start, R.startClear])]),
-    h('div', 'dt-field', [h('label', 'dt-lab', [ico('bell-plus'), 'Lembretes'], { for: 'dt-remadd' }), R.remChips, R.remAdd, R.remHint]),
-    field('Repetir', 'repeat', R.repeat, 'dt-repeat'),
     field('Lista', 'list', h('div', 'dt-listsel', [R.listMark, R.list]), 'dt-list'),
     (R.secField = field('Seção', 'folder', R.sec, 'dt-sec')),
     (R.noteField = field('Nota', 'file-text', R.note, 'dt-note')),
@@ -9993,7 +10899,7 @@ function buildDetail(el, task) {
   const sib = h('button', 'btn', [ico('plus'), 'Nova tarefa irmã'], { type: 'button', title: 'Criar outra tarefa no mesmo nível (Ctrl+Enter); Ctrl+Shift+Enter cria uma tarefa no nível raiz', 'data-fk': 'dt-sibling' });
   sib.addEventListener('click', () => newSibling(id));
   const foot = h('div', 'dt-foot', [h('div', 'dt-meta', [R.lfoot, R.created, R.pomos]), sib, focus, del]);
-  TB.panes.info.append(infoBody); TB.panes.cfg.append(cfgBody, foot);
+  TB.panes.info.append(infoBody, h('div', 'dt-saverow', R.save.el)); TB.panes.cfg.append(cfgBody, foot);
 
   const dt = h('div', 'dt', [h('div', 'dt-top', [head, TB.el]), TB.panes.info, TB.panes.cfg]);
   dt.addEventListener('keydown', e => {
@@ -10167,6 +11073,26 @@ function syncDetail(task) {
   if (act !== R.list) R.list.value = S.get(task.listId) || task.listId === 'inbox' ? task.listId : 'inbox';
   { const lk = R.list.value + '|' + (S.get(R.list.value) ? S.get(R.list.value).color + (S.get(R.list.value).icon || '') : ''); if (R.listMark.dataset.k !== lk) { R.listMark.dataset.k = lk; R.listMark.textContent = ''; R.listMark.append(ui.listMark(R.list.value)); } }
   if (act !== R.repeat) R.repeat.value = task.repeat || '';
+  { // V15 E: agenda rows (time shown only when set, overdue date in red) and the repetition section (only while it repeats)
+    R.time.hidden = !task.time; R.timeX.hidden = !task.time; R.timeAdd.hidden = !!task.time;
+    R.agDate.classList.toggle('over', !task.done && !!task.due && T.overdue(task));
+    R.dueLbl.textContent = task.due ? agendaDateLabel(task.due) : 'Adicionar data';
+    R.dueLbl.classList.toggle('empty', !task.due);
+    R.clear.hidden = !task.due;
+    R.repSec.hidden = !task.repeat;
+    if (task.repeat) {
+      const r = repRuleOf(task), sig = JSON.stringify([r, task.due || null]);
+      if (D.sig.rep !== sig) {
+        D.sig.rep = sig;
+        if (act !== R.repN) R.repN.value = String(r.every);
+        R.repU.value = r.unit;
+        R.repDaysBox.hidden = r.unit !== 'week';
+        R.repDays.forEach((b, i) => { const on = !!(r.days && r.days.includes(i)); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); });
+        R.repFromDue.checked = r.from !== 'done'; R.repFromDone.checked = r.from === 'done';
+        R.repSum.textContent = repSummary(r, task.due);
+      }
+    }
+  }
 
   R.noteField.hidden = !!T.parentOf(task);
   { const lk = task.listId + '|' + (S.get(task.listId) ? S.get(task.listId).name + S.get(task.listId).color + (S.get(task.listId).icon || '') : ''); if (R.lfoot.dataset.k !== lk) { R.lfoot.dataset.k = lk; R.lfoot.textContent = ''; R.lfoot.append(ui.listMark(task.listId), T.listName(task.listId)); } }
@@ -10215,7 +11141,7 @@ function buildNoteDetail(el, note) {
   const id = note.id, R = {};
   el.textContent = '';
   const upd = (f, o) => App.notes.update(id, f, o);
-  const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar detalhes' });
+  const close = h('button', 'btn icon ghost', [ico('chevron-left', 'dt-back'), ico('close', 'dt-x')], { type: 'button', 'aria-label': 'Fechar painel (Esc)', title: 'Fechar painel (Esc)' });
   close.addEventListener('click', () => ui.closeTask());
   R.open = h('button', 'btn ghost dn-open', [ico('file-text'), 'Abrir página'], { type: 'button', title: 'Abrir a página inteira da nota (Shift+Enter ou O)', 'data-fk': 'dn-open' });
   R.open.addEventListener('click', () => ui.openNote(id));
@@ -10374,7 +11300,12 @@ ui.setDetailHandler({
     if (!D || D.el !== el || D.id !== item.id || !el.firstChild || !el.querySelector(':scope > .dt:not(.dt-note)')) buildDetail(el, item);
     syncDetail(item);
   },
-  close() { D = null; DN = null; BT = null; }
+  close() { // v15: focus goes back to the row of the task when the panel is closed from inside it (× / Esc)
+    const back = (D && D.id) || (DN && DN.id), active = document.activeElement;
+    const inPanel = !active || active === document.body || document.getElementById('detail').contains(active);
+    D = null; DN = null; BT = null;
+    if (back && inPanel) { const m = mainOf(back); if (m) { m.focus({ preventScroll: true }); } }
+  }
 });
 /* ================================================================ v9.1: resizable detail panel (desktop >= 1100 px) */
 {
@@ -10431,6 +11362,22 @@ ui.setDetailHandler({
     });
   }
 }
+/* v15: hooks for the mobile "+" sheet (src/31-fab.html): same parser, chips, defaults and note rules as the quick-add bar */
+App.qa = {
+  chips: (host, text) => qaChips(host, text, false),
+  canNote: () => noteCapable(),
+  routeListId: () => routeListId(),
+  create(text, asNote) {
+    if (asNote) {
+      const title = String(text || '').trim();
+      if (!title) return null;
+      return App.notes.create({ title, listId: routeListId() || 'inbox' });
+    }
+    const p = App.parseQuickAdd(text, qaCtx());
+    if (!p.title) return null;
+    return qaTaskFrom(p, null);
+  }
+};
 /* ================================================================ v15: personalização de seções e listas
    Dados: seção {color, icon, pinned, archived} em List.sections; visão da lista em List.view (inbox: Settings.inboxView); padrão do app em Settings.listDefaults. */
 const PZ_DEF = { hd: 'simples', cnt: true, bar: false, dens: 'normal', fields: { due: true, prio: true, tags: true, sub: true, att: true, pomo: true, note: true } };
@@ -10711,6 +11658,147 @@ ui.pzSec = pzSec;
 ui.pzPin = (lid, sid) => { const on = !pzSec(lid, sid).pinned; pzSetSec(lid, sid, { pinned: on }); ui.toast(on ? 'Seção fixada no topo' : 'Seção desafixada'); };
 ui.pzArchive = (lid, sid) => { const s = L.sections(lid).find(x => x.id === sid); pzSetSec(lid, sid, { archived: true }); ui.toast('Seção “' + (s ? s.name : '') + '” arquivada', { actionLabel: 'Desfazer', action() { pzSetSec(lid, sid, { archived: false }); } }); };
 ui.pzBatch = pzBatch;
+}</script>
+<style>
+/* ============ v15: mobile "+" button and quick sheet (≤759 px, task list views only) ============ */
+.fab-btn{position:fixed;z-index:19;right:16px;bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
+  width:56px;height:56px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;
+  background:var(--accent);color:#fff;box-shadow:0 6px 18px rgba(20,30,60,.28);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fab-btn .ic{width:26px;height:26px}
+.fab-btn:focus-visible{outline:3px solid var(--accent-soft);outline-offset:3px}
+.fab-btn[hidden],.fab-scrim[hidden],.fab-sheet[hidden],.fab-prev[hidden]{display:none}
+.fab-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.4)}
+.fab-sheet{position:fixed;left:0;right:0;bottom:0;z-index:56;padding:6px 14px calc(12px + env(safe-area-inset-bottom));
+  background:var(--panel);border-radius:16px 16px 0 0;box-shadow:var(--shadow);animation:sheet-in .2s ease-out}
+.fab-grip{display:block;width:44px;height:20px;margin:0 auto 4px;cursor:grab;touch-action:none;position:relative}
+.fab-grip::before{content:"";position:absolute;left:50%;top:8px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--line)}
+.fab-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.fab-head .fab-close{margin-left:auto}
+.fab-close{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--mute);border-radius:var(--radius)}
+.fab-close:focus-visible,.fab-add:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fab-sheet .qa-box{margin:0}
+.fab-prev{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px 0}
+.fab-prev:empty{display:none}
+.fab-prev .chip{height:26px;font-size:13px}
+.fab-add{width:100%;min-height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:16px;font-weight:700}
+.fab-add:disabled{opacity:.5}
+.fab-in{flex:1;min-width:0;min-height:44px;padding:0 12px 0 0;border:0;background:transparent;color:var(--ink);font-size:16px;outline:none}
+.fab-in::placeholder{color:var(--mute)}
+@media (min-width:760px){.fab-btn,.fab-scrim,.fab-sheet{display:none!important}}
+#view-list.fab-on{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 84px)}
+</style>
+<script>'use strict';{
+/* v15 (P-04): floating "+" on iPhone. Opens a bottom sheet that reuses the quick-add parser, chips and creation rules of src/30-tasks.html (App.qa). */
+const U = App.util, ui = App.ui;
+const MOBILE = window.matchMedia ? window.matchMedia('(max-width: 759px)') : { matches: false };
+const h = (tag, cls, attrs) => { const el = document.createElement(tag); if (cls) el.className = cls; if (attrs) for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+const icon = (name, cls) => { const t = document.createElement('template'); t.innerHTML = U.icon(name, cls); return t.content.firstChild; };
+
+const btn = h('button', 'fab-btn', { type: 'button', 'aria-label': 'Nova tarefa', hidden: '' });
+btn.append(icon('plus'));
+
+const scrim = h('div', 'fab-scrim', { hidden: '' });
+const sheet = h('div', 'fab-sheet', { 'aria-label': 'Nova tarefa', hidden: '' }); // role=dialog is set only while open (other modules treat an open dialog as a reason to stand back)
+const grip = h('span', 'fab-grip', { 'aria-hidden': 'true' });
+const seg = h('div', 'qa-seg', { role: 'radiogroup', 'aria-label': 'Tipo de item' });
+const segBtns = [['task', 'Tarefa'], ['note', 'Nota']].map(([m, l]) => {
+  const b = h('button', null, { type: 'button', role: 'radio', 'data-m': m, 'aria-checked': String(m === 'task') });
+  b.textContent = l; seg.append(b); return b;
+});
+const closeBtn = h('button', 'fab-close', { type: 'button', 'aria-label': 'Fechar' });
+closeBtn.append(icon('close'));
+const head = h('div', 'fab-head'); head.append(seg, closeBtn);
+const input = h('input', 'fab-in', { type: 'text', autocomplete: 'off', enterkeyhint: 'done', maxlength: '300', 'aria-label': 'Nova tarefa' });
+const box = h('div', 'qa-box'); box.append(input);
+const prev = h('div', 'fab-prev', { 'aria-live': 'polite' }); prev.hidden = true;
+const addBtn = h('button', 'fab-add', { type: 'submit' }); addBtn.textContent = 'Adicionar';
+const form = h('form'); form.append(head, box, prev, addBtn);
+sheet.append(grip, form);
+document.body.append(btn, scrim, sheet);
+
+let mode = 'task', open = false, dragY = null;
+
+const isListView = () => {
+  const r = ui.route;
+  return r.view === 'list' && !r.noteId && !ui.search && r.smart !== 'trash' && r.smart !== 'completed';
+};
+const visible = () => MOBILE.matches && !open && isListView() && ui.selectedTaskId == null;
+/** Shows/hides the "+" and the list padding; runs after every render and on breakpoint changes. */
+function sync() {
+  const on = visible();
+  btn.hidden = !on;
+  const main = document.getElementById('view-list');
+  if (main) main.classList.toggle('fab-on', on);
+  const canNote = !!App.qa && App.qa.canNote();
+  seg.hidden = !canNote;
+  if (!canNote) mode = 'task';
+  segBtns.forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === mode)));
+  input.placeholder = mode === 'note' ? 'Nova nota — digite o título' : 'Nova tarefa… ex.: Pagar luz amanhã 9h';
+  input.title = mode === 'note' ? '' : 'Dica: "Pagar luz amanhã 9h !alta #casa"';
+  prev.hidden = !input.value.trim() || mode === 'note';
+  if (!prev.hidden) App.qa.chips(prev, input.value.trim());
+}
+const place = () => { // above the iOS keyboard: visualViewport gives the space left under the sheet
+  const vv = window.visualViewport;
+  sheet.style.bottom = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px' : '';
+};
+const onViewport = () => place();
+
+function openSheet() {
+  if (open || !App.qa) return;
+  open = true;
+  input.value = '';
+  scrim.hidden = false; sheet.hidden = false; sheet.style.transform = '';
+  sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+  sync();
+  place();
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', onViewport); window.visualViewport.addEventListener('scroll', onViewport); }
+  input.focus({ preventScroll: true }); // inside the tap: iOS opens the keyboard only for a synchronous focus
+}
+function closeSheet() {
+  if (!open) return;
+  open = false;
+  if (window.visualViewport) { window.visualViewport.removeEventListener('resize', onViewport); window.visualViewport.removeEventListener('scroll', onViewport); }
+  input.blur();
+  scrim.hidden = true; sheet.hidden = true;
+  sheet.removeAttribute('role'); sheet.removeAttribute('aria-modal');
+  sync();
+  btn.focus({ preventScroll: true }); // focus goes back to the trigger
+}
+
+btn.addEventListener('click', openSheet);
+scrim.addEventListener('click', closeSheet);
+closeBtn.addEventListener('click', closeSheet);
+segBtns.forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; sync(); input.focus({ preventScroll: true }); }));
+input.addEventListener('input', sync);
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  const made = App.qa.create(text, mode === 'note');
+  if (!made) { ui.toast('Escreva o título da tarefa'); input.focus({ preventScroll: true }); return; }
+  input.value = ''; // the sheet stays open and empty for the next item
+  sync();
+  input.focus({ preventScroll: true });
+});
+// drag the grip down to dismiss
+grip.addEventListener('pointerdown', e => { dragY = e.clientY; grip.setPointerCapture && grip.setPointerCapture(e.pointerId); sheet.style.transition = 'none'; });
+grip.addEventListener('pointermove', e => { if (dragY == null) return; const dy = Math.max(0, e.clientY - dragY); sheet.style.transform = 'translateY(' + dy + 'px)'; });
+const endDrag = e => {
+  if (dragY == null) return;
+  const dy = Math.max(0, e.clientY - dragY);
+  dragY = null; sheet.style.transition = '';
+  if (dy > 90) closeSheet(); else sheet.style.transform = '';
+};
+grip.addEventListener('pointerup', endDrag);
+grip.addEventListener('pointercancel', () => { dragY = null; sheet.style.transition = ''; sheet.style.transform = ''; });
+// Esc closes the sheet before anything else (capture: the global Esc handler must not see it)
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); closeSheet(); }
+}, true);
+
+ui.onRender(sync);
+MOBILE.addEventListener ? MOBILE.addEventListener('change', sync) : MOBILE.addListener && MOBILE.addListener(sync);
 }</script>
 <style>
 /* ================= Calendar module (.cal-*) ================= */
@@ -16720,9 +17808,6 @@ App.ui.registerView('stats', {
 .sc-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;color:var(--ink)}
 .sc-check input{width:18px;height:18px;margin:0}
 .sc-vac-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.sc-chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;max-width:100%;padding:0 10px;margin:0 0 6px -2px;border:0;border-radius:999px;background:light-dark(#fdeee2,#3a2a20);color:var(--ink);font:600 13px var(--font);cursor:pointer;white-space:nowrap}
-.sc-chip:hover{filter:brightness(.98)}
-.sc-chip .ic{width:15px;height:15px;color:#e8772e;flex:none}
 .sc-fl{color:#e8772e}
 @media (max-width:1099px){.sc-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:759px){.sc-grid2{grid-template-columns:minmax(0,1fr)}.sc-form{grid-template-columns:minmax(0,1fr)}.sc-big{font-size:30px}}
@@ -16735,7 +17820,6 @@ App.ui.registerView('stats', {
 const App = window.App, U = App.util, S = App.store;
 const LEVELS = [{ min: 0, name: 'Iniciante' }, { min: 500, name: 'Constante' }, { min: 1500, name: 'Focado' }, { min: 5000, name: 'Mestre' }, { min: 15000, name: 'Lenda' }];
 const DEF_GOAL = 5, MAX_GOAL = 50, LOOK_BACK = 3660, PT_PLAN = 5, PT_CLOSE = 2, PT_POMO = 1;
-const TOAST_KEY = 'mt_score_toast';
 const ZERO = { tasks: 0, taskPts: 0, pomos: 0, plan: false, closed: false };
 const SVGNS = 'http://www.w3.org/2000/svg';
 const RE_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -17000,51 +18084,6 @@ function settingsCard(c) {
   return sc;
 }
 
-/* ---------- chip na barra lateral ---------- */
-function refreshChip() {
-  if (typeof document === 'undefined') return;
-  const b = document.getElementById('sc-chip');
-  if (!b) return;
-  const st = SC.streak(), lv = SC.total();
-  b.textContent = '';
-  b.append(flame(), document.createTextNode(pl(st.current, 'dia', 'dias') + ' · ' + nf(lv) + ' pts'));
-  b.setAttribute('aria-label', 'Sequência de ' + pl(st.current, 'dia', 'dias') + ' e ' + nf(lv) + ' pontos. Abrir Estatísticas');
-  b.title = 'Abrir Estatísticas';
-}
-function mountChip() {
-  const foot = document.querySelector('.side-foot');
-  if (!foot || document.getElementById('sc-chip')) return;
-  const b = mk('button', 'sc-chip', null, { type: 'button', id: 'sc-chip' });
-  b.addEventListener('click', () => { location.hash = '#stats'; });
-  foot.insertBefore(b, foot.firstChild);
-  refreshChip();
-}
-
-/* ---------- toast "Meta do dia batida!" (uma vez por dia; só na transição) ---------- */
-let goalState = null;
-function checkGoal() {
-  if (S.mode !== 'cloud') return;
-  const today = U.todayStr(), t = SC.today();
-  if (!goalState) { goalState = { day: today, met: t.goalMet }; return; }
-  const was = goalState.day === today && goalState.met;
-  goalState = { day: today, met: t.goalMet };
-  if (!t.goalMet || was) return;
-  try {
-    if (localStorage.getItem(TOAST_KEY) === today) return;
-    localStorage.setItem(TOAST_KEY, today);
-  } catch (e) { /* sem localStorage: mostra mesmo assim */ }
-  const st = SC.streak();
-  App.ui.toast(st.current ? 'Meta do dia batida! Sequência: ' + pl(st.current, 'dia', 'dias') : 'Meta do dia batida!');
-}
-
-/* coalesce: um carregamento dispara uma notificação por item; recalcula uma vez por rajada */
-let pendingRefresh = false;
-if (S.onChange) S.onChange(() => {
-  if (pendingRefresh) return;
-  pendingRefresh = true;
-  setTimeout(() => { pendingRefresh = false; refreshChip(); checkGoal(); }, 0);
-});
-if (typeof document !== 'undefined') mountChip();
 }</script>
 <style>
 /* ================= Timeline module (.tl-*) ================= */
