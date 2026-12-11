@@ -283,6 +283,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5.5l9 6.5-9 6.5z"/><path d="M18.5 5.5v13"/></symbol>
 <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4.5v4h4"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5L4.5 10 9 5.5"/><path d="M4.5 10H15a4.5 4.5 0 0 1 0 9h-3"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h17v4h-17zM5 9v10h14V9M10 13h4"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
+<symbol id="i-template" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M9.5 9.5V20"/></symbol>
 <symbol id="i-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M4.5 15.5L8 19l3.5-3.5M16 19V5M12.5 8.5L16 5l3.5 3.5"/></symbol>
 <symbol id="i-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -533,7 +538,7 @@ App.icons = ['inbox', 'today', 'sun', 'week', 'all', 'check', 'trash', 'list', '
   'timer', 'flag', 'chevron-left', 'chevron-right', 'chevron-down', 'more', 'repeat', 'note', 'play', 'pause', 'skip', 'reset',
   'undo', 'sort', 'dot', 'clock', 'subtask', 'cloud', 'device', 'edit', 'bell', 'folder', 'file-text', 'alarm', 'copy',
   'kanban', 'hourglass', 'chart', 'timeline', 'paperclip', 'drag', 'filter', 'bell-plus', 'planner', 'clock-plus', 'calendar-clock',
-  'md-text', 'md-h1', 'md-h2', 'md-h3', 'md-ul', 'md-ol', 'md-task', 'md-quote', 'md-hr'];
+  'pin', 'archive', 'sliders', 'layers', 'template', 'md-text', 'md-h1', 'md-h2', 'md-h3', 'md-ul', 'md-ol', 'md-task', 'md-quote', 'md-hr'];
 App.PRIORITIES = [{ v: 5, label: 'Alta', color: 'var(--p-high)' }, { v: 3, label: 'Média', color: 'var(--p-med)' },
   { v: 1, label: 'Baixa', color: 'var(--p-low)' }, { v: 0, label: 'Nenhuma', color: 'var(--p-none)' }];
 App.LIST_COLORS = ['#4772fa', '#2fa86b', '#f0a020', '#d52b24', '#9b59d0', '#14a3b8', '#e5598f', '#7a7f88'];
@@ -549,7 +554,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const SB_URL = 'https://srayajjtktvevoremgul.supabase.co';
   const SB_KEY = 'sb_publishable_dTwvpj7q8uhDYOC1ibXYnw_TXI0lJs0'; // public by design (RLS protects the data)
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], inboxView: null, listDefaults: null, weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -2130,9 +2135,19 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const src = isInbox(listId) ? S.settings().inboxSections : (S.get(listId) || {}).sections;
     return Array.isArray(src) ? src.filter(x => x && typeof x.id === 'string' && x.id) : [];
   };
+  /* v15: per-section look and state: color (#rrggbb), icon (LIST_ICONS id), pinned (shown above the others), archived (hidden from the list) */
+  const secProps = x => {
+    const o = {};
+    if (!x) return o;
+    if (typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color)) o.color = x.color.toLowerCase();
+    const ic = App.listIcon(x.icon); if (ic) o.icon = ic;
+    if (x.pinned) o.pinned = true;
+    if (x.archived) o.archived = true;
+    return o;
+  };
   const normSecs = raw => {
     const seenIds = new Set(), items = [];
-    raw.forEach((x, i) => { if (seenIds.has(x.id)) return; seenIds.add(x.id); items.push({ id: x.id, name: String(x.name || ''), collapsed: !!x.collapsed, order: +x.order || 0, parentId: typeof x.parentId === 'string' && x.parentId && x.parentId !== x.id ? x.parentId : null, _i: i }); });
+    raw.forEach((x, i) => { if (seenIds.has(x.id)) return; seenIds.add(x.id); items.push({ id: x.id, name: String(x.name || ''), collapsed: !!x.collapsed, order: +x.order || 0, parentId: typeof x.parentId === 'string' && x.parentId && x.parentId !== x.id ? x.parentId : null, _i: i, src: x }); });
     items.sort((a, b) => a.order - b.order || a._i - b._i);
     const by = new Map(items.map(x => [x.id, x]));
     items.forEach(x => { if (x.parentId && !by.has(x.parentId)) x.parentId = null; });
@@ -2146,12 +2161,23 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       walk(x.id, path.length >= MAX_SEC_LEVELS ? path : path.concat(x.id));
     });
     walk('', []);
-    return out.map((x, i) => ({ id: x.id, name: x.name, collapsed: x.collapsed, order: i + 1, parentId: x.parentId, depth: x.depth }));
+    return out.map((x, i) => Object.assign({ id: x.id, name: x.name, collapsed: x.collapsed, order: i + 1, parentId: x.parentId, depth: x.depth }, secProps(x.src)));
   };
   const saveSecs = (listId, arr) => {
-    arr = normSecs(arr.map((x, i) => Object.assign({}, x, { order: i + 1 }))).map(x => ({ id: x.id, name: x.name, collapsed: !!x.collapsed, order: x.order, parentId: x.parentId || null }));
+    arr = normSecs(arr.map((x, i) => Object.assign({}, x, { order: i + 1 }))).map(x => Object.assign({ id: x.id, name: x.name, collapsed: !!x.collapsed, order: x.order, parentId: x.parentId || null }, secProps(x)));
     if (isInbox(listId)) S.patch('settings', { inboxSections: arr }); else S.patch(listId, { sections: arr });
     return arr.map(x => Object.assign({}, x));
+  };
+  const VIEW_ENUM = { hd: ['simples', 'destacado', 'cartao'], dens: ['compacta', 'normal', 'conf'], group: ['secao', 'data', 'prio', 'tag'] };
+  const VIEW_FIELDS = ['due', 'prio', 'tags', 'sub', 'att', 'pomo', 'note'];
+  const cleanView = v => {
+    const o = {};
+    if (!v || typeof v !== 'object') return o;
+    Object.keys(VIEW_ENUM).forEach(k => { if (VIEW_ENUM[k].includes(v[k])) o[k] = v[k]; });
+    ['cnt', 'bar'].forEach(k => { if (typeof v[k] === 'boolean') o[k] = v[k]; });
+    if (typeof v.theme === 'string' && /^#[0-9a-f]{6}$/i.test(v.theme)) o.theme = v.theme.toLowerCase();
+    if (v.fields && typeof v.fields === 'object') { const f = {}; VIEW_FIELDS.forEach(k => { if (typeof v.fields[k] === 'boolean') f[k] = v.fields[k]; }); if (Object.keys(f).length) o.fields = f; }
+    return o;
   };
   const hasList = listId => isInbox(listId) || (S.get(listId) && S.get(listId).kind === 'list');
   const cleanName = n => String(n == null ? '' : n).trim().slice(0, 60);
@@ -2204,6 +2230,49 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       saveSecs(listId, next);
       taskIds.forEach(id => S.patch(id, { sectionId: up }));
       return { section, index: i, taskIds, childIds };
+    },
+    /** v15: set look/state of a section: {color, icon, pinned, archived} (null/false clears). Archiving unpins. Returns the section or null */
+    setSectionProps(listId, secId, fields) {
+      if (!hasList(listId)) return null;
+      const cur = L.sections(listId), s0 = cur.find(x => x.id === secId);
+      if (!s0 || !fields) return null;
+      const f = Object.assign({}, fields);
+      if (f.archived) f.pinned = false;
+      ['color', 'icon', 'pinned', 'archived'].forEach(k => { if (k in f) { if (f[k] == null || f[k] === false) delete s0[k]; else s0[k] = f[k]; } });
+      saveSecs(listId, cur);
+      return L.sections(listId).find(x => x.id === secId) || null;
+    },
+    /** v15: how a list is shown: {hd, cnt, bar, dens, fields, theme, group} (missing = app default). inbox -> Settings.inboxView */
+    view(listId) {
+      const src = isInbox(listId) ? S.settings().inboxView : (S.get(listId) || {}).view;
+      return cleanView(src);
+    },
+    /** v15: merge `patch` into the list view (a key set to null goes back to the app default); patch null = reset all but the grouping */
+    setView(listId, patch) {
+      if (!hasList(listId)) return null;
+      const cur = L.view(listId);
+      let next;
+      if (patch === null) next = cur.group ? { group: cur.group } : {};
+      else {
+        next = Object.assign({}, cur);
+        Object.keys(patch).forEach(k => {
+          if (k === 'fields') { const fl = Object.assign({}, next.fields); Object.keys(patch.fields || {}).forEach(x => { if (patch.fields[x] == null) delete fl[x]; else fl[x] = patch.fields[x]; }); next.fields = fl; }
+          else if (patch[k] == null) delete next[k];
+          else { const ok = cleanView({ [k]: patch[k] }); if (k in ok) next[k] = ok[k]; } // invalid values keep the current one
+        });
+      }
+      next = cleanView(next);
+      if (isInbox(listId)) S.patch('settings', { inboxView: next }); else S.patch(listId, { view: next });
+      return next;
+    },
+    /** v15: app-wide defaults for every list (Configurações › Aparência): {hd, cnt, bar, dens, fields} */
+    viewDefaults: () => { const v = cleanView(S.settings().listDefaults); delete v.theme; delete v.group; return v; },
+    setViewDefaults(patch) {
+      const cur = L.viewDefaults(), next = Object.assign({}, cur, patch || {});
+      if (patch && patch.fields) next.fields = Object.assign({}, cur.fields, patch.fields);
+      const v = cleanView(next); delete v.theme; delete v.group;
+      S.patch('settings', { listDefaults: v });
+      return v;
     },
     /** undo of removeSection: puts the section back at its index, re-parents its children and re-attaches its tasks */
     restoreSection(listId, info) {
@@ -4345,6 +4414,15 @@ const sectionItems = (listId, secId) => {
     add,
     { label: 'Adicionar subseção', icon: 'plus', disabled: me.depth + 1 >= L.MAX_SECTION_LEVELS, onClick() { if (ui.addSectionInline) ui.addSectionInline(listId, secId); } },
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameSectionInline) ui.renameSectionInline(listId, secId); } },
+    { label: 'Configurar seção…', icon: 'sliders', onClick() { ui.pzConfigSection(listId, secId); } },
+    { label: ui.pzSec(listId, secId).pinned ? 'Desafixar do topo' : 'Fixar no topo', icon: 'pin', onClick() { ui.pzPin(listId, secId); } },
+    { label: 'Ações em lote', icon: 'check', submenu: [
+      { label: 'Concluir todas', icon: 'check', onClick() { ui.pzBatch(listId, secId, 'done'); } },
+      { label: 'Definir data para todas', icon: 'calendar', submenu: [['Hoje', 0], ['Amanhã', 1], ['Próxima semana', 7], ['Remover data', null]].map(([l, d]) => ({ label: l, icon: 'calendar', onClick() { ui.pzBatch(listId, secId, 'date', d == null ? null : App.util.addDays(App.util.todayStr(), d)); } })) },
+      { label: 'Mover todas para', icon: 'folder', submenu: [{ id: 'inbox', name: 'Caixa de entrada' }].concat(S.lists()).filter(l => l.id !== listId).map(l => ({ label: l.name, icon: 'list', onClick() { ui.pzBatch(listId, secId, 'move', l.id); } })) },
+      { label: 'Duplicar seção', icon: 'copy', onClick() { ui.pzBatch(listId, secId, 'dup'); } }
+    ] },
+    { label: 'Arquivar seção', icon: 'archive', onClick() { ui.pzArchive(listId, secId); } },
     { label: 'Mover acima', icon: 'chevron-down', iconCls: 'up', disabled: i <= 0, onClick() { L.moveSection(listId, secId, -1); } },
     { label: 'Mover abaixo', icon: 'chevron-down', disabled: i >= sib.length - 1, onClick() { L.moveSection(listId, secId, 1); } }
   ];
@@ -6615,6 +6693,107 @@ select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:
   .dt-kt{font-size:14px;min-height:32px}
   .dt-foot{border-top:1px solid var(--line);padding:8px 18px}
 }
+/* ================= v15: personalização de seções e listas ================= */
+.sec-tg .ic.sec-ico,.sec-tg .ic.sec-pin{transform:none!important;width:16px;height:16px}
+.sec-tg .ic.sec-ico{color:var(--sc,var(--mute))}
+.sec-tg .ic.sec-pin{color:var(--mute);width:13px;height:13px}
+.sec-bar{flex:none;width:56px;height:4px;margin-left:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.sec-bar>span{display:block;height:100%;border-radius:2px;background:var(--sc,var(--accent))}
+.sec-tg .tv-cnt.pz-cnt{font-variant-numeric:tabular-nums}
+.sec.has-sc>.sec-rows{box-shadow:inset 3px 0 0 var(--sc);padding-left:6px}
+/* estilo do cabeçalho */
+.pz-hd-destacado .sec>.sec-hd{background:color-mix(in srgb,var(--sc,var(--mute)) 16%,transparent);margin-bottom:2px}
+.pz-hd-destacado .sec>.sec-hd .sec-nm{color:color-mix(in srgb,var(--sc,var(--ink)) 55%,var(--ink))}
+.pz-hd-destacado .sec>.sec-hd:hover{background:color-mix(in srgb,var(--sc,var(--mute)) 24%,transparent)}
+.pz-hd-cartao .sec[data-depth="0"],.pz-hd-cartao .sec[data-depth="-1"]:not(.nohd){margin-top:12px;padding:2px 8px 6px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.pz-hd-cartao .sec.has-sc[data-depth="0"]{border-top:3px solid var(--sc)}
+.pz-hd-cartao .sec.has-sc>.sec-rows{box-shadow:none;padding-left:0}
+.pz-hd-cartao .sec[data-depth="0"]>.sec-hd{margin-top:2px}
+/* campos visíveis */
+.tprev{display:none}
+.pz-no-due .m-due,.pz-no-tags .chip,.pz-no-sub .kids-ct,.pz-no-att .m-att,.pz-no-pomo .m-pomo,.pz-no-note .tnote,.pz-no-note .m-note{display:none!important}
+.pz-no-prio .tcheck{--pc:var(--mute)!important}
+/* densidade */
+.pz-d-compacta .trow .tmain{min-height:30px;padding-top:4px;padding-bottom:4px;gap:1px}
+.pz-d-compacta .trow .ttitle{font-size:13px}
+.pz-d-compacta .trow .tcheck,.pz-d-compacta .trow .tchev,.pz-d-compacta .trow .rhandle{height:30px}
+.pz-d-compacta .sec-tg{min-height:32px}
+.pz-d-conf .trow .tmain{min-height:52px;padding-top:12px;padding-bottom:12px}
+.pz-d-conf .trow .ttitle{font-size:15px}
+.pz-d-conf .trow .tcheck{height:50px}
+.pz-d-conf .tprev{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media (min-width:900px){
+  .tv-content.pz-d-compacta .trow{min-height:30px}
+  .tv-content.pz-d-compacta .trow .tmain{height:30px;min-height:30px;padding-top:0;padding-bottom:0}
+  .tv-content.pz-d-compacta .trow .tcheck,.tv-content.pz-d-compacta .trow .tchev,.tv-content.pz-d-compacta .trow .rhandle{height:30px}
+  .tv-content.pz-d-conf .trow .tmain{height:auto;min-height:52px;flex-wrap:wrap;align-content:center;row-gap:2px;padding-top:8px;padding-bottom:8px}
+  .tv-content.pz-d-conf .trow .tcheck,.tv-content.pz-d-conf .trow .tchev{height:52px}
+  .tv-content.pz-d-conf .trow .ttitle{font-size:15px}
+  .tv-content.pz-d-conf .tprev{flex:1 0 100%;order:3}
+}
+/* tema da lista */
+.pz-themed .lh{margin:0 -8px 6px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+/* botões do cabeçalho da lista */
+.lh .lh-pz[aria-pressed=true],.lh .lh-pzgrp.on{color:var(--accent)}
+@media (max-width:480px){.lh:has(.lh-pz){flex-wrap:wrap;gap:2px 2px}.lh:has(.lh-pz) .lh-sp{flex:1 0 100%;height:0}.lh:has(.lh-pz) .lh-done{margin-right:auto}.lh:has(.lh-pz) .lh-cnt{margin-left:6px}.lh:has(.lh-pz) .btn.sm{min-width:36px;padding:0 6px}}
+.pz-gnote{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 2px 8px;font-size:13px;color:var(--mute)}
+.pz-gnote .ic{width:14px;height:14px}
+.pz-gnote button{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;padding:4px;cursor:pointer}
+/* arquivadas */
+.sec-archrow{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;margin-top:10px;padding:0 4px;border:0;border-radius:8px;background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:600;text-align:left}
+.sec-archrow:hover{background:var(--hover)}
+.sec-archrow .ic{width:16px;height:16px}
+.sec-archrow[aria-expanded=false] .ic.chev{transform:rotate(-90deg)}
+.sec-archlist{margin:0 0 6px 26px}
+.sec-archit{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px;border-bottom:1px solid var(--line);color:var(--mute);font-size:14px}
+.sec-archit .ic{width:15px;height:15px;color:var(--sc,var(--mute))}
+.sec-archit span.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-archit button{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;font-weight:600;padding:6px;cursor:pointer}
+/* popover de agrupar */
+.pz-pop{position:fixed;z-index:120;min-width:200px;padding:6px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);animation:pop .12s ease-out}
+.pz-pop h3{font-size:12px;font-weight:600;color:var(--mute);margin:4px 8px 6px}
+.pz-pop button{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:14px;text-align:left}
+.pz-pop button:hover{background:var(--hover)}
+.pz-pop button .ic{width:15px;height:15px;color:var(--accent);visibility:hidden}
+.pz-pop button[aria-checked=true] .ic{visibility:visible}
+/* painel personalizar lista */
+.dialog.pz-sheet{justify-content:flex-end;align-items:stretch;background:color-mix(in srgb,var(--scrim) 40%,transparent)}
+.pz-sheet .dialog-card{width:min(380px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:16px;animation:pzin .18s ease-out}
+@keyframes pzin{from{transform:translateX(24px);opacity:0}}
+@media (max-width:640px){.dialog.pz-sheet{align-items:flex-end;justify-content:stretch;padding:0}
+  .pz-sheet .dialog-card{width:100%;max-height:86vh;border-radius:18px 18px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom));animation:pzup .2s ease-out}}
+@keyframes pzup{from{transform:translateY(30px);opacity:0}}
+.pz-hdr{display:flex;align-items:center;gap:8px}
+.pz-hdr h2{flex:1;margin:0!important}
+.pz-sub{font-size:13px;color:var(--mute);margin:-10px 0 0!important}
+.pz-grp>.fl-lab{margin-bottom:8px}
+.pz-seg{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:6px}
+.pz-seg button{min-height:40px;padding:0 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;font-weight:600}
+.pz-seg button:hover{background:var(--hover)}
+.pz-seg button[aria-pressed=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pz-tg{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;font-size:14px;cursor:pointer}
+.pz-tg input{width:40px;height:22px;appearance:none;-webkit-appearance:none;border-radius:11px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.pz-tg input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.pz-tg input:checked{background:var(--accent)}
+.pz-tg input:checked::after{transform:translateX(18px)}
+.pz-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pz-chips button{min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:17px;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:600}
+.pz-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.pz-prev{border:1px dashed var(--line);border-radius:10px;padding:2px 8px;pointer-events:none}
+.pz-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+.pz-foot .pz-hint{font-size:12px;color:var(--mute);flex:1 1 100%}
+.pz-badge{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+/* configurar seção */
+.pzs-card{width:min(460px,100%)!important;max-height:100%;overflow:auto}
+.pzs-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.pzs-row .lbl{flex:1;font-size:14px}
+.pzs-row .lbl small{display:block;font-size:12px;color:var(--mute)}
+.sb-sw.pz-nocolor span{background:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--mute)}
+.sb-sw.pz-nocolor[aria-checked=true] span{box-shadow:inset 0 0 0 2px var(--line),0 0 0 2px var(--panel),0 0 0 4px var(--mute)}
+/* faixa do protótipo */
+.pz-banner{display:flex;align-items:flex-start;gap:10px;margin:8px 16px 0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:13px;line-height:1.45}
+.pz-banner b{font-weight:700}
+.pz-banner button{flex:none;border:0;background:none;color:var(--mute);font-size:18px;line-height:1;padding:0 4px;cursor:pointer}
 </style>
 <script>'use strict';{
 /* Minhas Tarefas - Tasks module: sidebar, list view, task detail. Talks to the rest only through window.App. */
@@ -7738,7 +7917,8 @@ function rowFor(t, depth, opts) {
     }
     t.tags.forEach(g => meta.push(h('span', 'chip', '#' + g)));
     if (!skipNote && (t.notes || '').trim()) m('m-note', ico('note'), 'Tem notas');
-    if (t.pomos > 0) m('', [ico('timer'), t.pomos], plural(t.pomos, 'pomodoro', 'pomodoros'));
+    if (t.pomos > 0) m('m-pomo', [ico('timer'), t.pomos], plural(t.pomos, 'pomodoro', 'pomodoros'));
+    if ((t.attachments || []).length) m('m-att', [ico('paperclip'), t.attachments.length], plural(t.attachments.length, 'anexo', 'anexos'));
     return meta;
   };
   const meta = mkMeta();
@@ -7749,6 +7929,7 @@ function rowFor(t, depth, opts) {
   else {
     main = h('button', 'tmain', [
       h('span', 'ttitle' + (t.title ? '' : ' empty'), t.title || 'Sem título'),
+      (t.notes || '').trim() ? h('span', 'tprev', (t.notes || '').trim().split('\n')[0].replace(/^[#>*\-\s\[\]x]+/, '').slice(0, 140)) : null,
       meta.length ? h('span', 'tmeta', meta) : null
     ], { type: 'button', 'data-fk': t.id + ':m', 'aria-label': t.title || 'Sem título', tabindex: opts.tree ? '-1' : null });
     main.setAttribute('aria-label', (t.title || 'Sem título') + (meta.length ? ', ' + meta.map(x => x.textContent).filter(Boolean).join(', ') : '')
@@ -8260,6 +8441,7 @@ function buildListHeader(lid, pending, doneCount) {
   const add = h('button', 'btn sm lh-addsec', [ico('plus'), h('span', 'lh-lbl', 'Adicionar seção')], { type: 'button', 'data-fk': 'lh-addsec', 'aria-label': 'Adicionar seção' });
   add.addEventListener('click', () => ui.addSectionInline(lid));
   kids.push(add);
+  kids.push(...pzHeaderButtons(lid));
   if (rec) kids.push(h('button', 'lh-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'lh-more', 'aria-label': 'Mais opções da lista: ' + rec.name, 'aria-haspopup': 'menu' }));
   const attrs = { 'data-list-header': lid };
   if (rec) { attrs['data-ctx-kind'] = 'list'; attrs['data-ctx-id'] = lid; }
@@ -8299,8 +8481,9 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
   }
   if (sec) hdKids.push(h('button', 'sec-more', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'secmore:' + id, 'aria-label': 'Mais opções da seção: ' + label, 'aria-haspopup': 'menu' }));
   el.append(h('div', 'sec-hd', hdKids, { 'data-ctx-kind': 'section', 'data-ctx-id': lid, 'data-ctx-sec': id }));
+  pzDecorSec(el, renaming ? null : tg, lid, sec);
   if (!collapsed) {
-    const kidsSec = sec ? secs.filter(x => x.parentId === id) : [];
+    const kidsSec = sec ? secs.filter(x => x.parentId === id && !x.archived) : [];
     const rows = h('div', 'sec-rows', null, { role: 'tree', 'data-sec': id });
     const handle = true;
     mine.forEach(t => appendAll(rows, treeRows(t, 0, { handle, secRow: true })));
@@ -8341,7 +8524,7 @@ function buildSections(frag, lid, undone, done) {
   const g0 = buildSectionGroup(lid, null, secs, undone, done, mode);
   if (!secs.length) { const hd = g0.querySelector('.sec-hd'); if (hd) hd.remove(); g0.classList.add('nohd'); } // no sections yet: plain list, no header
   frag.append(g0);
-  secs.filter(x => !x.parentId).forEach(sec => frag.append(buildSectionGroup(lid, sec, secs, undone, done, mode)));
+  pzRootSecs(secs).forEach(sec => frag.append(buildSectionGroup(lid, sec, secs, undone, done, mode)));
   const rootNew = inl && inl.type === 'newsec' && !(inl.parentId && secs.some(x => x.id === inl.parentId));
   if (rootNew) {
     if (inl.parentId) inl.parentId = null;
@@ -8351,6 +8534,7 @@ function buildSections(frag, lid, undone, done) {
     b.addEventListener('click', () => ui.addSectionInline(lid));
     frag.append(b);
   }
+  pzArchived(frag, lid);
 }
 
 /* v8: drag a section header (mouse after 6 px, touch after a 320 ms hold): top/bottom edge = sibling above/below, middle = sub-section of that one.
@@ -8443,6 +8627,7 @@ function flatRoots(tasks) {
 }
 function buildContent(tasks, q) {
   const r = ui.route, frag = document.createDocumentFragment();
+  pzApplyView(curListId());
   if (r.filterId && !q) {
     const f = S.get(r.filterId);
     if (!f || f.kind !== 'filter') { frag.append(emptyMsg(S.mode === 'loading' ? 'Carregando…' : 'Filtro não encontrado.')); return frag; }
@@ -8482,12 +8667,13 @@ function buildContent(tasks, q) {
   const hdrList = curListId();
   if (hdrList) frag.append(buildListHeader(hdrList, (T.counts()[hdrList] || 0), done.length));
   if (top.length) {
-    frag.append(buildNotesSection('notes', 'Notas', top.length, rows => appendTree(rows, top, 0)));
+    frag.append(buildNotesSection('notes', 'Notas', (() => { const [d, n] = pzNotesCount(lid); return pzEff(lid).cnt && n ? top.length + ' · tarefas ' + d + '/' + n : top.length; })(), rows => appendTree(rows, top, 0)));
   }
   if (!undone.length && !top.length && !(lid && hasSections(lid))) {
     frag.append(emptyMsg(lid && !done.length ? 'Lista vazia. Adicione uma tarefa ou uma nota.' : r.listId ? 'Esta lista está vazia.' : r.filterId ? 'Nenhuma tarefa corresponde a este filtro.' : r.tag ? 'Nenhuma tarefa com esta etiqueta.' : (EMPTY[r.smart] || EMPTY.all), !!done.length));
   }
   const manualList = !q && (r.listId || r.smart === 'inbox') ? (r.listId || 'inbox') : null;
+  if (manualList && pzGroup(manualList) !== 'secao') { pzGrouped(frag, manualList, undone, done); return frag; }
   if (manualList && hasSections(manualList)) {
     buildSections(frag, manualList, undone, done);
     return frag;
@@ -9365,7 +9551,7 @@ const view = {
     if (ed && (!S.get(ed.id) || S.get(ed.id).deleted)) ed = null;
     const sig = JSON.stringify([ui.hashFor(r), q, coll, U.todayStr(), S.mode, S.tasks().map(t => t.id + ':' + t.updatedAt),
       notesAll().map(n => n.id + ':' + n.updatedAt), lists, sorter, fl ? [fl.name, fl.updatedAt] : null,
-      S.lists().map(l => l.sections || null), S.settings().inboxSections || null, inl, ed, T.counts()]);
+      S.lists().map(l => [l.sections || null, l.view || null]), S.settings().inboxSections || null, S.settings().inboxView || null, S.settings().listDefaults || null, inl, ed, T.counts()]);
     if (sig === lastSig) { syncSel(); applyFocusRow(); return; }
     lastSig = sig;
     const a = document.activeElement;
@@ -10245,6 +10431,286 @@ ui.setDetailHandler({
     });
   }
 }
+/* ================================================================ v15: personalização de seções e listas
+   Dados: seção {color, icon, pinned, archived} em List.sections; visão da lista em List.view (inbox: Settings.inboxView); padrão do app em Settings.listDefaults. */
+const PZ_DEF = { hd: 'simples', cnt: true, bar: false, dens: 'normal', fields: { due: true, prio: true, tags: true, sub: true, att: true, pomo: true, note: true } };
+const PZ_FIELDS = [['due', 'Data'], ['prio', 'Prioridade'], ['tags', 'Etiquetas'], ['sub', 'Subtarefas'], ['att', 'Anexos'], ['pomo', 'Pomodoros'], ['note', 'Descrição']];
+const PZ_HD = [['simples', 'Simples'], ['destacado', 'Destacado'], ['cartao', 'Cartão']];
+const PZ_DENS = [['compacta', 'Compacta'], ['normal', 'Normal'], ['conf', 'Confortável']];
+const PZ_GROUP = [['secao', 'Seção'], ['data', 'Data'], ['prio', 'Prioridade'], ['tag', 'Etiqueta']];
+const PZ_THEMES = [null].concat(App.LIST_COLORS);
+const pzMerge = (...src) => { const r = { fields: {} }; src.forEach(x => { if (!x) return; Object.keys(x).forEach(k => { if (k === 'fields') Object.assign(r.fields, x.fields); else if (x[k] !== undefined) r[k] = x[k]; }); }); return r; };
+const pzDefaults = () => pzMerge(PZ_DEF, L.viewDefaults());
+const pzEff = lid => (lid ? pzMerge(PZ_DEF, L.viewDefaults(), L.view(lid)) : pzDefaults());
+const pzSec = (lid, sid) => (sid && L.sections(lid).find(x => x.id === sid)) || {};
+const pzSetSec = (lid, sid, f) => L.setSectionProps(lid, sid, f);
+const pzGroup = lid => (lid && L.view(lid).group) || 'secao';
+const pzSetGroup = (lid, v) => L.setView(lid, { group: v === 'secao' ? null : v });
+/** escopo: 'def' (Configurações) ou id da lista */
+const pzGet = scope => (scope === 'def' ? pzDefaults() : pzEff(scope));
+const pzSet = (scope, k, v) => {
+  const patch = k.indexOf('fields.') === 0 ? { fields: { [k.slice(7)]: v } } : { [k]: v };
+  if (scope === 'def') L.setViewDefaults(patch); else L.setView(scope, patch);
+};
+const pzOverrides = lid => { const o = L.view(lid); return ['hd', 'cnt', 'bar', 'dens', 'theme'].some(k => o[k] !== undefined) || !!o.fields; };
+
+/** classes da área de conteúdo conforme a lista aberta (ou o padrão do app nas visões inteligentes) */
+function pzApplyView(lid) {
+  if (!content) return;
+  const e = pzEff(lid);
+  Array.from(content.classList).filter(c => c.indexOf('pz-') === 0).forEach(c => content.classList.remove(c));
+  content.classList.add('pz-hd-' + e.hd, 'pz-d-' + e.dens);
+  PZ_FIELDS.forEach(([k]) => { if (e.fields[k] === false) content.classList.add('pz-no-' + k); });
+  const th = lid && L.view(lid).theme;
+  if (th) { content.classList.add('pz-themed'); content.style.setProperty('--accent', th); content.style.setProperty('--accent-soft', 'color-mix(in srgb,' + th + ' 18%,transparent)'); }
+  else { content.style.removeProperty('--accent'); content.style.removeProperty('--accent-soft'); }
+}
+
+/** contador concluídas/total: tarefas, subtarefas e sub-seções (as concluídas contam também) */
+function pzCount(lid, sec) {
+  const subs = sec ? new Set(L.sectionSubtree(lid, sec.id)) : null;
+  const secs = L.sections(lid);
+  const all = S.tasks().filter(t => !t.deleted && t.listId === lid && !(T.noteOf && T.noteOf(t)) &&
+    (sec ? subs.has(t.sectionId || '') : !(t.sectionId && secs.some(x => x.id === t.sectionId))));
+  return [all.filter(t => t.done).length, all.length];
+}
+function pzNotesCount(lid) {
+  const all = S.tasks().filter(t => !t.deleted && t.listId === lid && T.noteOf && T.noteOf(t));
+  return [all.filter(t => t.done).length, all.length];
+}
+const pzBar = (d, n) => { const b = h('span', 'sec-bar', h('span'), { 'aria-hidden': 'true' }); b.firstChild.style.width = (n ? Math.round(d / n * 100) : 0) + '%'; return b; };
+
+/** decora o cabeçalho de uma seção: cor, ícone, fixada, contador e barra */
+function pzDecorSec(el, tg, lid, sec) {
+  const p = sec || {}, e = pzEff(lid);
+  if (p.color) { el.classList.add('has-sc'); el.style.setProperty('--sc', p.color); }
+  if (!tg || tg.tagName !== 'BUTTON') return;
+  const chev = tg.firstChild;
+  if (p.icon) chev.after(ico('li-' + p.icon, 'sec-ico'));
+  else if (p.color) chev.after(ui.listMark({ kind: 'list', color: p.color }));
+  if (p.pinned) tg.querySelector('.sec-nm').after(ico('pin', 'sec-pin'));
+  const [d, n] = pzCount(lid, sec), cnt = tg.querySelector('.tv-cnt');
+  if (e.cnt && cnt) { cnt.textContent = d + '/' + n; cnt.classList.add('pz-cnt'); cnt.title = d + ' de ' + n + ' concluídas (inclui subtarefas)'; }
+  if (e.bar) tg.append(pzBar(d, n));
+}
+
+/** seções fixadas primeiro, arquivadas fora */
+const pzRootSecs = secs => secs.filter(x => !x.parentId && !x.archived).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+function pzArchived(frag, lid) {
+  const arch = L.sections(lid).filter(x => x.archived);
+  if (!arch.length) return;
+  const key = 'arch:' + lid, open = !!coll[key];
+  const b = h('button', 'sec-archrow', [ico('chevron-down', 'chev'), ico('archive'), h('span', '', 'Seções arquivadas (' + arch.length + ')')], { type: 'button', 'aria-expanded': String(open), 'data-fk': 'pz-arch' });
+  b.addEventListener('click', () => { coll[key] = !open; redraw(); });
+  frag.append(b);
+  if (!open) return;
+  frag.append(h('div', 'sec-archlist', arch.map(s => {
+    const p = s, [d, n] = pzCount(lid, s);
+    const un = h('button', '', 'Desarquivar', { type: 'button' });
+    un.addEventListener('click', () => { pzSetSec(lid, s.id, { archived: false }); ui.toast('Seção “' + s.name + '” voltou para a lista'); });
+    const it = h('div', 'sec-archit', [p.icon ? ico('li-' + p.icon) : ico('folder'), h('span', 'nm', s.name), h('span', 'tv-cnt', d + '/' + n), un]);
+    if (p.color) it.style.setProperty('--sc', p.color);
+    return it;
+  })));
+}
+
+/** visão agrupada por data / prioridade / etiqueta (não altera as seções) */
+function pzGrouped(frag, lid, undone, done) {
+  const g = pzGroup(lid), gl = (PZ_GROUP.find(x => x[0] === g) || [0, ''])[1];
+  const today = U.todayStr(), tom = U.addDays(today, 1), end = U.addDays(today, 7);
+  let groups;
+  if (g === 'data') {
+    const key = t => !t.due ? 'none' : t.due < today ? 'over' : t.due === today ? 'today' : t.due === tom ? 'tom' : t.due <= end ? 'next' : 'later';
+    groups = [['over', 'Atrasadas'], ['today', 'Hoje'], ['tom', 'Amanhã'], ['next', 'Próximos 7 dias'], ['later', 'Mais tarde'], ['none', 'Sem data']].map(([k, l]) => [k, l, undone.filter(t => key(t) === k)]);
+  } else if (g === 'prio') {
+    groups = App.PRIORITIES.map(p => ['p' + p.v, 'Prioridade ' + p.label.toLowerCase(), undone.filter(t => (t.priority || 0) === p.v)]);
+  } else {
+    const tags = Array.from(new Set([].concat(...undone.map(t => t.tags)))).sort();
+    groups = tags.map(x => ['t:' + x, '#' + x, undone.filter(t => t.tags[0] === x)]).concat([['notag', 'Sem etiqueta', undone.filter(t => !t.tags.length)]]);
+  }
+  const back = h('button', '', 'Voltar para seções', { type: 'button', 'data-fk': 'pz-back' });
+  back.addEventListener('click', () => pzSetGroup(lid, 'secao'));
+  frag.append(h('p', 'pz-gnote', [ico('layers'), h('span', '', 'Agrupado por ' + gl.toLowerCase() + '. As seções continuam como estão.'), back]));
+  groups.forEach(([k, l, list]) => { if (list.length) frag.append(buildSection('pz:' + g + ':' + k, l, list, k === 'over' ? 'over' : '', t => treeRows(t, 0))); });
+  if (done.length) frag.append(buildSection('done', 'Concluídas', done, '', t => treeRows(t, 0, { showDone: true })));
+}
+
+/** botões "Agrupar" e "Personalizar" do cabeçalho da lista */
+function pzHeaderButtons(lid) {
+  const g = pzGroup(lid), gl = (PZ_GROUP.find(x => x[0] === g) || [0, ''])[1];
+  const gb = h('button', 'btn sm ghost lh-pzgrp' + (g !== 'secao' ? ' on' : ''), [ico('layers'), h('span', 'lh-lbl', g === 'secao' ? 'Agrupar' : 'Por ' + gl.toLowerCase())],
+    { type: 'button', 'data-fk': 'lh-pzgrp', 'aria-label': 'Agrupar por: ' + gl, title: 'Agrupar por', 'aria-haspopup': 'menu' });
+  gb.addEventListener('click', () => pzGroupMenu(gb, lid));
+  const pb = h('button', 'btn sm ghost lh-pz', [ico('sliders'), h('span', 'lh-lbl', 'Personalizar')],
+    { type: 'button', 'data-fk': 'lh-pz', 'aria-label': 'Personalizar lista', title: 'Personalizar lista', 'aria-pressed': String(pzOverrides(lid)) });
+  pb.addEventListener('click', () => pzOpenPanel(lid, pb));
+  return [gb, pb];
+}
+
+function pzGroupMenu(btn, lid) {
+  const old = document.querySelector('.pz-pop'); if (old) { old.remove(); return; }
+  const pop = h('div', 'pz-pop', h('h3', '', 'Agrupar tarefas por'), { role: 'menu' });
+  const cur = pzGroup(lid);
+  PZ_GROUP.forEach(([v, l]) => {
+    const b = h('button', '', [ico('check'), l], { type: 'button', role: 'menuitemradio', 'aria-checked': String(v === cur) });
+    b.addEventListener('click', () => { pop.remove(); pzSetGroup(lid, v); live('Agrupado por ' + l.toLowerCase()); });
+    pop.append(b);
+  });
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.top = (r.bottom + 6) + 'px';
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+  const off = e => { if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', off, true); } };
+  setTimeout(() => document.addEventListener('mousedown', off, true), 0);
+  pop.addEventListener('keydown', e => { if (e.key === 'Escape') { pop.remove(); btn.focus(); } });
+  pop.querySelector('[aria-checked=true]').focus();
+}
+
+/** controles compartilhados (painel da lista e Configurações › Aparência). Redesenha a si mesmo. */
+function pzControls(box, scope) {
+  const draw = () => {
+    const e = pzGet(scope);
+    box.textContent = '';
+    const grp = (label, ctl) => h('div', 'pz-grp', [h('span', 'fl-lab', label), ctl]);
+    const seg = (key, opts) => {
+      const s = h('div', 'pz-seg', null, { role: 'group' }); s.style.setProperty('--n', opts.length);
+      opts.forEach(([v, l]) => { const b = h('button', '', l, { type: 'button', 'aria-pressed': String(e[key] === v) }); b.addEventListener('click', () => { pzSet(scope, key, v); draw(); }); s.append(b); });
+      return s;
+    };
+    const tog = (key, l) => {
+      const i = h('input', '', null, { type: 'checkbox', role: 'switch' }); i.checked = !!e[key];
+      i.addEventListener('change', () => { pzSet(scope, key, i.checked); draw(); });
+      return h('label', 'pz-tg', [h('span', '', l), i]);
+    };
+    const chips = h('div', 'pz-chips', null, { role: 'group', 'aria-label': 'Campos visíveis na linha' });
+    PZ_FIELDS.forEach(([k, l]) => { const on = e.fields[k] !== false; const b = h('button', '', l, { type: 'button', 'aria-pressed': String(on) }); b.addEventListener('click', () => { pzSet(scope, 'fields.' + k, !on); draw(); }); chips.append(b); });
+    box.append(
+      grp('Estilo do cabeçalho das seções', seg('hd', PZ_HD)),
+      grp('Progresso da seção', h('div', '', [tog('cnt', 'Contador de concluídas (3/8)'), tog('bar', 'Barra de progresso')])),
+      grp('Densidade das linhas', seg('dens', PZ_DENS)),
+      grp('Campos visíveis na linha da tarefa', chips)
+    );
+    if (scope !== 'def') {
+      const cur = L.view(scope).theme || null, sw = h('div', 'fl-sw', null, { role: 'radiogroup', 'aria-label': 'Cor de destaque da lista' });
+      PZ_THEMES.forEach((col, i) => {
+        const b = h('button', 'sb-sw' + (col ? '' : ' pz-nocolor'), h('span', '', cur === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(cur === col), 'aria-label': col ? 'Cor ' + i : 'Padrão do app', title: col ? '' : 'Padrão do app' });
+        if (col) b.firstChild.style.setProperty('--dot', col);
+        b.addEventListener('click', () => { pzSet(scope, 'theme', col); draw(); });
+        sw.append(b);
+      });
+      box.append(grp('Tema da lista (cor de destaque)', sw));
+    }
+  };
+  draw();
+  return draw;
+}
+ui.pzControls = pzControls;
+
+/** painel lateral (celular: de baixo para cima) "Personalizar lista" */
+function pzOpenPanel(lid, opener) {
+  const host = h('div', 'dialog pz-sheet');
+  const card = h('div', 'dialog-card', null, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pz-title' });
+  const x = h('button', 'btn icon ghost', ico('close'), { type: 'button', 'aria-label': 'Fechar' });
+  const body = h('div', '', null); body.style.cssText = 'display:flex;flex-direction:column;gap:18px';
+  const redrawCtl = pzControls(body, lid);
+  const rst = h('button', 'btn sm ghost', [ico('reset'), 'Restaurar padrão do app'], { type: 'button' });
+  rst.addEventListener('click', () => { L.setView(lid, null); redrawCtl(); ui.toast('Lista usando o padrão do app'); });
+  const ok = h('button', 'btn primary', 'Concluído', { type: 'button' });
+  const close = () => { host.remove(); const b = document.querySelector('.lh-pz'); if (b) b.focus(); else if (opener && document.contains(opener)) opener.focus(); };
+  x.addEventListener('click', close); ok.addEventListener('click', close);
+  card.append(
+    h('div', 'pz-hdr', [h('h2', '', 'Personalizar lista', { id: 'pz-title' }), x]),
+    h('p', 'pz-sub', 'Vale só para “' + T.listName(lid) + '”. As mudanças aparecem na hora.'),
+    body,
+    h('div', 'pz-foot', [h('span', 'pz-hint', 'O padrão para todas as listas fica em Configurações › Aparência.'), rst, ok])
+  );
+  host.append(card);
+  host.addEventListener('mousedown', e => { if (e.target === host) close(); });
+  const esc = e => { if (e.key === 'Escape' && document.contains(host)) { e.preventDefault(); e.stopPropagation(); close(); } };
+
+  host.addEventListener('keydown', e => e.stopPropagation());
+  document.addEventListener('keydown', esc, true);
+  new MutationObserver((m, o) => { if (!document.contains(host)) { document.removeEventListener('keydown', esc, true); o.disconnect(); } }).observe(document.body, { childList: true });
+  document.body.append(host);
+  x.focus();
+
+}
+
+/** diálogo "Configurar seção": nome, cor, ícone, fixar, arquivar */
+function pzConfigSection(lid, sid) {
+  const sec = L.sections(lid).find(x => x.id === sid);
+  if (!sec) return;
+  const st = { color: sec.color || null, icon: sec.icon || null, pin: !!sec.pinned };
+  const host = h('div', 'dialog li-dialog');
+  const card = h('div', 'dialog-card li-card pzs-card', null, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pzs-title' });
+  const name = h('input', '', null, { type: 'text', id: 'pzs-name', maxlength: '80', autocomplete: 'off' }); name.value = sec.name;
+  const prevBox = h('span', 'li-prev', null, { 'aria-hidden': 'true' });
+  const sw = h('div', 'fl-sw', null, { role: 'radiogroup', 'aria-label': 'Cor da seção' });
+  const grid = h('div', 'li-grid', null, { role: 'radiogroup', 'aria-label': 'Ícone da seção' });
+  const drawPrev = () => { prevBox.textContent = ''; const c = st.color || 'var(--mute)'; if (st.icon) { const i = ico('li-' + st.icon); i.style.color = c; prevBox.append(i); } else prevBox.append(ui.listMark({ kind: 'list', color: c })); };
+  const drawSw = () => { sw.textContent = ''; [null].concat(App.LIST_COLORS).forEach((col, i) => {
+    const b = h('button', 'sb-sw' + (col ? '' : ' pz-nocolor'), h('span', '', st.color === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(st.color === col), 'aria-label': col ? 'Cor ' + i : 'Sem cor', title: col ? '' : 'Sem cor' });
+    if (col) b.firstChild.style.setProperty('--dot', col);
+    b.addEventListener('click', () => { st.color = col; drawSw(); drawGrid(); drawPrev(); });
+    sw.append(b); }); };
+  const drawGrid = () => {
+    grid.textContent = '';
+    [{ id: null, label: 'Sem ícone' }].concat(App.LIST_ICONS).forEach(o => {
+      const sel = (o.id || null) === st.icon;
+      const b = h('button', 'li-opt' + (o.id ? '' : ' li-none'), null, { type: 'button', role: 'radio', 'aria-checked': String(sel), 'aria-label': o.label, title: o.label });
+      b.style.setProperty('--dot', st.color || 'var(--ink)');
+      if (o.id) b.append(ico('li-' + o.id)); else b.append(ui.listMark({ kind: 'list', color: st.color || 'var(--mute)' }), 'Sem');
+      b.addEventListener('click', () => { st.icon = o.id || null; drawGrid(); drawPrev(); });
+      grid.append(b);
+    });
+  };
+  drawSw(); drawGrid(); drawPrev();
+  const pin = h('input', '', null, { type: 'checkbox', role: 'switch' }); pin.checked = st.pin;
+  pin.addEventListener('change', () => { st.pin = pin.checked; });
+  const arch = h('button', 'btn sm ghost', [ico('archive'), 'Arquivar'], { type: 'button' });
+  const close = () => host.remove();
+  arch.addEventListener('click', () => { close(); pzSetSec(lid, sid, { archived: true }); ui.toast('Seção “' + sec.name + '” arquivada', { actionLabel: 'Desfazer', action() { pzSetSec(lid, sid, { archived: false }); } }); });
+  const fld = (label, ctl) => h('div', 'fl-f', [h('span', 'fl-lab', label), ctl]);
+  const cancel = h('button', 'btn ghost', 'Cancelar', { type: 'button' });
+  const save = h('button', 'btn primary', 'Salvar', { type: 'button' });
+  cancel.addEventListener('click', close);
+  const submit = () => { const nm = name.value.trim(); if (nm && nm !== sec.name) L.renameSection(lid, sid, nm); close(); pzSetSec(lid, sid, { color: st.color, icon: st.icon, pinned: st.pin }); ui.toast('Seção atualizada'); };
+  save.addEventListener('click', submit);
+  card.append(h('h2', '', 'Configurar seção', { id: 'pzs-title' }),
+    h('div', 'fl-body', [fld('Nome', h('div', 'li-namerow', [prevBox, name])), fld('Cor', sw), fld('Ícone', grid),
+      h('label', 'pzs-row pz-tg', [h('span', 'lbl', ['Fixar no topo', h('small', '', 'Fica sempre acima das outras seções')]), pin]),
+      h('div', 'pzs-row', [h('span', 'lbl', ['Arquivar seção', h('small', '', 'Some da lista; as tarefas ficam guardadas')]), arch])]),
+    h('div', 'dialog-actions', [cancel, save]));
+  host.append(card);
+  host.addEventListener('mousedown', e => { if (e.target === host) close(); });
+  host.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Enter' && e.target === name) { e.preventDefault(); submit(); } e.stopPropagation(); });
+  document.body.append(host);
+  name.focus();
+}
+
+/** ações em lote numa seção (tarefas principais em aberto da própria seção) */
+function pzBatch(lid, sid, act, arg) {
+  const sec = L.sections(lid).find(x => x.id === sid);
+  if (!sec) return;
+  const roots = S.tasks().filter(t => !t.deleted && !t.done && t.listId === lid && t.sectionId === sid && !t.parentId);
+  if (act !== 'dup' && !roots.length) { ui.toast('Nenhuma tarefa em aberto nesta seção'); return; }
+  const n = roots.length, msg = plural(n, 'tarefa', 'tarefas');
+  if (act === 'done') { roots.forEach(t => T.toggle(t.id)); ui.toast(msg + ' concluída' + (n > 1 ? 's' : '')); }
+  else if (act === 'date') { roots.forEach(t => T.update(t.id, { due: arg })); ui.toast(arg ? msg + ' com data ' + U.dueLabel(arg) : 'Datas removidas de ' + msg); }
+  else if (act === 'move') { roots.forEach(t => T.move(t.id, { parentId: null, listId: arg, sectionId: null })); ui.toast(msg + ' movida' + (n > 1 ? 's' : '') + ' para ' + T.listName(arg)); }
+  else if (act === 'dup') {
+    const ns = L.addSection(lid, sec.name + ' (cópia)', sec.parentId || null);
+    if (!ns) return;
+    roots.forEach(t => T.cloneTree(t.id, { sectionId: ns.id, order: t.order }));
+    L.setSectionProps(lid, ns.id, { color: sec.color || null, icon: sec.icon || null });
+    ui.toast('Seção duplicada');
+  }
+}
+ui.pzConfigSection = pzConfigSection;
+ui.pzSec = pzSec;
+ui.pzPin = (lid, sid) => { const on = !pzSec(lid, sid).pinned; pzSetSec(lid, sid, { pinned: on }); ui.toast(on ? 'Seção fixada no topo' : 'Seção desafixada'); };
+ui.pzArchive = (lid, sid) => { const s = L.sections(lid).find(x => x.id === sid); pzSetSec(lid, sid, { archived: true }); ui.toast('Seção “' + (s ? s.name : '') + '” arquivada', { actionLabel: 'Desfazer', action() { pzSetSec(lid, sid, { archived: false }); } }); };
+ui.pzBatch = pzBatch;
 }</script>
 <style>
 /* ================= Calendar module (.cal-*) ================= */
@@ -14329,14 +14795,14 @@ function openPop(anchor, scope, refocus, onDone) {
     ]);
     const lk = foot.querySelector('.tp-lk');
     if (lk) lk.addEventListener('click', () => { closePop(); App.ui.navigate('#templates'); });
-    pop.append(h('div', 'tp-ph', [ic('copy'), scope === 'list' ? 'Modelos de lista' : 'Modelos']), box, listEl, foot);
+    pop.append(h('div', 'tp-ph', [ic('template'), scope === 'list' ? 'Modelos de lista' : 'Modelos']), box, listEl, foot);
     placePop(anchor);
     draw(); back();
   };
   const choose = tpl => {
     if (!tpl) return;
     pop.textContent = '';
-    pop.append(h('div', 'tp-ph', [ic('copy'), 'Usar “' + tpl.name + '”']));
+    pop.append(h('div', 'tp-ph', [ic('template'), 'Usar “' + tpl.name + '”']));
     const body = h('div', 'tp-pbody');
     pop.append(body);
     usePanel(tpl, body, ok => { closePop(refocus); if (onDone) onDone(ok); });
@@ -14591,7 +15057,7 @@ function galleryDraw() {
 function bindQuickAdd(form, input) {
   const box = form && form.querySelector ? form.querySelector('.qa-box') : null;
   if (!box || !input) return;
-  const btn = h('button', 'qa-btn tp-qbtn', [ic('copy')], { type: 'button', 'aria-label': 'Usar modelo', title: 'Modelos (digite / na barra rápida)' });
+  const btn = h('button', 'qa-btn tp-qbtn', [ic('template')], { type: 'button', 'aria-label': 'Usar modelo', title: 'Modelos (digite / na barra rápida)' });
   btn.addEventListener('click', () => openPop(input, 'task', input));
   box.insertBefore(btn, box.querySelector('.qa-seg') || null);
   input.addEventListener('input', () => {
@@ -15803,6 +16269,14 @@ const appearanceCard = () => {
     group.appendChild(b);
   });
   c.append(label, group);
+  if (App.ui.pzControls) { // v15: padrão de todas as listas
+    const box = mk('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:18px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)';
+    const h3 = mk('h3', null, 'Listas e seções (padrão)'); h3.style.cssText = 'font-size:15px;margin:0';
+    const sub = mk('p', 'stg-empty', 'Vale para todas as listas. Cada lista pode mudar isso em Personalizar lista.'); sub.style.marginTop = '-12px';
+    const inner = mk('div'); inner.style.cssText = 'display:flex;flex-direction:column;gap:18px;max-width:460px';
+    App.ui.pzControls(inner, 'def');
+    box.append(h3, sub, inner); c.append(box);
+  }
   return c;
 };
 
