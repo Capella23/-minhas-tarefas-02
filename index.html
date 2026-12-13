@@ -314,6 +314,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-calendar-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11V7.5A2.5 2.5 0 0 0 17.5 5h-11A2.5 2.5 0 0 0 4 7.5v10A2.5 2.5 0 0 0 6.5 20H11"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/><circle cx="17" cy="17" r="4"/><path d="M17 15.2V17l1.2.8"/></symbol>
 <symbol id="i-bell-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 9.5-4.9"/><path d="M6 16.5l-1.5 2h15l-1-1.3"/><path d="M10 21h4"/><path d="M18.5 3.5v6M15.5 6.5h6"/></symbol>
 </defs>
+<symbol id="i-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.7 7.8L20 18M8.7 16.2L20 6"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4"/></symbol>
 <symbol id="i-md-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V5.5h12V7M12 5.5V19M9.5 19h5"/></symbol>
 <symbol id="i-md-h1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12M4 12h8M12 6v12"/><path d="M16.5 9.5L19 8v10"/></symbol>
 <symbol id="i-md-h2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12M4 12h8M12 6v12"/><path d="M16 10a2 2 0 1 1 3.4 1.4L16 18h4.5"/></symbol>
@@ -558,7 +560,7 @@ App.icons = ['inbox', 'today', 'sun', 'week', 'all', 'check', 'trash', 'list', '
   'timer', 'flag', 'chevron-left', 'chevron-right', 'chevron-down', 'more', 'repeat', 'note', 'play', 'pause', 'skip', 'reset',
   'undo', 'sort', 'dot', 'clock', 'subtask', 'cloud', 'device', 'edit', 'bell', 'folder', 'file-text', 'alarm', 'copy',
   'kanban', 'hourglass', 'chart', 'timeline', 'paperclip', 'drag', 'filter', 'bell-plus', 'planner', 'clock-plus', 'calendar-clock',
-  'pin', 'archive', 'sliders', 'layers', 'template', 'md-text', 'md-h1', 'md-h2', 'md-h3', 'md-ul', 'md-ol', 'md-task', 'md-quote', 'md-hr'];
+  'pin', 'archive', 'sliders', 'layers', 'template', 'md-text', 'md-h1', 'md-h2', 'md-h3', 'md-ul', 'md-ol', 'md-task', 'md-quote', 'md-hr', 'scissors', 'clipboard'];
 App.PRIORITIES = [{ v: 5, label: 'Alta', color: 'var(--p-high)' }, { v: 3, label: 'Média', color: 'var(--p-med)' },
   { v: 1, label: 'Baixa', color: 'var(--p-low)' }, { v: 0, label: 'Nenhuma', color: 'var(--p-none)' }];
 App.LIST_COLORS = ['#4772fa', '#2fa86b', '#f0a020', '#d52b24', '#9b59d0', '#14a3b8', '#e5598f', '#7a7f88'];
@@ -4531,7 +4533,11 @@ App.reminders = { check, openPanel, closePanel, permBlock, pushActive, activateP
 .ctx-it .ic{flex:none;width:18px;height:18px;color:var(--mute)}
 .ctx-it .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctx-it .ic.sub{width:16px;height:16px}
+.ctx-menu.ctx-wide{min-width:300px;max-width:min(380px,calc(100vw - 16px))}
 .ctx-it .ic.up{transform:rotate(180deg)}
+.ctx-it .ic.flip{transform:scaleX(-1)}
+.ctx-it .ctx-hint{flex:none;margin-left:14px;font-size:12px;font-weight:500;color:var(--mute);white-space:nowrap}
+.sheet .ctx-hint{display:none}
 .ctx-it .sb-dot{margin:0 4px}
 .ctx-it .sb-ico{margin:0 2px;width:18px;height:18px}.ctx-it span.sb-ico .ic{width:16px;height:16px}
 .ctx-it:hover,.ctx-it[aria-expanded=true]{background:var(--hover)}
@@ -4900,6 +4906,7 @@ function fill(m, items, lvl, backLabel) {
     const b = mk('button', 'ctx-it' + (it.danger ? ' danger' : '') + (it.submenu ? ' ctx-sub' : ''), { type: 'button', role: 'menuitem', disabled: it.disabled ? '' : null });
     if (it.mark) b.append(ui.listMark(it.mark)); else if (it.dot) b.append(dotEl(it.dot)); else if (it.icon) { const ic = ico(it.icon); if (it.iconCls) ic.classList.add(it.iconCls); b.append(ic); }
     b.append(Object.assign(mk('span', 'lb'), { textContent: it.label }));
+    if (it.hint) b.append(Object.assign(mk('span', 'ctx-hint'), { textContent: it.hint }));
     if (it.checked) b.append(ico('check'));
     if (it.submenu) {
       b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
@@ -4977,8 +4984,8 @@ function open(x, y, items, o) {
   if (!items || !items.length) return;
   const mobile = isMobile();
   const prev = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-  cur = { menus: [], stack: [{ items, back: null }], mobile, prev, host: o.host || null, anchor: o.anchor || null, title: o.title || '', hov: 0 };
-  const m = mk('div', 'ctx-menu' + (mobile ? ' sheet' : ''), { role: 'menu', tabindex: '-1', 'aria-label': o.title || 'Menu de contexto' });
+  cur = { menus: [], stack: [{ items, back: null }], mobile, prev, host: o.host || null, anchor: o.anchor || null, title: o.title || '', hov: 0, onClose: typeof o.onClose === 'function' ? o.onClose : null };
+  const m = mk('div', 'ctx-menu' + (mobile ? ' sheet' : '') + (o.wide && !mobile ? ' ctx-wide' : ''), { role: 'menu', tabindex: '-1', 'aria-label': o.title || 'Menu de contexto' });
   if (mobile) {
     cur.back = mk('div', 'ctx-back');
     cur.back.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(true); });
@@ -5016,6 +5023,7 @@ function close(restore) {
   if (c.host) c.host.classList.remove('ctx-on');
   if (c.anchor) c.anchor.setAttribute('aria-expanded', 'false');
   if (restore && c.prev && document.contains(c.prev)) focusEl(c.prev);
+  if (c.onClose) { try { c.onClose(!!restore); } catch (err) { console.error('context menu onClose', err); } } // v18: the markdown editor puts its selection back
 }
 
 function onKey(e) {
@@ -5068,6 +5076,7 @@ document.addEventListener('contextmenu', e => {
   const t = e.target;
   if (!t || !t.closest) return;
   if (t.closest('.ctx-menu')) { e.preventDefault(); return; }
+  if (e.defaultPrevented && t.closest('.md-ed')) return; // v18: the Markdown editor opened its own menu (App.ctx.open)
   const host = t.closest(SEL);
   if (!host) { close(false); return; }
   if (t.closest(EDITABLE) || (t.isContentEditable)) return; // keep the native menu (copy / paste)
@@ -5751,8 +5760,8 @@ function createEditor(o) {
     langOff = () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); };
   };
   langBtn.addEventListener('click', openLang);
-  const copyCode = async () => {
-    const pre = chPre; if (!pre) return;
+  const copyCode = async pre0 => {
+    const pre = pre0 && pre0.nodeType === 1 ? pre0 : chPre; if (!pre) return false;
     const txt = flatText(pre).replace(/\n$/, '');
     let ok = false;
     try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; } } catch (e) { ok = false; }
@@ -5763,8 +5772,9 @@ function createEditor(o) {
     }
     copyLbl.textContent = ok ? 'Copiado' : 'Não foi possível copiar';
     clearTimeout(copyT); copyT = setTimeout(() => { copyLbl.textContent = 'Copiar'; }, 1500);
+    return ok;
   };
-  copyBtn.addEventListener('click', copyCode);
+  copyBtn.addEventListener('click', () => { copyCode(); });
   F.copyCode = copyCode;
   ed.addEventListener('pointerover', e => {
     if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -5917,7 +5927,7 @@ function createEditor(o) {
     syncEmpty();
     refreshCode();
     const md = domToMd(ed);
-    if (md === F.value) return;
+    if (md === F.value) { if (now === true && !H.restoring && H.shadow && H.shadow.h !== snapHtml()) structCommit(); return; } // e.g. an empty code block / heading is no Markdown, but it is still an undo step
     F.value = md;
     if (now === true) structCommit();
     hydrate();
@@ -6579,34 +6589,42 @@ function createEditor(o) {
   };
   const isCodeHtml = html => !!html && /white-space\s*:\s*pre(?!-)/i.test(html) && /font-family\s*:[^;"]*(monospace|consolas|menlo|monaco|courier|jetbrains|fira code|source code|cascadia)/i.test(html);
   F.insertMd = md => { insertMd(md); normalize(); emit(true); hydrate(); };
-  ed.addEventListener('paste', async e => {
-    const cd = e.clipboardData;
-    if (!cd) return;
-    const files = Array.from(cd.files || []).filter(f => /^image\//.test(f.type));
-    if (files.length) {
-      if (!o.onImage) return;
-      e.preventDefault();
-      for (const f of files) await attachFile(f);
-      return;
+  /** the paste logic, shared by Ctrl+V (paste event) and the context menu (Clipboard API):
+   *  d = { files, html, text, vsc (vscode-editor-data), plain }. Returns false when there is nothing to do (the browser may do its own thing), otherwise true / a promise. */
+  const pasteData = d => {
+    const files = (d.files || []).filter(f => /^image\//.test(f.type));
+    if (files.length && !d.plain) {
+      if (!o.onImage) return false;
+      return (async () => { for (const f of files) await attachFile(f); })();
     }
-    const get = k => (typeof cd.getData === 'function' ? cd.getData(k) : '');
-    const html = get('text/html'), text = get('text/plain');
+    let html = d.plain ? '' : d.html || '', text = d.text || '';
+    if (d.plain && !text && d.html) { try { text = new DOMParser().parseFromString(d.html, 'text/html').body.textContent || ''; } catch (x) { text = ''; } }
     const rp = range(), inPre = rp && closestTag(rp.startContainer, /^PRE$/);
     if (inPre) { // v17: inside a code block it is always plain text, exactly as copied
       const raw = text || (html ? (() => { try { return new DOMParser().parseFromString(html, 'text/html').body.textContent; } catch (x) { return ''; } })() : '');
-      if (raw) { e.preventDefault(); pastePlain(inPre, raw); return; }
+      if (raw) { pastePlain(inPre, raw); return true; }
     }
     let md = null;
     if (text && text.includes('\n') && isCodeHtml(html)) { // v17: VS Code & co. (monospace, white-space:pre divs) become a code block
-      let vl = ''; try { vl = String(JSON.parse(get('vscode-editor-data') || '{}').mode || '').toLowerCase(); } catch (x) { vl = ''; }
+      let vl = ''; try { vl = String(JSON.parse(d.vsc || '{}').mode || '').toLowerCase(); } catch (x) { vl = ''; }
       if (!LANG_RE.test(vl) || vl === 'plaintext') vl = '';
       md = '```' + vl + '\n' + text.replace(/\r\n?/g, '\n').replace(/\n+$/, '') + '\n```';
     } else if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike)\b|line-through/i.test(html)) md = htmlToMd(html);
     else if (text) md = text.replace(/\r\n?/g, '\n');
     else if (html) md = htmlToMd(html);
-    if (md == null) return;
-    e.preventDefault();
+    if (md == null) return false;
     F.insertMd(md);
+    return true;
+  };
+  F.pasteData = pasteData;
+  let plainAt = 0; // Ctrl+Shift+V: the paste event that follows ignores the formatting
+  ed.addEventListener('paste', e => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    const get = k => (typeof cd.getData === 'function' ? cd.getData(k) : '');
+    const plain = Date.now() - plainAt < 1000; plainAt = 0;
+    const res = pasteData({ files: Array.from(cd.files || []), html: get('text/html'), text: get('text/plain'), vsc: get('vscode-editor-data'), plain });
+    if (res !== false) e.preventDefault();
   });
 
   /* ---------------- events ---------------- */
@@ -6718,6 +6736,14 @@ function createEditor(o) {
     return false;
   }
   /** Backspace with the caret at the very start of a formatted block turns it back into a paragraph */
+  /** a code block becomes a paragraph (one line per line of code, <br> between them): Backspace at its start and "Converter em texto" */
+  function preToText(blk) {
+    const p = document.createElement('p'), lines = preText(blk).split('\n');
+    lines.forEach((l, k) => { if (k) p.append(document.createElement('br')); if (l) p.append(document.createTextNode(l)); });
+    if (!p.firstChild) p.append(document.createElement('br'));
+    blk.replaceWith(p); caretIn(p, false);
+    return p;
+  }
   function backspace(r) {
     const li = liOf(r.startContainer);
     const blk = li || (closestTag(r.startContainer, /^(P|H[1-6]|PRE)$/) || topBlock(r.startContainer));
@@ -6731,12 +6757,7 @@ function createEditor(o) {
       return false;
     }
     if (/^H[1-6]$/.test(blk.nodeName)) { const p = document.createElement('p'); replaceBlock(blk, p, true); caretIn(p, false); return true; }
-    if (tagOf(blk) === 'pre') {
-      const p = document.createElement('p'), lines = preText(blk).split('\n');
-      lines.forEach((l, k) => { if (k) p.append(document.createElement('br')); if (l) p.append(document.createTextNode(l)); });
-      if (!p.firstChild) p.append(document.createElement('br'));
-      blk.replaceWith(p); caretIn(p, false); return true;
-    }
+    if (tagOf(blk) === 'pre') { preToText(blk); return true; }
     const q = blk.parentNode && blk.parentNode.nodeName === 'BLOCKQUOTE' ? blk.parentNode : null;
     if (q && tagOf(blk) === 'p' && !blk.previousElementSibling) {
       if (q.children.length === 1) { const p = document.createElement('p'); while (blk.firstChild) p.append(blk.firstChild); q.replaceWith(p); caretIn(p, false); }
@@ -6755,6 +6776,7 @@ function createEditor(o) {
     if (lp) closeLp();
     if (mod && !e.altKey && /^z$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && !e.altKey && !e.shiftKey && /^y$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); redo(); return; }
+    if (mod && e.shiftKey && !e.altKey && /^v$/i.test(e.key)) plainAt = Date.now(); // v18: Ctrl+Shift+V = colar sem formatação (the browser still fires 'paste')
     if (F.open) {
       if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; drawMenu(); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; drawMenu(); return; }
@@ -6905,6 +6927,194 @@ function createEditor(o) {
     };
     if (now) hide(); else setTimeout(hide, 120);
   }
+
+  /* ---------------- v18: menu de contexto do editor (botão direito) ----------------
+   * Usa o menu do app (App.ctx.open). Shift+botão direito, toque longo (celular) e a falta de App.ctx deixam o menu nativo do navegador. */
+  const IS_MAC = /Mac|iPhone|iPad/i.test((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '');
+  const KEYS = s => (IS_MAC ? s.replace(/Ctrl\+/g, '⌘').replace(/Shift\+/g, '⇧') : s);
+  const CTX_LANGS = ['json', 'js', 'sql', 'py', 'sh', 'html', 'css', 'yaml'].map(id => CODE_LANGS.find(x => x[0] === id));
+  let ptrType = '', kbdCtx = false, ctxSaved = null, ctxOpen = false;
+  ed.addEventListener('pointerdown', e => { ptrType = e.pointerType || 'mouse'; kbdCtx = false; }, true);
+  const toastMsg = m => { try { if (App.ui && App.ui.toast) App.ui.toast(m); } catch (x) { /* ignore */ } };
+  /** puts the editor's selection back (focus first: focusing can move it) */
+  const ctxRestore = () => {
+    ed.focus();
+    if (ctxSaved && ctxSaved.startContainer.isConnected && ed.contains(ctxSaved.startContainer) && ed.contains(ctxSaved.endContainer)) {
+      const s = selection(); if (s) { s.removeAllRanges(); s.addRange(ctxSaved.cloneRange()); }
+    }
+  };
+  const pointIn = (r, x, y) => {
+    if (!r || r.collapsed || typeof r.getClientRects !== 'function') return false;
+    return Array.from(r.getClientRects()).some(b => x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1);
+  };
+  const caretAt = (x, y) => {
+    try {
+      if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p && p.offsetNode) { const rg = document.createRange(); rg.setStart(p.offsetNode, p.offset); rg.collapse(true); return rg; } }
+      if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+    } catch (err) { /* ignore */ }
+    return null;
+  };
+  /** copies the text of the selection (plain + HTML when the browser lets us) */
+  const writeClip = async r => {
+    const text = r.toString().replace(/[​﻿]/g, '');
+    try {
+      if (navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+        const box = document.createElement('div'); box.append(r.cloneContents());
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([box.innerHTML], { type: 'text/html' }) })]);
+        return true;
+      }
+    } catch (err) { /* fall back to writeText */ }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (err) { /* refused */ }
+    return false;
+  };
+  const NO_CLIP = 'Não foi possível acessar a área de transferência. Use Ctrl+V.';
+  const ctxCopy = async cut => {
+    ctxRestore();
+    const r = range(); if (!r || r.collapsed) return;
+    const keep = r.cloneRange();
+    const ok = await writeClip(r);
+    if (!ok) { toastMsg(cut ? 'Não foi possível recortar. Use Ctrl+X.' : 'Não foi possível copiar. Use Ctrl+C.'); return; }
+    if (!cut) return;
+    ctxSaved = keep; ctxRestore();
+    const cur = range(); if (!cur || cur.collapsed) return;
+    histFlush();
+    let done = false;
+    try { done = !!document.execCommand && document.execCommand('delete'); } catch (err) { done = false; }
+    if (done) histFlush();
+    else {
+      const pre = closestTag(cur.startContainer, /^PRE$/);
+      if (pre && closestTag(cur.endContainer, /^PRE$/) === pre) { const t = flatText(pre), s = offsetOf(pre, cur.startContainer, cur.startOffset), en = offsetOf(pre, cur.endContainer, cur.endOffset); applyCode(pre, t.slice(0, s) + t.slice(en), s); }
+      else { cur.deleteContents(); const sl = selection(); if (sl) { sl.removeAllRanges(); sl.addRange(cur); } }
+      normalize(); if (!ed.firstChild) mdToDom(ed, ''); fixEmpty(curText(range() || cur) || ed.firstElementChild); emit(true);
+    }
+  };
+  /** Colar / Colar como texto sem formatação: the Clipboard API, then the same logic as Ctrl+V (pasteData) */
+  const ctxPaste = async plain => {
+    ctxRestore();
+    const d = { files: [], html: '', text: '', vsc: '', plain: !!plain };
+    try {
+      if (!navigator.clipboard) throw new Error('no clipboard');
+      if (!plain && navigator.clipboard.read) {
+        const its = await navigator.clipboard.read();
+        for (const it of its) {
+          const rd = async t => (it.types.includes(t) ? (await it.getType(t)).text() : '');
+          if (!d.html) d.html = await rd('text/html');
+          if (!d.text) d.text = await rd('text/plain');
+          for (const t of it.types) if (/^image\//.test(t)) { const b = await it.getType(t); d.files.push(new File([b], 'imagem.' + (t.split('/')[1] || 'png').replace(/\+.*/, ''), { type: t })); }
+        }
+      } else d.text = await navigator.clipboard.readText();
+    } catch (err) {
+      try { if (navigator.clipboard && navigator.clipboard.readText) d.text = await navigator.clipboard.readText(); else throw err; } catch (err2) { toastMsg(NO_CLIP); ctxRestore(); return false; }
+    }
+    ctxRestore();
+    const res = pasteData(d);
+    if (res === false && !d.text && !d.html && !d.files.length) toastMsg('A área de transferência está vazia');
+    return res !== false;
+  };
+  const codePre = () => { const r = ctxSaved || range(); return r ? closestTag(r.startContainer, /^PRE$/) : null; };
+  /** Inserir: an empty block is converted in place (like "/"); a block with text gets a new empty paragraph after it first */
+  const ctxInsert = (id, lang, other) => {
+    ctxRestore();
+    if (!/^(attach|subtask|tag)$/.test(id)) {
+      const r = range(), blk = r && curText(r);
+      if (r && (closestTag(r.startContainer, /^PRE$/) || !blk || !isEmptyBlock(blk))) {
+        const tb = topBlock(r.startContainer), p = mkP();
+        if (tb) tb.after(p); else ed.append(p);
+        caretIn(p, false);
+      }
+    }
+    run(id);
+    if (id === 'code') {
+      const r = range(), pre = r && closestTag(r.startContainer, /^PRE$/);
+      if (pre && lang && LANG_RE.test(lang)) pre.setAttribute('data-lang', lang);
+      emit(true);
+      if (pre && other) { langSaved = range() ? range().cloneRange() : null; showHead(pre); openLang(); }
+      return;
+    }
+    emit(true);
+  };
+  const ctxItems = () => {
+    const r = range(), sel = !!r && !r.collapsed && !!selText(r), pre = codePre(), items = [];
+    const kind = blockKind(r), inPre = !!pre;
+    const cb = (label, icon, hint, fn, extra) => Object.assign({ label, icon, hint: hint ? KEYS(hint) : undefined, onClick() { fn(); } }, extra || {});
+    if (pre) {
+      const cur = pre.getAttribute('data-lang') || '';
+      items.push(
+        cb('Copiar código', 'copy', '', async () => { const ok = await copyCode(pre); toastMsg(ok ? 'Código copiado' : 'Não foi possível copiar'); }),
+        { label: 'Linguagem', icon: 'md-code', submenu: [{ label: 'Sem linguagem', checked: !cur, onClick() { langSaved = ctxSaved; setLang(pre, ''); } }]
+          .concat(CODE_LANGS.map(([id, label]) => ({ label, checked: cur === id, onClick() { langSaved = ctxSaved; setLang(pre, id); } })))
+          .concat([{ sep: true }, { label: 'Outra…', onClick() { ctxRestore(); showHead(pre); openLang(); } }]) },
+        cb('Selecionar todo o código', 'md-text', '', () => { ctxRestore(); const rg = document.createRange(); rg.selectNodeContents(pre); const s = selection(); if (s) { s.removeAllRanges(); s.addRange(rg); } }),
+        cb('Converter em texto', 'md-text', '', () => { ctxRestore(); if (pre.isConnected) { preToText(pre); normalize(); emit(true); } }),
+        cb('Excluir bloco de código', 'trash', '', () => {
+          ctxRestore();
+          if (!pre.isConnected) return;
+          const nb = pre.nextElementSibling || pre.previousElementSibling;
+          pre.remove(); if (!ed.firstChild) mdToDom(ed, ''); ensureTail(ed);
+          const t = (nb && nb.isConnected ? nb : ed.lastElementChild); if (t) caretIn(t, false);
+          hideHead(); normalize(); emit(true);
+        }, { danger: true }),
+        { sep: true });
+    }
+    items.push(
+      cb('Recortar', 'scissors', 'Ctrl+X', () => ctxCopy(true), { disabled: !sel }),
+      cb('Copiar', 'copy', 'Ctrl+C', () => ctxCopy(false), { disabled: !sel }),
+      cb('Colar', 'clipboard', 'Ctrl+V', () => ctxPaste(false)),
+      cb('Colar como texto sem formatação', 'clipboard', 'Ctrl+Shift+V', () => ctxPaste(true)),
+      { sep: true });
+    if (sel && !inPre) {
+      const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
+      const f = (label, icon, hint, key, fn) => cb(label, icon, hint, () => { ctxRestore(); fn(); syncBar(); }, { checked: !!on[key] });
+      items.push({ label: 'Formatar', icon: 'md-bold', submenu: [
+        f('Negrito', 'md-bold', 'Ctrl+B', 'bold', () => fmt('bold')), f('Itálico', 'md-italic', 'Ctrl+I', 'italic', () => fmt('italic')),
+        f('Tachado', 'md-strike', 'Ctrl+Shift+X', 'strike', () => fmt('strikeThrough')), f('Código', 'md-code', 'Ctrl+E', 'code', toggleCode),
+        f('Link…', 'md-link', 'Ctrl+K', 'link', openLink), { sep: true }, f('Limpar formatação', 'md-clear', '', '', clearFormat)] });
+    }
+    const ins = available().map(it => {
+      if (it.id === 'code') return { label: it.label, icon: it.icon, submenu: [{ label: 'Sem linguagem', onClick() { ctxInsert('code', ''); } }]
+        .concat(CTX_LANGS.map(([id, label]) => ({ label, onClick() { ctxInsert('code', id); } })))
+        .concat([{ sep: true }, { label: 'Outra…', onClick() { ctxInsert('code', '', true); } }]) };
+      return Object.assign({ label: it.label, icon: it.icon, onClick() { ctxInsert(it.id); } }, it.sep ? { sepBefore: true } : {});
+    });
+    const insFlat = []; ins.forEach(x => { if (x.sepBefore) insFlat.push({ sep: true }); insFlat.push(x); });
+    items.push({ label: 'Inserir', icon: 'plus', submenu: insFlat });
+    items.push({ label: 'Transformar em', icon: 'md-text', submenu: BLOCK_OPTS.map(([id, label, icon]) => ({ label, icon, checked: id === kind, onClick() { ctxRestore(); convertBlocks(id); syncBar(); } })) });
+    items.push({ sep: true },
+      cb('Desfazer', 'undo', 'Ctrl+Z', () => { ed.focus(); undo(); }, { disabled: !F.canUndo() }),
+      cb('Refazer', 'undo', 'Ctrl+Y', () => { ed.focus(); redo(); }, { disabled: !F.canRedo(), iconCls: 'flip' }));
+    return items;
+  };
+  F.ctxItems = ctxItems;
+  ed.addEventListener('keydown', e => { if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) kbdCtx = true; }, true);
+  ed.addEventListener('contextmenu', e => {
+    if (!App.ctx || typeof App.ctx.open !== 'function') return;
+    if (e.shiftKey && !kbdCtx) return;                     // Shift+right click: the browser's menu
+    if (ptrType === 'touch' && !kbdCtx) return;            // long-press on a phone: native selection handles
+    if (ed.getAttribute('contenteditable') !== 'true') return;
+    let x = e.clientX, y = e.clientY;
+    const hasPt = !kbdCtx && (x || y);
+    const focusEd = () => { // focusing can move the selection: keep the one that is already inside the editor
+      if (document.activeElement === ed) return;
+      const k = range() ? range().cloneRange() : null; ed.focus();
+      if (k && ed.contains(k.startContainer)) { const s0 = selection(); if (s0) { s0.removeAllRanges(); s0.addRange(k); } }
+    };
+    if (hasPt) {
+      focusEd();
+      const cur = range();
+      if (!(cur && pointIn(cur, x, y))) { // outside the selection: the caret goes to the click, like native editors
+        const cr = caretAt(x, y), s = selection();
+        if (cr && s && ed.contains(cr.startContainer)) { s.removeAllRanges(); s.addRange(cr); }
+      }
+    } else focusEd();
+    const r = range();
+    ctxSaved = r ? r.cloneRange() : null;
+    if (!hasPt) { const rc = r && r.getClientRects && r.getClientRects()[0]; const b = rc || ed.getBoundingClientRect(); x = b.left + 4; y = (rc ? b.bottom : b.top) + 4; }
+    const items = ctxItems();
+    e.preventDefault();
+    closeLp(); if (F.open) closeMenu(); if (barMenu) closeBlockMenu(false); closeLang();
+    ctxOpen = true;
+    App.ctx.open(x, y, items, { title: 'Editor', wide: true, onClose(restore) { ctxOpen = false; if (restore) ctxRestore(); } });
+  });
 
   /* ---------------- API ---------------- */
   F.load = (md, reset) => {
