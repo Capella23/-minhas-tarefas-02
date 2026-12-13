@@ -2916,6 +2916,121 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   };
 
   const LI = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+  /* v17: fence language: first word after the ``` (lowercased) when it matches [\w#+.-]{1,20}; anything else is dropped (no language) */
+  const fenceLang = l => {
+    const w = String(l).replace(/^\s*```/, '').trim().split(/\s+/)[0] || '';
+    return /^[\w#+.-]{1,20}$/.test(w) ? w.toLowerCase() : '';
+  };
+  const codeHtml = (text, lang) => lang
+    ? '<pre data-lang="' + esc(lang) + '"><code class="lang-' + esc(lang) + '">' + esc(text) + '</code></pre>'
+    : '<pre><code>' + esc(text) + '</code></pre>';
+
+  /* v17: syntax tokens. Hand-written char loops; every position is consumed once, so the cost is linear. */
+  const TK_EMPTY = new Set();
+  const tkWords = s => new Set(s.split(' '));
+  const TK_KW = {
+    js: tkWords('break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return super switch this throw try typeof var void while with yield async await from as static get set interface type enum implements private public protected readonly abstract declare namespace'),
+    py: tkWords('and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'),
+    sh: tkWords('if then else elif fi case esac for while until do done in function select return exit export local readonly unset echo cd source'),
+    sql: tkWords('select from where and or not in is null like between join inner left right outer full cross on as insert into values update set delete create table alter drop index view primary key foreign references group by order having limit offset union all distinct case when then else end with exists count sum avg min max top desc asc default constraint unique check returning'),
+    java: tkWords('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while var record yield'),
+    cs: tkWords('abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw try typeof uint ulong unchecked unsafe ushort using virtual void volatile while async await var')
+  };
+  const TK_CFG_BASE = { str: '', lineC: [], blockC: null, num: false, kw: TK_EMPTY, lit: TK_EMPTY, key: '', fn: false, dash: false, dbl: false, triple: false, dollar: false, ci: false, esc: true, punc: true };
+  const TK_CFG = {
+    json: { str: '"', num: true, lit: tkWords('true false null'), key: 'quoted' },
+    js: { str: '"\'`', lineC: ['//'], blockC: ['/*', '*/'], num: true, kw: TK_KW.js, lit: tkWords('true false null undefined NaN Infinity'), fn: true, key: 'quoted' },
+    sql: { str: '\'"', lineC: ['--'], blockC: ['/*', '*/'], num: true, kw: TK_KW.sql, fn: true, dbl: true, ci: true, esc: false },
+    py: { str: '"\'', triple: true, lineC: ['#'], num: true, kw: TK_KW.py, lit: tkWords('True False None'), fn: true, key: 'quoted' },
+    sh: { str: '"\'', lineC: ['#'], num: true, kw: TK_KW.sh, dollar: true },
+    css: { str: '"\'', blockC: ['/*', '*/'], num: true, key: 'ident', dash: true, fn: true },
+    java: { str: '"\'', lineC: ['//'], blockC: ['/*', '*/'], num: true, kw: TK_KW.java, lit: tkWords('true false null'), fn: true },
+    cs: { str: '"\'', lineC: ['//'], blockC: ['/*', '*/'], num: true, kw: TK_KW.cs, lit: tkWords('true false null'), fn: true },
+    yaml: { str: '"\'', lineC: ['#'], num: true, lit: tkWords('true false null yes no on off'), key: 'ident', dash: true },
+    generic: { str: '"\'`', lineC: ['//', '#', '--'], blockC: ['/*', '*/'], num: true }
+  };
+  const TK_LANG = new Map([['json', 'json'], ['js', 'js'], ['javascript', 'js'], ['ts', 'js'], ['typescript', 'js'], ['sql', 'sql'], ['py', 'py'], ['python', 'py'],
+    ['sh', 'sh'], ['bash', 'sh'], ['shell', 'sh'], ['html', 'html'], ['xml', 'html'], ['css', 'css'], ['java', 'java'], ['cs', 'cs'], ['c#', 'cs'], ['csharp', 'cs'], ['yaml', 'yaml'], ['yml', 'yaml']]);
+  const TK_WORD = /[A-Za-z_$]/, TK_ID = /[\w$]/, TK_DIG = /[0-9]/, TK_NUM = /[\w.]/, TK_PUNC = /[{}()\[\];,:.]/;
+  const tkLex = (s, cfg) => {
+    const c = Object.assign({}, TK_CFG_BASE, cfg), n = s.length, out = [];
+    const push = (a, b, t) => { if (b > a) out.push({ s: a, e: b, t: t }); };
+    const nextSig = k => { while (k < n && (s[k] === ' ' || s[k] === '\t')) k++; return k; };
+    let i = 0;
+    while (i < n) {
+      const ch = s[i];
+      if (c.blockC && s.startsWith(c.blockC[0], i)) {
+        const j = s.indexOf(c.blockC[1], i + c.blockC[0].length), e = j < 0 ? n : j + c.blockC[1].length;
+        push(i, e, 'com'); i = e; continue;
+      }
+      let isLine = false;
+      for (let k = 0; k < c.lineC.length; k++) if (s.startsWith(c.lineC[k], i)) { isLine = true; break; }
+      if (isLine) { let j = s.indexOf('\n', i); if (j < 0) j = n; push(i, j, 'com'); i = j; continue; }
+      if (c.str.indexOf(ch) >= 0) {
+        const tri = c.triple && s.startsWith(ch + ch + ch, i), close = tri ? ch + ch + ch : ch;
+        let j = i + close.length;
+        while (j < n) {
+          const d = s[j];
+          if (d === '\\' && c.esc) { j += 2; continue; }
+          if (!tri && d === '\n') break;
+          if (c.dbl && d === ch && s[j + 1] === ch) { j += 2; continue; }
+          if (s.startsWith(close, j)) { j += close.length; break; }
+          j++;
+        }
+        const e = Math.min(j, n);
+        push(i, e, c.key === 'quoted' && !tri && ch !== '`' && s[nextSig(e)] === ':' ? 'key' : 'str');
+        i = e; continue;
+      }
+      if (c.num && TK_DIG.test(ch)) { let j = i + 1; while (j < n && TK_NUM.test(s[j])) j++; push(i, j, 'num'); i = j; continue; }
+      if (c.dollar && ch === '$' && i + 1 < n && TK_ID.test(s[i + 1])) { let j = i + 2; while (j < n && TK_ID.test(s[j])) j++; push(i, j, 'attr'); i = j; continue; }
+      if (TK_WORD.test(ch)) {
+        let j = i + 1;
+        while (j < n && (TK_ID.test(s[j]) || (c.dash && s[j] === '-'))) j++;
+        const w = c.ci ? s.slice(i, j).toLowerCase() : s.slice(i, j);
+        let t = '';
+        if (c.lit.has(w)) t = 'lit';
+        else if (c.kw.has(w)) t = 'kw';
+        else if (c.key === 'ident' && s[nextSig(j)] === ':') t = 'key';
+        else if (c.fn && s[j] === '(') t = 'fn';
+        if (t) push(i, j, t);
+        i = j; continue;
+      }
+      if (c.punc && TK_PUNC.test(ch)) { out.push({ s: i, e: i + 1, t: 'punc' }); }
+      i++;
+    }
+    return out;
+  };
+  /* HTML/XML: text is plain; inside <tag ...> the name is tag, attribute names are attr, quoted values are str; <!-- --> is com */
+  const tkLexHtml = s => {
+    const n = s.length, out = [];
+    const push = (a, b, t) => { if (b > a) out.push({ s: a, e: b, t: t }); };
+    let i = 0;
+    while (i < n) {
+      if (s.startsWith('<!--', i)) { const j = s.indexOf('-->', i + 4), e = j < 0 ? n : j + 3; push(i, e, 'com'); i = e; continue; }
+      if (s[i] === '<' && /[A-Za-z\/]/.test(s[i + 1] || '')) {
+        let j = i + 1; if (s[j] === '/') j++;
+        const ns = j;
+        while (j < n && /[\w:.-]/.test(s[j])) j++;
+        push(ns, j, 'tag');
+        while (j < n && s[j] !== '>' && s[j] !== '<') {
+          const d = s[j];
+          if (d === '"' || d === "'") { let k = j + 1; while (k < n && s[k] !== d) k++; k = Math.min(k + 1, n); push(j, k, 'str'); j = k; }
+          else if (/[A-Za-z_:@]/.test(d)) { let k = j + 1; while (k < n && /[\w:.@-]/.test(s[k])) k++; push(j, k, 'attr'); j = k; }
+          else j++;
+        }
+        i = j; continue;
+      }
+      i++;
+    }
+    return out;
+  };
+  /** App.md.tokens(text, lang) -> [{s, e, t}] sorted, non-overlapping offsets into text. Unknown or empty lang -> generic. */
+  const tkTokens = (text, lang) => {
+    const s = String(text == null ? '' : text), key = TK_LANG.get(String(lang == null ? '' : lang).trim().toLowerCase());
+    if (key === 'html') return tkLexHtml(s);
+    return tkLex(s, TK_CFG[key] || TK_CFG.generic);
+  };
+
   App.md = {
     /** Markdown subset -> HTML. Everything is escaped before any tag is produced; only https links; checklist inputs carry data-line (0-based source line). */
     render(text) {
@@ -2953,10 +3068,10 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         if (!l.trim()) { i++; continue; }
         let m;
         if (/^\s*```/.test(l)) {
-          const body = []; i++;
-          while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
+          const lang = fenceLang(l), body = []; i++;
+          while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++]);
           i++;
-          out.push('<pre><code>' + esc(body.join('\n')) + '</code></pre>');
+          out.push(codeHtml(body.join('\n'), lang));
         } else if (HR.test(l)) { out.push('<hr>'); i++;
         } else if ((m = /^(#{1,3})\s+(.*\S)\s*$/.exec(l))) {
           const lv = m[1].length;
@@ -2973,6 +3088,49 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         }
       }
       return out.join('');
+    },
+    /** v17: [{s, e, t}] for a code block (t: str|num|kw|com|key|lit|fn|punc|tag|attr) */
+    tokens(text, lang) { return tkTokens(text, lang); },
+    /** v17: escaped HTML of the code with <span class="tk-TYPE"> around each token */
+    highlight(text, lang) {
+      const s = String(text == null ? '' : text), toks = tkTokens(s, lang);
+      let html = '', p = 0;
+      toks.forEach(k => { if (k.s > p) html += esc(s.slice(p, k.s)); html += '<span class="tk-' + k.t + '">' + esc(s.slice(k.s, k.e)) + '</span>'; p = k.e; });
+      return html + (p < s.length ? esc(s.slice(p)) : '');
+    },
+    /** v17: view only (never the contenteditable editor): each <pre> under root becomes a .md-cb block with a header (language or "código", copy button),
+     *  a non-selectable line-number gutter and the highlighted code. Copy takes the plain code text only. Idempotent. */
+    decorate(root) {
+      const doc = root.ownerDocument || document, ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+      const copy = text => {
+        const nav = doc.defaultView && doc.defaultView.navigator;
+        const fallback = () => {
+          const ta = doc.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed'; ta.style.opacity = '0'; doc.body.appendChild(ta); ta.select();
+          let ok = false; try { ok = doc.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); return ok;
+        };
+        return nav && nav.clipboard && nav.clipboard.writeText ? nav.clipboard.writeText(text).then(() => true, fallback) : Promise.resolve(fallback());
+      };
+      Array.from(root.querySelectorAll('pre')).forEach(pre => {
+        if (pre.closest('.md-cb,[contenteditable="true"],[data-md-editor]')) return;
+        const code = pre.querySelector('code') || pre, text = code.textContent, lang = pre.getAttribute('data-lang') || '';
+        const wrap = doc.createElement('div'), head = doc.createElement('div'), label = doc.createElement('span');
+        const btn = doc.createElement('button'), word = doc.createElement('span'), body = doc.createElement('div'), nums = doc.createElement('div');
+        let timer = 0;
+        wrap.className = 'md-cb'; head.className = 'md-cb-h'; label.className = 'md-cb-lang'; label.textContent = lang || 'código';
+        btn.type = 'button'; btn.className = 'md-cb-copy'; btn.setAttribute('aria-label', 'Copiar código'); btn.innerHTML = ICON; word.textContent = 'Copiar'; btn.append(word);
+        btn.addEventListener('click', () => copy(text).then(ok => {
+          if (!ok) return;
+          word.textContent = 'Copiado'; clearTimeout(timer);
+          timer = setTimeout(() => { word.textContent = 'Copiar'; }, 1500);
+        }));
+        body.className = 'md-cb-b'; nums.className = 'md-cb-n'; nums.setAttribute('aria-hidden', 'true');
+        nums.textContent = Array.from({ length: text.split('\n').length }, (_, k) => k + 1).join('\n');
+        if (lang) code.innerHTML = App.md.highlight(text, lang);
+        pre.classList.add('md-cb-pre');
+        pre.before(wrap);
+        head.append(label, btn); body.append(nums, pre); wrap.append(head, body);
+      });
     }
   };
 }
@@ -4974,7 +5132,33 @@ App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItem
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .md-ed.flat[data-empty]::before{left:4px;top:6px}
 .md-ed p:empty,.md-ed p>br:only-child{min-height:1.55em}
-.md-ed pre{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+/* v17: bloco de código estilo Obsidian. O <pre> é texto puro; números de linha = pre::before(attr data-ln), cores = CSS Custom Highlight API,
+   cabeçalho (.md-ch) fica fora do contenteditable */
+.md-ed.md pre{position:relative;margin:8px 0;padding:30px 12px 10px 0;overflow-x:auto;overflow-y:hidden;white-space:pre;overflow-wrap:normal;tab-size:2;
+  background:var(--code-bg,#1b1b1e);color:var(--code-ink,#dcdde1);border-radius:8px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;caret-color:var(--code-ink,#dcdde1)}
+.md-ed.md pre::before{content:attr(data-ln);float:left;position:sticky;left:0;z-index:1;box-sizing:border-box;min-width:44px;margin:0 12px 0 0;padding:0 10px 0 12px;
+  text-align:right;white-space:pre;color:var(--code-mute,#7d8089);background:var(--code-bg,#1b1b1e);border-right:1px solid var(--code-line,#2c2c31);
+  user-select:none;-webkit-user-select:none;pointer-events:none}
+.md-ed.md pre:not([data-ln])::before{content:"1"}
+.md-ch{position:absolute;z-index:3;display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 6px 0 12px;box-sizing:border-box;pointer-events:none;
+  font:12px/1 system-ui,sans-serif;color:var(--code-mute,#7d8089)}
+.md-ch[hidden]{display:none}
+.md-ch button{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+.md-ch button:hover,.md-ch button:focus-visible{background:var(--code-line,#2c2c31);color:var(--code-ink,#dcdde1);outline:none}
+.md-ch .ic{width:14px;height:14px}
+@media (pointer:coarse){.md-ch button{height:28px;padding:0 8px}}
+.md-lang-in{display:flex;gap:6px;padding:6px 4px 2px}
+.md-lang-in input{flex:1;min-width:0;min-height:34px}
+::highlight(tk-str){color:var(--tk-str)}
+::highlight(tk-num){color:var(--tk-num)}
+::highlight(tk-kw){color:var(--tk-kw)}
+::highlight(tk-com){color:var(--tk-com);font-style:italic}
+::highlight(tk-key){color:var(--tk-key)}
+::highlight(tk-lit){color:var(--tk-lit)}
+::highlight(tk-fn){color:var(--tk-fn)}
+::highlight(tk-punc){color:var(--tk-punc)}
+::highlight(tk-tag){color:var(--tk-tag)}
+::highlight(tk-attr){color:var(--tk-attr)}
 .md-ed li.md-task{display:list-item}
 .md-ed li.md-task>input.md-check{vertical-align:-3px}
 .md-ed li.md-task:has(>input:checked){color:var(--mute);text-decoration:line-through}
@@ -5135,6 +5319,14 @@ function inlineNodes(nodes, o) {
 /** paragraph text: trim every line, drop blank lines (a blank line would split the paragraph on reload) */
 const para = s => s.split('\n').map(l => l.replace(/ {2,}/g, ' ').trim()).filter(Boolean).join('\n');
 const hasBlockKid = n => Array.from(n.childNodes).some(c => c.nodeType === 1 && BLOCK_TAGS.has(tagOf(c)) && !SKIP.has(tagOf(c)));
+/** v17: language of a <pre> (data-lang, or <code class="language-x">), validated like App.md */
+const LANG_RE = /^[\w#+.-]{1,20}$/;
+function langOf(n) {
+  let l = n.getAttribute('data-lang') || '';
+  if (!l) { const c = n.querySelector && n.querySelector('code'), m = /(?:^|\s)(?:language|lang)-([\w#+.-]{1,20})(?:\s|$)/.exec((c && c.className) || n.className || ''); l = m ? m[1] : ''; }
+  l = String(l).toLowerCase();
+  return LANG_RE.test(l) ? l : '';
+}
 function preText(n) {
   let s = '';
   const walk = x => Array.from(x.childNodes).forEach(c => {
@@ -5186,7 +5378,7 @@ function blocksOf(parent) {
       if (txt) out.push('#'.repeat(lv) + ' ' + txt);
     } else if (t === 'pre') {
       const txt = preText(n);
-      if (txt.trim()) out.push('```\n' + txt + '\n```');
+      if (txt.trim()) out.push('```' + langOf(n) + '\n' + txt + '\n```');
     } else if (t === 'ul' || t === 'ol') {
       const l = listLines(n, 0);
       if (l.length) out.push(l.join('\n'));
@@ -5230,8 +5422,10 @@ function fixup(root) {
     nested.forEach(n => li.append(n));
   });
   Array.from(root.querySelectorAll('pre')).forEach(pre => { // code blocks are plain text inside <pre> (a <code> child makes the caret drift out of it)
-    const c = pre.querySelector('code');
+    const c = pre.querySelector('code'), lg = langOf(pre);
     if (c) pre.textContent = c.textContent;
+    pre.removeAttribute('class'); pre.removeAttribute('data-ln');
+    if (lg) pre.setAttribute('data-lang', lg); else pre.removeAttribute('data-lang');
     if (!pre.firstChild) pre.append(doc.createElement('br'));
   });
   Array.from(root.querySelectorAll('blockquote')).forEach(bq => {
@@ -5297,6 +5491,42 @@ function openImageViewer(src, alt) {
   document.body.append(root);
   x.focus();
 }
+
+/* v17: CSS Custom Highlight API registry. The highlight names are global, so there is one Highlight per token type holding the ranges of every editor. */
+const HL_TYPES = ['str', 'num', 'kw', 'com', 'key', 'lit', 'fn', 'punc', 'tag', 'attr'];
+const hlOk = () => typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+const hlReg = new Set();
+function hlPaint() {
+  if (!hlOk()) return;
+  HL_TYPES.forEach(t => {
+    const hl = new Highlight(); let any = false;
+    hlReg.forEach(g => { if (!g.ed.isConnected) { hlReg.delete(g); return; } (g.ranges[t] || []).forEach(r => { hl.add(r); any = true; }); });
+    if (any) CSS.highlights.set('tk-' + t, hl); else CSS.highlights.delete('tk-' + t);
+  });
+}
+/** length / text of a <pre> as the user sees it: text nodes, <br> = newline (a lone <br> of an empty block = empty) */
+const flatLen = x => (x.nodeType === 3 ? x.nodeValue.length : x.nodeName === 'BR' ? 1 : Array.from(x.childNodes).reduce((a, c) => a + flatLen(c), 0));
+const flatText = pre => {
+  if (!pre.textContent) return '';
+  let s = '';
+  const walk = x => Array.from(x.childNodes).forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === 'BR') s += '\n'; else if (c.nodeType === 1) walk(c); });
+  walk(pre);
+  return s.replace(/\u200b/g, '');
+};
+/** character offset of a DOM point inside a <pre> (flatText coordinates) */
+function offsetOf(pre, node, off) {
+  let n = 0, done = false;
+  const walk = x => {
+    if (done) return;
+    if (x === node) { if (x.nodeType === 3) n += off; else for (let i = 0; i < off && i < x.childNodes.length; i++) n += flatLen(x.childNodes[i]); done = true; return; }
+    if (x.nodeType === 3) { n += x.nodeValue.length; return; }
+    if (x.nodeName === 'BR') { n += 1; return; }
+    Array.from(x.childNodes).forEach(walk);
+  };
+  walk(pre);
+  return Math.min(n, flatText(pre).length);
+}
+const CODE_LANGS = [['json', 'JSON'], ['js', 'JavaScript'], ['ts', 'TypeScript'], ['sql', 'SQL'], ['py', 'Python'], ['sh', 'Shell'], ['html', 'HTML'], ['xml', 'XML'], ['css', 'CSS'], ['java', 'Java'], ['cs', 'C#'], ['yaml', 'YAML']];
 
 /**
  * o: { id, cls, placeholder, aria, flat, onInput(md, now), onImage(file)->Promise<att>, imageUrl(attId)->Promise<url>, openAtt(attId),
@@ -5394,15 +5624,229 @@ function createEditor(o) {
   };
   F.value = '';
 
+  /* ---------------- v17: bloco de código (números de linha, realce, cabeçalho) ----------------
+   * Nada de elementos dentro do <pre>: data-ln (números) e os ranges do realce são só apresentação — não entram no Markdown nem nos snapshots do histórico. */
+  const hlGroup = { ed, ranges: {} };
+  let hlTimer = 0;
+  const textNodesOf = pre => { const out = [], w = document.createTreeWalker(pre, 4); let n; while ((n = w.nextNode())) out.push(n); return out; };
+  const runHl = () => {
+    hlTimer = 0;
+    if (!ed.isConnected) { hlReg.delete(hlGroup); hlPaint(); return; }
+    const ranges = {};
+    if (App.md && typeof App.md.tokens === 'function') {
+      ed.querySelectorAll('pre').forEach(pre => {
+        const nodes = textNodesOf(pre); if (!nodes.length) return;
+        const text = nodes.map(n => n.nodeValue).join('');
+        if (!text.trim() || text.length > 50000) return;
+        let toks; try { toks = App.md.tokens(text, pre.getAttribute('data-lang') || ''); } catch (e) { toks = []; }
+        const starts = []; let acc = 0; nodes.forEach(n => { starts.push(acc); acc += n.nodeValue.length; });
+        let i = 0, j = 0;
+        (toks || []).forEach(t => {
+          if (!(t.e > t.s) || !ranges || HL_TYPES.indexOf(t.t) < 0) return;
+          while (i < nodes.length - 1 && t.s >= starts[i] + nodes[i].nodeValue.length) i++;
+          if (j < i) j = i;
+          while (j < nodes.length - 1 && t.e > starts[j] + nodes[j].nodeValue.length) j++;
+          const rg = document.createRange();
+          rg.setStart(nodes[i], Math.max(0, Math.min(t.s - starts[i], nodes[i].nodeValue.length)));
+          rg.setEnd(nodes[j], Math.max(0, Math.min(t.e - starts[j], nodes[j].nodeValue.length)));
+          (ranges[t.t] || (ranges[t.t] = [])).push(rg);
+        });
+      });
+    }
+    hlGroup.ranges = ranges; hlReg.add(hlGroup); hlPaint();
+  };
+  const schedHl = () => { if (!hlOk()) return; clearTimeout(hlTimer); hlTimer = setTimeout(runHl, 60); };
+  /** data-ln of every code block (1 number per line) + realce + posição do cabeçalho. Idempotent, never touches the text. */
+  const refreshCode = () => {
+    const pres = ed.querySelectorAll('pre');
+    pres.forEach(pre => {
+      const t = flatText(pre); let n = t.split('\n').length; if (n > 1 && t.endsWith('\n')) n--;
+      if (pre._n !== n || !pre.hasAttribute('data-ln')) { pre._n = n; let s = '1'; for (let k = 2; k <= n; k++) s += '\n' + k; pre.setAttribute('data-ln', s); }
+    });
+    if (pres.length || Object.keys(hlGroup.ranges).length) schedHl();
+    placeHead();
+  };
+  /** replaces the whole text of a code block and selects [s, e] (offsets in the new text) */
+  const applyCode = (pre, text, s, e) => {
+    pre.textContent = text;
+    if (!text) pre.append(document.createElement('br'));
+    const tn = pre.firstChild && pre.firstChild.nodeType === 3 ? pre.firstChild : null, sl = selection(); if (!sl) return;
+    const rg = document.createRange();
+    if (tn) { rg.setStart(tn, Math.min(s, tn.nodeValue.length)); rg.setEnd(tn, Math.min(e == null ? s : e, tn.nodeValue.length)); } else { rg.setStart(pre, 0); rg.collapse(true); }
+    sl.removeAllRanges(); sl.addRange(rg);
+  };
+  const mkCode = (blk, lang) => {
+    const pr = document.createElement('pre');
+    if (lang && LANG_RE.test(lang)) pr.setAttribute('data-lang', lang.toLowerCase());
+    pr.append(document.createElement('br')); blk.replaceWith(pr); setCaret(pr, 0);
+    const pp = pr.nextElementSibling; if (!pp || tagOf(pp) !== 'p') pr.after(mkP());
+    refreshCode();
+    return pr;
+  };
+
+  /* cabeçalho flutuante: fora do contenteditable, sobre a faixa superior do <pre> ativo */
+  const copyIc = ico('copy');
+  const langLbl = h('span', 'md-ch-l', 'código');
+  const langBtn = h('button', '', [langLbl, ico('chevron-down')], { type: 'button', tabindex: '-1', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'Linguagem do bloco de código', title: 'Linguagem' });
+  const copyLbl = h('span', 'md-ch-c', 'Copiar');
+  const copyBtn = h('button', '', [copyIc, copyLbl], { type: 'button', tabindex: '-1', 'aria-label': 'Copiar código', title: 'Copiar código' });
+  const ch = h('div', 'md-ch', [langBtn, copyBtn], { role: 'toolbar', 'aria-label': 'Bloco de código' });
+  ch.hidden = true;
+  F.el.append(ch);
+  ch.addEventListener('mousedown', e => e.preventDefault()); // the caret stays in the code
+  ch.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
+  let chPre = null, hoverHead = false, langMenu = null, langSaved = null, langOff = null, copyT = 0;
+  const hideHead = () => { if (langMenu) return; ch.hidden = true; chPre = null; };
+  const placeHead = () => {
+    if (ch.hidden) return;
+    if (!chPre || !chPre.isConnected || !ed.contains(chPre)) { ch.hidden = true; chPre = null; return; }
+    const f = F.el.getBoundingClientRect(), p = chPre.getBoundingClientRect();
+    ch.style.left = (p.left - f.left) + 'px'; ch.style.top = (p.top - f.top) + 'px'; ch.style.width = p.width + 'px';
+    langLbl.textContent = chPre.getAttribute('data-lang') || 'código';
+  };
+  const showHead = pre => {
+    if (!pre || !pre.isConnected) { hideHead(); return; }
+    if (langMenu && pre !== chPre) closeLang();
+    chPre = pre; ch.hidden = false; placeHead();
+  };
+  F.codeHead = ch;
+  function closeLang() {
+    if (langMenu) { langMenu.remove(); langMenu = null; }
+    if (langOff) { langOff(); langOff = null; }
+    langBtn.setAttribute('aria-expanded', 'false');
+  }
+  const setLang = (pre, lang) => {
+    closeLang();
+    if (!pre || !pre.isConnected) return;
+    lang = String(lang || '').trim().toLowerCase();
+    if (lang && !LANG_RE.test(lang)) { if (App.ui && App.ui.toast) App.ui.toast('Linguagem inválida'); return; }
+    if (lang) pre.setAttribute('data-lang', lang); else pre.removeAttribute('data-lang');
+    ed.focus();
+    if (langSaved && ed.contains(langSaved.startContainer)) { const s = selection(); if (s) { s.removeAllRanges(); s.addRange(langSaved); } }
+    emit(true); refreshCode(); showHead(pre);
+  };
+  const openLang = () => {
+    if (langMenu) { closeLang(); return; }
+    const pre = chPre; if (!pre) return;
+    const cur = pre.getAttribute('data-lang') || '';
+    langSaved = range() ? range().cloneRange() : null;
+    const inp = h('input', '', null, { type: 'text', placeholder: 'Outra linguagem…', 'aria-label': 'Outra linguagem', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+    const items = [h('button', 'md-mi', h('span', '', 'Sem linguagem'), { type: 'button', role: 'option', 'aria-selected': String(!cur), 'data-lang': '' })]
+      .concat(CODE_LANGS.map(([id, label]) => h('button', 'md-mi', h('span', '', label), { type: 'button', role: 'option', 'aria-selected': String(cur === id), 'data-lang': id })));
+    langMenu = h('div', 'md-menu md-langmenu', [...items, h('div', 'md-lang-in', inp)], { role: 'listbox', 'aria-label': 'Linguagem do bloco' });
+    langMenu.addEventListener('mousedown', e => { if (e.target !== inp) e.preventDefault(); });
+    langMenu.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-lang]'); if (b) setLang(pre, b.getAttribute('data-lang')); });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setLang(pre, inp.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLang(); ed.focus(); }
+    });
+    document.body.append(langMenu);
+    langBtn.setAttribute('aria-expanded', 'true');
+    const br = langBtn.getBoundingClientRect(), vw = window.innerWidth || 800, vh = window.innerHeight || 600, mh = Math.min(langMenu.offsetHeight || 400, vh * .62);
+    langMenu.style.left = Math.max(8, Math.min(br.left, vw - 288)) + 'px';
+    langMenu.style.top = Math.max(8, br.bottom + 4 + mh <= vh - 8 ? br.bottom + 4 : br.top - mh - 4) + 'px';
+    const out = e => { if (langMenu && !langMenu.contains(e.target) && !langBtn.contains(e.target)) { closeLang(); if (!(document.activeElement === ed)) hideHead(); } };
+    const key = e => { if (e.key === 'Escape' && langMenu) { e.stopPropagation(); closeLang(); ed.focus(); } };
+    document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true);
+    langOff = () => { document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); };
+  };
+  langBtn.addEventListener('click', openLang);
+  const copyCode = async () => {
+    const pre = chPre; if (!pre) return;
+    const txt = flatText(pre).replace(/\n$/, '');
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      const keep = range() ? range().cloneRange() : null;
+      try { const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:-9999px'; document.body.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) { ok = false; }
+      if (keep && ed.isConnected) { ed.focus(); const s = selection(); if (s) { s.removeAllRanges(); s.addRange(keep); } }
+    }
+    copyLbl.textContent = ok ? 'Copiado' : 'Não foi possível copiar';
+    clearTimeout(copyT); copyT = setTimeout(() => { copyLbl.textContent = 'Copiar'; }, 1500);
+  };
+  copyBtn.addEventListener('click', copyCode);
+  F.copyCode = copyCode;
+  ed.addEventListener('pointerover', e => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    const pre = e.target.closest && e.target.closest('pre');
+    if (pre && ed.contains(pre)) { hoverHead = true; showHead(pre); }
+  });
+  F.el.addEventListener('pointerleave', e => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    hoverHead = false;
+    const r = range(), p = r && closestTag(r.startContainer, /^PRE$/);
+    if (p && document.activeElement === ed) showHead(p); else hideHead();
+  });
+  const syncHead = () => {
+    if (document.activeElement !== ed) return;
+    const r = range(), p = r && closestTag(r.startContainer, /^PRE$/);
+    if (p) showHead(p); else if (!hoverHead) hideHead();
+  };
+  /** 2-space Tab / Shift+Tab, arrows out of the block and Ctrl+A inside a code block. Returns true when handled. */
+  const preKey = (e, r, pre) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      e.preventDefault(); e.stopPropagation();
+      const text = flatText(pre), s = offsetOf(pre, r.startContainer, r.startOffset), en = offsetOf(pre, r.endContainer, r.endOffset);
+      if (!e.shiftKey && !text.slice(s, en).includes('\n')) { applyCode(pre, text.slice(0, s) + '  ' + text.slice(en), s + 2); emit(true); return true; }
+      const ls = s ? text.lastIndexOf('\n', s - 1) + 1 : 0;
+      let ee = en; if (en > s && text[en - 1] === '\n') ee = en - 1;
+      let le = text.indexOf('\n', ee); if (le < 0) le = text.length;
+      let d0 = 0, dAll = 0;
+      const lines = text.slice(ls, le).split('\n').map((l, k) => {
+        let nl = l;
+        if (e.shiftKey) nl = l.replace(/^( {1,2}|\t)/, ''); else if (l) nl = '  ' + l;
+        const d = nl.length - l.length; if (k === 0) d0 = d; dAll += d; return nl;
+      });
+      const s2 = Math.max(ls, s + d0), e2 = Math.max(s2, en + dAll);
+      applyCode(pre, text.slice(0, ls) + lines.join('\n') + text.slice(le), s2, e2);
+      emit(true);
+      return true;
+    }
+    if (e.shiftKey || e.altKey || mod) {
+      if (mod && !e.shiftKey && !e.altKey && /^a$/i.test(e.key)) {
+        const total = flatText(pre).length, s = offsetOf(pre, r.startContainer, r.startOffset), en = offsetOf(pre, r.endContainer, r.endOffset);
+        if (total && !(s === 0 && en >= total)) { e.preventDefault(); e.stopPropagation(); const sl = selection(), rg = document.createRange(); rg.selectNodeContents(pre); sl.removeAllRanges(); sl.addRange(rg); return true; }
+      }
+      return false;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && r.collapsed) {
+      const down = e.key === 'ArrowDown', rg = document.createRange();
+      if (down) { rg.setStart(r.startContainer, r.startOffset); rg.setEnd(pre, pre.childNodes.length); } else { rg.setStart(pre, 0); rg.setEnd(r.startContainer, r.startOffset); }
+      let t = rg.toString().replace(/​/g, ''); if (down && t.endsWith('\n')) t = t.slice(0, -1);
+      if (t.includes('\n')) return false; // not on the first / last line: the browser moves the caret
+      e.preventDefault(); e.stopPropagation();
+      let nb = down ? pre.nextElementSibling : pre.previousElementSibling;
+      if (!nb || !/^(P|H[1-6]|UL|OL|BLOCKQUOTE|PRE)$/.test(nb.nodeName)) { const p = mkP(); if (down) pre.after(p); else pre.before(p); nb = p; }
+      caretIn(nb, down ? false : true);
+      return true;
+    }
+    return false;
+  };
+  /** plain-text paste inside a code block: exact text (\r\n -> \n), tabs and indentation untouched */
+  const pastePlain = (pre, text) => {
+    const r = range(); if (!r) return;
+    text = String(text || '').replace(/\r\n?/g, '\n').replace(/​/g, '');
+    if (!text) return;
+    const t = flatText(pre), s = offsetOf(pre, r.startContainer, r.startOffset), en = offsetOf(pre, r.endContainer, r.endOffset);
+    const after = t.slice(en);
+    applyCode(pre, t.slice(0, s) + text + (after === '' && text.endsWith('\n') ? '\n' : '') + after, s + text.length);
+    normalize(); emit(true);
+  };
+  F.pastePlain = text => { const r = range(), p = r && closestTag(r.startContainer, /^PRE$/); if (p) pastePlain(p, text); return !!p; };
+
   /* ---------------- v15: histórico próprio (desfazer/refazer) ----------------
    * Snapshots do HTML do editor + seleção. A digitação é agrupada por pausa (~500 ms), por tipo de entrada (inserir/apagar) e por troca de bloco;
    * toda operação estrutural (atalho de bloco, colar, Enter/Backspace, checkbox, barra, "/") grava o estado anterior e o novo. Limite 100. */
   const H = { st: [], i: -1, dirty: false, timer: 0, kind: '', blk: null, shadow: null, restoring: false, onChange: null };
+  /** the line numbers (data-ln) are presentation only: never part of a snapshot (so they cannot make an undo step). A <pre> that starts with a newline gets a
+   *  second one: the HTML parser drops the first. */
+  const cleanHtml = x => x.replace(/ data-ln="[^"]*"/g, '').replace(/(<pre\b[^>]*>)\n/g, '$1\n\n');
   const snapHtml = () => {
-    if (!ed.querySelector('img[data-att]')) return ed.innerHTML;
+    if (!ed.querySelector('img[data-att]')) return cleanHtml(ed.innerHTML);
     const c = ed.cloneNode(true);
     c.querySelectorAll('img[data-att]').forEach(i => { i.removeAttribute('src'); i.removeAttribute('data-h'); });
-    return c.innerHTML;
+    return cleanHtml(c.innerHTML);
   };
   const pathOf = n => { const p = []; while (n && n !== ed) { p.unshift(Array.prototype.indexOf.call(n.parentNode.childNodes, n)); n = n.parentNode; } return p; };
   const nodeAt = p => { let n = ed; for (let k = 0; k < p.length && n; k++) n = n.childNodes[p[k]]; return n || null; };
@@ -5446,6 +5890,7 @@ function createEditor(o) {
       ed.innerHTML = st.h;
       if (!ed.firstChild) mdToDom(ed, '');
       ensureTail(ed);
+      refreshCode();
       ed.focus();
       applySel(st.s);
       syncEmpty();
@@ -5470,6 +5915,7 @@ function createEditor(o) {
   F.canUndo = () => H.i > 0 || H.dirty; F.canRedo = () => H.i < H.st.length - 1;
   const emit = now => {
     syncEmpty();
+    refreshCode();
     const md = domToMd(ed);
     if (md === F.value) return;
     F.value = md;
@@ -5606,6 +6052,10 @@ function createEditor(o) {
     const blk = curText(r);
     if (!blk) return false;
     const t = ownText(blk).replace(/\u00a0/g, ' ');
+    if (tagOf(blk) === 'p' && blk.parentNode === ed) { // v17: ```json + espaço
+      const mc = /^```([\w#+.-]{0,20}) $/.exec(t);
+      if (mc) { mkCode(blk, mc[1]); return true; }
+    }
     if (t.length < 2 || t.length > 5 || !t.endsWith(' ')) return false;
     const key = t.slice(0, -1);
     if (blk.nodeName === 'LI') { // "[] " inside a list item turns it into a checklist item
@@ -6127,6 +6577,7 @@ function createEditor(o) {
     const lastK = kids[kids.length - 1];
     if (lastK && lastK.isConnected) { const nxt = lastK.nextElementSibling; if (/^(HR|PRE)$/.test(lastK.nodeName) && nxt) caretIn(nxt, false); else caretIn(lastK, true); }
   };
+  const isCodeHtml = html => !!html && /white-space\s*:\s*pre(?!-)/i.test(html) && /font-family\s*:[^;"]*(monospace|consolas|menlo|monaco|courier|jetbrains|fira code|source code|cascadia)/i.test(html);
   F.insertMd = md => { insertMd(md); normalize(); emit(true); hydrate(); };
   ed.addEventListener('paste', async e => {
     const cd = e.clipboardData;
@@ -6140,8 +6591,17 @@ function createEditor(o) {
     }
     const get = k => (typeof cd.getData === 'function' ? cd.getData(k) : '');
     const html = get('text/html'), text = get('text/plain');
+    const rp = range(), inPre = rp && closestTag(rp.startContainer, /^PRE$/);
+    if (inPre) { // v17: inside a code block it is always plain text, exactly as copied
+      const raw = text || (html ? (() => { try { return new DOMParser().parseFromString(html, 'text/html').body.textContent; } catch (x) { return ''; } })() : '');
+      if (raw) { e.preventDefault(); pastePlain(inPre, raw); return; }
+    }
     let md = null;
-    if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike)\b|line-through/i.test(html)) md = htmlToMd(html);
+    if (text && text.includes('\n') && isCodeHtml(html)) { // v17: VS Code & co. (monospace, white-space:pre divs) become a code block
+      let vl = ''; try { vl = String(JSON.parse(get('vscode-editor-data') || '{}').mode || '').toLowerCase(); } catch (x) { vl = ''; }
+      if (!LANG_RE.test(vl) || vl === 'plaintext') vl = '';
+      md = '```' + vl + '\n' + text.replace(/\r\n?/g, '\n').replace(/\n+$/, '') + '\n```';
+    } else if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike)\b|line-through/i.test(html)) md = htmlToMd(html);
     else if (text) md = text.replace(/\r\n?/g, '\n');
     else if (html) md = htmlToMd(html);
     if (md == null) return;
@@ -6196,16 +6656,16 @@ function createEditor(o) {
       const tailR = document.createRange(); tailR.setStart(rr.startContainer, rr.startOffset); tailR.setEnd(pre, pre.childNodes.length);
       const before = document.createRange(); before.setStart(pre, 0); before.setEnd(rr.startContainer, rr.startOffset);
       const after = tailR.toString().replace(/\u200b/g, ''), prev = before.toString();
-      if ((after === '' || after === '\n') && /\n$/.test(prev) && !(e && e.shiftKey)) { // Enter on an empty last line leaves the block
-        const txt = pre.textContent.replace(/\n{1,2}$/, '');
+      if ((after === '' || after === '\n') && /\n[ \t]*$/.test(prev) && !(e && e.shiftKey)) { // Enter on an empty last line leaves the block
+        const txt = pre.textContent.replace(/\n[ \t]*\n?$/, '');
         code.textContent = txt;
         let nxt = pre.nextElementSibling; if (!nxt || tagOf(nxt) !== 'p') { nxt = mkP(); pre.after(nxt); }
         caretIn(nxt, false); return true;
       }
-      const atEnd = after === '';
-      const tn = document.createTextNode(atEnd ? '\n\n' : '\n');
+      const atEnd = after === '', ind = /^[ \t]*/.exec(prev.slice(prev.lastIndexOf('\n') + 1))[0]; // v17: keeps the indentation of the line
+      const tn = document.createTextNode('\n' + ind + (atEnd ? '\n' : ''));
       rr.insertNode(tn);
-      setCaret(tn, 1);
+      setCaret(tn, 1 + ind.length);
       return true;
     }
     const li = liOf(r.startContainer);
@@ -6238,7 +6698,8 @@ function createEditor(o) {
     if (tagOf(blk) === 'p') {
       const text = blk.textContent.replace(/[\u00a0\u200b]/g, ' ').trim();
       if (text === '---' && !blk.querySelector('img')) { const hr = document.createElement('hr'); blk.replaceWith(hr); let p = hr.nextElementSibling; if (!p || tagOf(p) !== 'p') { p = mkP(); hr.after(p); } caretIn(p, false); return true; }
-      if (text === '```' && !blk.querySelector('img')) { const pr = document.createElement('pre'); pr.append(document.createElement('br')); blk.replaceWith(pr); setCaret(pr, 0); const pp = pr.nextElementSibling; if (!pp || tagOf(pp) !== 'p') pr.after(mkP()); return true; }
+      const fence = /^```([\w#+.-]{1,20})?$/.exec(text);
+      if (fence && !blk.querySelector('img')) { mkCode(blk, fence[1] || ''); return true; }
       return false;
     }
     if (/^H[1-6]$/.test(blk.nodeName)) {
@@ -6301,6 +6762,7 @@ function createEditor(o) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') setTimeout(() => refreshMenu(false), 0);
     }
+    { const rk = range(), pk = rk && closestTag(rk.startContainer, /^PRE$/); if (pk && preKey(e, rk, pk)) return; } // v17: Tab, arrows, Ctrl+A in a code block
     if (e.key === 'Escape' && barShown()) { e.preventDefault(); e.stopPropagation(); dismissBar(); return; } // first Escape hides the bar
     if (e.key === 'F10' && e.altKey && !mod) { e.preventDefault(); e.stopPropagation(); focusBar(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (o.onEsc) o.onEsc(); else ed.blur(); return; }
@@ -6334,7 +6796,7 @@ function createEditor(o) {
     }
   });
   ed.addEventListener('keyup', e => { if (F.open && /^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) refreshMenu(false); });
-  ed.addEventListener('blur', () => { histFlush(); mbHide(); checkBarFocus(); setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); });
+  ed.addEventListener('blur', () => { histFlush(); mbHide(); checkBarFocus(); setTimeout(() => { if (menu && document.activeElement !== ed) closeMenu(); }, 0); setTimeout(() => { if (document.activeElement !== ed && !ch.contains(document.activeElement) && !langMenu && !hoverHead) hideHead(); }, 150); });
   ed.addEventListener('focus', () => {
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* not supported */ }
     if (!ed.firstChild) mdToDom(ed, '');
@@ -6365,6 +6827,7 @@ function createEditor(o) {
   const onSel = () => {
     if (!ed.isConnected) { closeMenu(); closePop(false); document.removeEventListener('selectionchange', onSel); return; }
     if (F.open && document.activeElement === ed) refreshMenu(false);
+    syncHead();
     if (H.shadow && !H.restoring && document.activeElement === ed) { const sn = selSnap(); if (sn) H.shadow.s = sn; }
   };
   document.addEventListener('selectionchange', onSel);
@@ -6447,7 +6910,7 @@ function createEditor(o) {
   F.load = (md, reset) => {
     const keep = !reset && H.st.length > 1; // there is history worth keeping: the sync change becomes one more (undoable) step
     if (keep) { histFlush(); pushState(snap()); }
-    mdToDom(ed, md); F.value = String(md == null ? '' : md); syncEmpty(); hydrate();
+    mdToDom(ed, md); F.value = String(md == null ? '' : md); syncEmpty(); hydrate(); refreshCode();
     if (keep) { const s = snap(); pushState(s); H.shadow = s; } else histReset();
   };
 
@@ -6482,7 +6945,7 @@ function createEditor(o) {
     if (reset || v !== F.value || !ed.firstChild) { hideRemote(); F.load(v, reset); }
   };
   F.edit = () => { ed.focus(); const last = ed.lastElementChild; if (last) caretIn(last, true); };
-  F.destroy = () => { closeMenu(); closePop(false); closeLp(); mbHide(true); destroyBar(); document.removeEventListener('selectionchange', onBarSel); };
+  F.destroy = () => { closeLang(); clearTimeout(hlTimer); hlReg.delete(hlGroup); hlPaint(); closeMenu(); closePop(false); closeLp(); mbHide(true); destroyBar(); document.removeEventListener('selectionchange', onBarSel); };
   F.get = () => F.value;
   mdToDom(ed, ''); syncEmpty(); histReset();
   return F;
@@ -7083,6 +7546,22 @@ input.np-title:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft
 .md code{padding:1px 5px;border-radius:5px;background:var(--hover);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
 .md pre{margin:0 0 8px;padding:10px 12px;border-radius:8px;background:var(--hover);overflow:auto}
 .md pre code{padding:0;background:none}
+/* v17: code block tokens (also used by the editor: ::highlight(tk-TYPE) and .md-ed pre) */
+:root{--code-bg:light-dark(#f6f7f9,#1b1b1e);--code-ink:light-dark(#1f2329,#dcdde1);--code-mute:light-dark(#8a8f98,#7d8089);--code-line:light-dark(#e1e4e9,#2c2c31);
+--tk-key:light-dark(#b35400,#e5a25b);--tk-str:light-dark(#1f7a3a,#8fcf76);--tk-num:light-dark(#2f7d5b,#b5d9a0);--tk-kw:light-dark(#b0237a,#f47fb4);
+--tk-com:light-dark(#8a8f98,#7d8089);--tk-lit:light-dark(#8a3fd0,#c49bf5);--tk-fn:light-dark(#1f5fbf,#7cb7ff);--tk-punc:var(--code-ink);--tk-tag:light-dark(#1f5fbf,#7cb7ff);--tk-attr:light-dark(#8a3fd0,#c49bf5)}
+.tk-key{color:var(--tk-key)}.tk-str{color:var(--tk-str)}.tk-num{color:var(--tk-num)}.tk-kw{color:var(--tk-kw)}.tk-com{color:var(--tk-com);font-style:italic}
+.tk-lit{color:var(--tk-lit)}.tk-fn{color:var(--tk-fn)}.tk-punc{color:var(--tk-punc)}.tk-tag{color:var(--tk-tag)}.tk-attr{color:var(--tk-attr)}
+.md .md-cb{margin:0 0 8px;border-radius:8px;background:var(--code-bg);color:var(--code-ink);overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.md .md-cb-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:0 6px 0 12px;font-size:12px;color:var(--code-mute);border-bottom:1px solid var(--code-line)}
+.md .md-cb-lang{letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md .md-cb-copy{display:inline-flex;align-items:center;gap:4px;margin:0;padding:3px 6px;border:0;border-radius:6px;background:none;color:var(--code-mute);font:inherit;font-size:12px;cursor:pointer}
+.md .md-cb-copy:hover,.md .md-cb-copy:focus-visible{color:var(--code-ink);background:var(--hover);outline:none}
+.md .md-cb-copy svg{width:14px;height:14px;flex:none}
+.md .md-cb-b{display:flex;align-items:stretch}
+.md .md-cb-n{flex:none;margin:0;padding:10px 10px 10px 12px;font-size:13px;line-height:1.6;text-align:right;white-space:pre;color:var(--code-mute);border-right:1px solid var(--code-line);user-select:none;-webkit-user-select:none}
+.md .md-cb pre.md-cb-pre{flex:1;min-width:0;margin:0;padding:10px 12px;border-radius:0;background:none;overflow-x:auto;white-space:pre;tab-size:4;font-size:13px;line-height:1.6;color:inherit}
+.md .md-cb code{padding:0;border-radius:0;background:none;font:inherit;color:inherit;white-space:pre}
 .md a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .md input[type=checkbox]{width:18px;height:18px;margin:0 8px 0 0;vertical-align:-3px;accent-color:var(--accent);cursor:pointer}
 .md hr{border:0;border-top:1px solid var(--line);margin:12px 0}
