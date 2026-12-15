@@ -564,6 +564,7 @@ App.icons = ['inbox', 'today', 'sun', 'week', 'all', 'check', 'trash', 'list', '
 App.PRIORITIES = [{ v: 5, label: 'Alta', color: 'var(--p-high)' }, { v: 3, label: 'Média', color: 'var(--p-med)' },
   { v: 1, label: 'Baixa', color: 'var(--p-low)' }, { v: 0, label: 'Nenhuma', color: 'var(--p-none)' }];
 App.LIST_COLORS = ['#4772fa', '#2fa86b', '#f0a020', '#d52b24', '#9b59d0', '#14a3b8', '#e5598f', '#7a7f88'];
+App.SECTION_COLORS = App.LIST_COLORS.filter(c => c !== '#7a7f88'); // v19: automatic section colours (no gray)
 /* v6: custom list icon. List.icon = id from this fixed list (absent/unknown = coloured dot). Ids are only ever looked up here, never interpolated from user data. */
 App.LIST_ICONS = [{ id: 'bug', label: 'Bug' }, { id: 'check-circle', label: 'Concluído' }, { id: 'star', label: 'Estrela' }, { id: 'flag', label: 'Bandeira' }, { id: 'bookmark', label: 'Marcador' }, { id: 'heart', label: 'Coração' }, { id: 'home', label: 'Casa' }, { id: 'briefcase', label: 'Maleta' }, { id: 'book', label: 'Livro' }, { id: 'code', label: 'Código' }, { id: 'terminal', label: 'Terminal' }, { id: 'shopping-cart', label: 'Compras' }, { id: 'calendar', label: 'Calendário' }, { id: 'clock', label: 'Relógio' }, { id: 'bell', label: 'Sino' }, { id: 'mail', label: 'E-mail' }, { id: 'phone', label: 'Telefone' }, { id: 'users', label: 'Pessoas' }, { id: 'user', label: 'Pessoa' }, { id: 'dollar', label: 'Dinheiro' }, { id: 'credit-card', label: 'Cartão' }, { id: 'gift', label: 'Presente' }, { id: 'plane', label: 'Viagem' }, { id: 'car', label: 'Carro' }, { id: 'map-pin', label: 'Local' }, { id: 'camera', label: 'Câmera' }, { id: 'music', label: 'Música' }, { id: 'film', label: 'Filmes' }, { id: 'gamepad', label: 'Jogos' }, { id: 'dumbbell', label: 'Academia' }, { id: 'coffee', label: 'Café' }, { id: 'utensils', label: 'Refeições' }, { id: 'lightbulb', label: 'Ideias' }, { id: 'rocket', label: 'Foguete' }, { id: 'target', label: 'Meta' }, { id: 'wrench', label: 'Ferramenta' }, { id: 'shield', label: 'Escudo' }, { id: 'flask', label: 'Laboratório' }, { id: 'graduation-cap', label: 'Estudos' }, { id: 'paw', label: 'Pet' }];
 App.listIcon = v => (typeof v === 'string' && App.LIST_ICONS.some(x => x.id === v) ? v : null);
@@ -578,7 +579,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const CACHE_PREFIX = 'mt_cache_', OUTBOX_PREFIX = 'mt_outbox_';
   const REJECTED_KEY = 'mt_rejected', CONFLICTS_KEY = 'mt_conflicts', BRAKE_KEY = 'mt_reload_brake'; // v15 (P-02): never silently lose an edit
   const MAX_CONFLICTS = 50, PENDING_HINT_MS = 10000;
-  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], inboxView: null, listDefaults: null, weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal' };
+  const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], inboxView: null, listDefaults: null, weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal', autoSectionColors: true };
   const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
@@ -2370,6 +2371,17 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const heightOf = (secs, id) => { let h = 0; secs.forEach(x => { if (x.parentId === id) h = Math.max(h, 1 + heightOf(secs, x.id)); }); return h; };
   /** pre-order index right after the block (section + descendants) of `id` */
   const blockEnd = (secs, id) => { const i = secs.findIndex(x => x.id === id); if (i < 0) return secs.length; let j = i + 1; while (j < secs.length && subIds(secs, id).includes(secs[j].id)) j++; return j; };
+  /** v19: automatic colour for a new section. Least-used colour among App.SECTION_COLORS (archived sections not counted; ties by palette order);
+      prefers one that is neither the parent's colour nor the colour of the sibling right above (`prevSib`); falls back to the least-used one. */
+  const pickColor = (secs, parentId, prevSib) => {
+    const pal = App.SECTION_COLORS, use = new Map(pal.map(c => [c, 0]));
+    secs.forEach(x => { if (!x.archived && use.has(x.color)) use.set(x.color, use.get(x.color) + 1); });
+    const min = Math.min(...use.values()), cands = pal.filter(c => use.get(c) === min);
+    const par = parentId ? secs.find(x => x.id === parentId) : null;
+    const bad = new Set([par && par.color, prevSib && prevSib.color].filter(Boolean));
+    const pref = cands.filter(c => !bad.has(c));
+    return (pref.length ? pref : cands)[0];
+  };
   Object.assign(L, {
     MAX_SECTION_LEVELS: MAX_SEC_LEVELS,
     /** sections of a list in tree pre-order: [{id,name,collapsed,order,parentId,depth}] (missing field = []) */
@@ -2392,10 +2404,31 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const par = parentId ? cur.find(x => x.id === parentId) : null;
       if (parentId && (!par || par.depth + 1 >= MAX_SEC_LEVELS)) return null;
       const sec = { id: U.id('sec'), name: nm, collapsed: false, order: 0, parentId: par ? par.id : null };
+      if (S.settings().autoSectionColors !== false) sec.color = L.pickSectionColor(listId, sec.parentId);
       const at = par ? blockEnd(cur, par.id) : cur.length;
       cur.splice(at, 0, sec);
       const saved = saveSecs(listId, cur);
       return Object.assign({}, saved.find(x => x.id === sec.id));
+    },
+    /** v19: colour a new section would get under `parentId` (null = root), see pickColor. Does not change anything */
+    pickSectionColor(listId, parentId) {
+      const secs = L.sections(listId), pid = parentId || null;
+      const sibs = secs.filter(x => (x.parentId || null) === pid);
+      return pickColor(secs, pid, sibs.length ? sibs[sibs.length - 1] : null);
+    },
+    /** v19: gives a colour to every section of the list that has none (pre-order, same rule as pickSectionColor, counting the colours given in this pass). Saves once. Returns how many were coloured (0 for unknown list) */
+    colorizeSections(listId) {
+      if (!hasList(listId)) return 0;
+      const cur = L.sections(listId);
+      let n = 0;
+      cur.forEach((s, i) => {
+        if (s.color) return;
+        const pid = s.parentId || null, prev = cur.slice(0, i).filter(x => (x.parentId || null) === pid).pop() || null;
+        s.color = pickColor(cur, pid, prev);
+        n++;
+      });
+      if (n) saveSecs(listId, cur);
+      return n;
     },
     renameSection(listId, secId, name) {
       const nm = cleanName(name), cur = L.sections(listId), s = cur.find(x => x.id === secId);
@@ -4771,6 +4804,7 @@ const listItems = id => {
   return [
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameList) ui.renameList(id); } },
     { label: 'Adicionar seção', icon: 'plus', onClick() { if (ui.addSectionInline) ui.addSectionInline(id); } },
+    { label: 'Colorir seções sem cor', icon: 'dot', disabled: !App.lists.sections(id).some(s => !s.color), onClick() { const n = App.lists.colorizeSections(id); ui.toast(n ? n + (n === 1 ? ' seção colorida' : ' seções coloridas') : 'Todas as seções já têm cor'); } },
     { label: 'Editar lista (cor e ícone)…', icon: 'list', onClick() { if (ui.editList) ui.editList(id); } },
     { sep: true },
     { label: 'Mover para cima', icon: 'chevron-down', iconCls: 'up', disabled: !listCanMove(id, -1), onClick() { App.lists.reorder(id, -1); } },
@@ -18036,6 +18070,11 @@ const paintTheme = () => {
   const cur = window.mtGetTheme ? window.mtGetTheme() : 'system';
   THEMES.forEach(([v]) => { const b = themeBtns[v]; if (b) b.setAttribute('aria-pressed', String(v === cur)); });
 };
+let autoColorEl = null;
+const paintAutoColor = () => {
+  if (!autoColorEl || document.activeElement === autoColorEl) return;
+  autoColorEl.checked = S.settings().autoSectionColors !== false;
+};
 const appearanceCard = () => {
   const c = card('aparencia', 'Aparência'), label = mk('div', 'stg-acc-label', 'Tema', { id: 'stg-theme-label' });
   const group = mk('div', 'stg-seg', null, { role: 'group', 'aria-labelledby': 'stg-theme-label' });
@@ -18046,6 +18085,14 @@ const appearanceCard = () => {
     group.appendChild(b);
   });
   c.append(label, group);
+  // v19: cor automática para seções novas (settings.autoSectionColors, padrão true; mesmo padrão do stg-check do Foco)
+  autoColorEl = mk('input', null, null, { type: 'checkbox', id: 'stg-autocolor' });
+  autoColorEl.addEventListener('change', () => { S.patch('settings', { autoSectionColors: !!autoColorEl.checked }); });
+  const acChk = mk('label', 'stg-check');
+  acChk.append(autoColorEl, 'Cor automática nas novas seções');
+  const acHelp = mk('p', 'stg-empty', 'Cada seção nova recebe uma cor diferente; você pode trocar depois.');
+  acHelp.style.marginTop = '6px';
+  c.append(acChk, acHelp);
   if (App.ui.pzControls) { // v15: padrão de todas as listas
     const box = mk('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:18px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)';
     const h3 = mk('h3', null, 'Listas e seções (padrão)'); h3.style.cssText = 'font-size:15px;margin:0';
@@ -18188,6 +18235,7 @@ function render() {
   paintFocus();
   paintPlanner();
   paintTheme();
+  paintAutoColor();
   paintSound();
   paintWeekStart();
   const u = App.auth && App.auth.user;
