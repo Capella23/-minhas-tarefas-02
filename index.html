@@ -1934,7 +1934,8 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const n = {
         id: U.id('n'), kind: 'note', title: f.title || '', body: f.body || '',
         listId: parent ? parent.listId : (f.listId || 'inbox'), parentId: parent ? parent.id : null,
-        collapsed: !!f.collapsed, order: f.order != null ? f.order : now, deleted: false, deletedAt: null, trashRoot: null, createdAt: now
+        collapsed: !!f.collapsed, order: f.order != null ? f.order : now, deleted: false, deletedAt: null, trashRoot: null, createdAt: now,
+        sectionId: !parent && typeof f.sectionId === 'string' && f.sectionId ? f.sectionId : null // v19: only top-level notes belong to a section
       };
       return S.put(n);
     },
@@ -1944,6 +1945,19 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       return S.patch(id, Object.assign({}, fields), opts);
     },
     topLevel: listId => S.notes().filter(n => !n.deleted && n.listId === listId && isTopNote(n)).sort(byOrder),
+    /** v19: top-level note of a list into a section (null = no section). Refuses (null) a dead/child note or a section that is not in the note's list */
+    setSection(noteId, sectionId) {
+      const cur = S.get(noteId);
+      if (!live(cur) || !isTopNote(cur)) return null;
+      const next = sectionId || null;
+      if (next && !App.lists.sections(cur.listId).some(x => x.id === next)) return null;
+      return S.patch(noteId, { sectionId: next });
+    },
+    /** v19: live top-level notes of a list that sit in section `secId` (null = no section, incl. a sectionId that is no longer a section of the list), in topLevel order */
+    inSection(listId, secId) {
+      const valid = new Set(App.lists.sections(listId).map(x => x.id)), want = secId || null;
+      return N.topLevel(listId).filter(n => (n.sectionId && valid.has(n.sectionId) ? n.sectionId : null) === want);
+    },
     children(noteId, listId) {
       if (!noteId) {
         return {
@@ -1981,8 +1995,10 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       }
       if (listId !== 'inbox' && !S.get(listId)) return false;
       const sub = subtree(noteId, false);
-      const out = S.patch(noteId, { parentId, listId, order: Date.now() });
-      sub.notes.forEach(n => { if (n.listId !== listId) S.patch(n.id, { listId }); });
+      const f = { parentId, listId, order: Date.now() };
+      if (listId !== cur.listId) f.sectionId = null; // v19: a section belongs to its list only
+      const out = S.patch(noteId, f);
+      sub.notes.forEach(n => { if (n.listId !== listId) S.patch(n.id, { listId, sectionId: null }); });
       sub.tasks.forEach(t => { if (t.listId !== listId) S.patch(t.id, { listId }); });
       return out;
     },
@@ -2446,17 +2462,19 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       saveSecs(listId, cur);
       return Object.assign({}, s);
     },
-    /** delete a section; its tasks (any state) and its sub-sections go up to the parent section (or root / "Sem seção"). Returns {section, index, taskIds, childIds} (for undo) or null */
+    /** delete a section; its tasks (any state), its top-level notes (v19) and its sub-sections go up to the parent section (or root / "Sem seção"). Returns {section, index, taskIds, childIds, noteIds} (for undo) or null */
     removeSection(listId, secId) {
       const cur = L.sections(listId), i = cur.findIndex(x => x.id === secId);
       if (i < 0) return null;
-      const section = cur[i], up = section.parentId || null;
-      const taskIds = S.tasks().filter(t => t.listId === (isInbox(listId) ? 'inbox' : listId) && t.sectionId === secId).map(t => t.id);
+      const section = cur[i], up = section.parentId || null, lid = isInbox(listId) ? 'inbox' : listId;
+      const taskIds = S.tasks().filter(t => t.listId === lid && t.sectionId === secId).map(t => t.id);
+      const noteIds = S.notes().filter(n => n.listId === lid && n.sectionId === secId && !(n.parentId && S.get(n.parentId) && S.get(n.parentId).kind === 'note' && !S.get(n.parentId).deleted)).map(n => n.id);
       const childIds = cur.filter(x => x.parentId === secId).map(x => x.id);
       const next = cur.filter(x => x.id !== secId).map(x => x.parentId === secId ? Object.assign({}, x, { parentId: up }) : x);
       saveSecs(listId, next);
       taskIds.forEach(id => S.patch(id, { sectionId: up }));
-      return { section, index: i, taskIds, childIds };
+      noteIds.forEach(id => S.patch(id, { sectionId: up }));
+      return { section, index: i, taskIds, childIds, noteIds };
     },
     /** v15: set look/state of a section: {color, icon, pinned, archived} (null/false clears). Archiving unpins. Returns the section or null */
     setSectionProps(listId, secId, fields) {
@@ -2511,6 +2529,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       cur.splice(Math.min(info.index, cur.length), 0, sec);
       saveSecs(listId, cur);
       (info.taskIds || []).forEach(id => { if (S.get(id)) S.patch(id, { sectionId: info.section.id }); });
+      (info.noteIds || []).forEach(id => { if (S.get(id)) S.patch(id, { sectionId: info.section.id }); });
       return info.section;
     },
     /** move a section by `delta` positions among its SIBLINGS (-1 up, +1 down; clamped), its sub-sections travel with it. Returns the new order or null */
@@ -4704,6 +4723,21 @@ const taskItems = (id, panel) => {
   ]);
 };
 
+/** v19: "Mover para seção" for a top-level note whose list has sections (empty array otherwise). Sections marked archived are left out */
+const noteSectionItems = n => {
+  const L = App.lists;
+  if (!L || !L.sections || !App.notes.setSection) return [];
+  const par = n.parentId ? S.get(n.parentId) : null;
+  if (par && par.kind === 'note' && !par.deleted) return []; // child notes do not take a section
+  const secs = L.sections(n.listId);
+  if (!secs.length) return [];
+  const cur = n.sectionId && secs.some(x => x.id === n.sectionId) ? n.sectionId : null;
+  const pick = (sid, name) => ({ label: name, icon: 'folder', active: cur === sid, onClick() {
+    App.notes.setSection(n.id, sid); ui.toast('Nota movida para “' + name + '”'); } });
+  const sub = [pick(null, 'Sem seção')].concat(secs.filter(x => !x.archived).map(x => pick(x.id, '  '.repeat(x.depth) + x.name)));
+  return [{ label: 'Mover para seção', icon: 'folder', submenu: sub }];
+};
+
 const noteItems = id => {
   const n = S.get(id);
   if (!n || n.kind !== 'note') return null;
@@ -4729,6 +4763,7 @@ const noteItems = id => {
       if (c) (ui.selectNote ? ui.selectNote(c.id) : ui.openNote(c.id));
     } },
     { label: 'Mover para…', icon: 'folder', onClick() { if (ui.moveNoteDialog) ui.moveNoteDialog(id); } },
+    ...noteSectionItems(n),
     { sep: true },
     { label: 'Excluir', icon: 'trash', danger: true, onClick() {
       const d = App.notes.count(id), inside = d.tasks + d.notes;
@@ -4840,13 +4875,15 @@ const sectionItems = (listId, secId) => {
   const secs = L.sections(listId), me = secs.find(x => x.id === secId);
   if (secId && !me) return null;
   const add = { label: 'Adicionar tarefa', icon: 'plus', onClick() { if (ui.addTaskInSection) ui.addTaskInSection(listId, secId || null); } };
-  if (!secId) return [add];
+  const addNote = { label: 'Adicionar nota', icon: 'note', onClick() { if (ui.addNoteInSection) ui.addNoteInSection(listId, secId || null); } };
+  if (!secId) return [add, addNote];
   const sib = secs.filter(x => (x.parentId || null) === (me.parentId || null)), i = sib.findIndex(x => x.id === secId);
   const sub = L.sectionSubtree(listId, secId);
   const maxSub = secs.filter(y => sub.includes(y.id)).reduce((m, y) => Math.max(m, y.depth), 0) - me.depth;
   const targets = secs.filter(x => !sub.includes(x.id) && x.id !== me.parentId && x.depth + 1 + maxSub < L.MAX_SECTION_LEVELS);
   const items = [
     add,
+    addNote,
     { label: 'Adicionar subseção', icon: 'plus', disabled: me.depth + 1 >= L.MAX_SECTION_LEVELS, onClick() { if (ui.addSectionInline) ui.addSectionInline(listId, secId); } },
     { label: 'Renomear', icon: 'edit', onClick() { if (ui.renameSectionInline) ui.renameSectionInline(listId, secId); } },
     { label: 'Configurar seção…', icon: 'sliders', onClick() { ui.pzConfigSection(listId, secId); } },
@@ -9392,6 +9429,15 @@ const SMART_MSG = 'Subtarefas só podem ser criadas na Caixa de entrada e em lis
 ui.addSubtaskInline = id => ui.addChildTask(id);
 ui.addSectionInline = (listId, parentId) => { if (!listId) return; if (curListId() !== listId) ui.navigate(listHash(listId)); const par = parentId && L.sections(listId).find(x => x.id === parentId); if (par) L.expandSection(listId, par.id); openInl({ type: 'newsec', parentId: par && par.depth + 1 < L.MAX_SECTION_LEVELS ? par.id : null }); };
 ui.addTaskInSection = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); if (secId) L.expandSection(listId, secId); openInl({ type: 'task', secId: secId || null }); };
+/* v19: new top-level note inside a section (null = no section); expands the section and its ancestors so the note shows, then opens it */
+ui.addNoteInSection = (listId, secId) => {
+  if (!listId) return null;
+  if (curListId() !== listId) ui.navigate(listHash(listId));
+  if (secId) L.expandSection(listId, secId);
+  const c = App.notes.create({ title: 'Nova nota', listId, sectionId: secId || null });
+  if (c) (ui.selectNote ? ui.selectNote(c.id) : ui.openNote(c.id));
+  return c;
+};
 ui.renameSectionInline = (listId, secId) => { if (curListId() !== listId) ui.navigate(listHash(listId)); openInl({ type: 'rename', secId }); };
 const L = App.lists;
 
@@ -9996,6 +10042,7 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
   const collapsed = sec ? !!sec.collapsed : !!coll[key];
   const mine = undone.filter(t => (secIdOf(t, secs) || '') === id);
   mine.sort(mode === 'manual' ? byOrder : (a, b) => 0); // auto: keep T.filter order (due/time/priority/order)
+  const secNotes = sec ? App.notes.inSection(lid, id) : []; // v19: top-level notes that live in this section
   const myDone = !isColl('done') ? done.filter(t => (secIdOf(t, secs) || '') === id) : [];
   const subs = sec ? new Set(L.sectionSubtree(lid, id)) : null;
   // v8: count includes every sub-section, also when collapsed. v9: ... and every open sub-task below the rows (as TickTick: "PO 12")
@@ -10028,12 +10075,13 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
     const kidsSec = sec ? secs.filter(x => x.parentId === id && !x.archived) : [];
     const rows = h('div', 'sec-rows', null, { role: 'tree', 'data-sec': id });
     const handle = true;
+    if (secNotes.length) appendTree(rows, secNotes, 0);
     mine.forEach(t => appendAll(rows, treeRows(t, 0, { handle, secRow: true })));
     myDone.forEach(t => appendAll(rows, treeRows(t, 0, { showDone: true })));
     if (inl && inl.type === 'task' && (inl.secId || '') === id) {
       rows.append(h('div', 'sec-inl', [ico('plus'), inlInput({ ph: 'Nova tarefa em ' + label, label: 'Nova tarefa em ' + label, keep: true, onSubmit: v => { createFromText(v, lid, id || null); } })]));
     }
-    if (!mine.length && !myDone.length && !kidsSec.length && !(inl && inl.type === 'task' && (inl.secId || '') === id) && !(inl && inl.type === 'newsec' && inl.parentId === id)) rows.append(h('div', 'sec-empty', sec ? 'Sem tarefas. Arraste uma tarefa para cá.' : 'Nenhuma tarefa sem seção.'));
+    if (!mine.length && !myDone.length && !kidsSec.length && !secNotes.length && !(inl && inl.type === 'task' && (inl.secId || '') === id) && !(inl && inl.type === 'newsec' && inl.parentId === id)) rows.append(h('div', 'sec-empty', sec ? 'Sem tarefas. Arraste uma tarefa para cá.' : 'Nenhuma tarefa sem seção.'));
     el.append(rows);
     kidsSec.forEach(k => el.append(buildSectionGroup(lid, k, secs, undone, done, mode)));
     if (sec && inl && inl.type === 'newsec' && inl.parentId === id) el.append(newSecInput(lid));
@@ -10205,7 +10253,10 @@ function buildContent(tasks, q) {
   const trFn = treeRoute ? (t => treeRows(t, 0)) : (t => treeRows(t, 0, FLAT_ROOT)); // v9.2: smart views draw trees too
   const roots = treeRoute ? tasks : flatRoots(tasks);
   const undone = roots.filter(t => !t.done), done = roots.filter(t => t.done); // v9.1: completed = out of the list
-  const lid = routeListId(), top = lid ? App.notes.topLevel(lid) : [];
+  const manualList = !q && (r.listId || r.smart === 'inbox') ? (r.listId || 'inbox') : null;
+  // v19: in the sectioned view the Notas block keeps only the notes outside any section; each section draws its own notes
+  const secView = !!manualList && pzGroup(manualList) === 'secao' && hasSections(manualList);
+  const lid = routeListId(), top = lid ? (secView ? App.notes.inSection(lid, null) : App.notes.topLevel(lid)) : [];
   const hdrList = curListId();
   if (hdrList) frag.append(buildListHeader(hdrList, (T.counts()[hdrList] || 0), done.length));
   if (top.length) {
@@ -10214,7 +10265,6 @@ function buildContent(tasks, q) {
   if (!undone.length && !top.length && !(lid && hasSections(lid))) {
     frag.append(emptyMsg(lid && !done.length ? 'Lista vazia. Adicione uma tarefa ou uma nota.' : r.listId ? 'Esta lista está vazia.' : r.filterId ? 'Nenhuma tarefa corresponde a este filtro.' : r.tag ? 'Nenhuma tarefa com esta etiqueta.' : (EMPTY[r.smart] || EMPTY.all), !!done.length));
   }
-  const manualList = !q && (r.listId || r.smart === 'inbox') ? (r.listId || 'inbox') : null;
   if (manualList && pzGroup(manualList) !== 'secao') { pzGrouped(frag, manualList, undone, done); return frag; }
   if (manualList && hasSections(manualList)) {
     buildSections(frag, manualList, undone, done);
