@@ -939,6 +939,14 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     }
     return rows;
   };
+  /* v19: one-time, after a server load: sections that existed before the automatic colours get one (Settings.sectionColorsV19 marks it done, synced to every device).
+     Skipped while autoSectionColors is off; manual colours are never changed. */
+  const migrateSectionColors = () => {
+    const st = S.settings(), L = App.lists;
+    if (st.sectionColorsV19 || st.autoSectionColors === false || !L || !L.colorizeSections) return;
+    try { L.colorizeSections('inbox'); S.lists().forEach(l => L.colorizeSections(l.id)); S.patch('settings', { sectionColorsV19: true }); }
+    catch (e) { console.warn('section colour migration failed:', msgOf(e)); }
+  };
   const reload = async () => {
     if (!uid || !client || reloading) return;
     if (offlineNow()) { if (S.mode === 'loading') { S.mode = 'cloud'; notify(); notifyStatus(); } return; } // offline first run: open empty / from cache
@@ -976,6 +984,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       });
       saveOutbox();
       S.mode = 'cloud'; touch(); migrateChecklist(); // v9.1/v9.3: checklist -> child tasks, on every server load (after touch(): the kind cache must see the loaded items)
+      if (!braked) migrateSectionColors();
       saveCache(); notify();
       setNetErr(false);
       flush();
