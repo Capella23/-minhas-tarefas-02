@@ -22245,6 +22245,23 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-pi.now{background:color-mix(in srgb,var(--accent) 40%,var(--panel))}
 .pt-grp.sp .btn{min-width:40px;padding:0 8px}
 .pt-today{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);z-index:3;pointer-events:none}
+.pt-lbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.pt-lq{flex:1 1 220px;width:auto;min-width:0;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.pt-lyear{flex:none;width:auto;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:600}
+.pt-lchips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.pt-lchip{min-height:30px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pt-lchip.on{background:color-mix(in srgb,var(--c,var(--accent)) 16%,transparent);border-color:color-mix(in srgb,var(--c,var(--accent)) 50%,transparent);color:var(--ink)}
+.pt-lmh{margin:14px 4px 4px;font-size:12.5px;font-weight:700;color:var(--mute);text-transform:capitalize}
+.pt-lrow{display:grid;grid-template-columns:110px 84px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px 6px 12px;margin-bottom:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px}
+.pt-lrow.past{opacity:.6}
+.pt-ld{color:var(--mute);font-size:13px;white-space:nowrap}
+.pt-lt{justify-self:start;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink)}
+.pt-lmain{display:flex;flex-direction:column;min-width:0}
+.pt-ltitle{border:0;background:none;padding:0;text-align:left;font:inherit;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline}
+.pt-lmain small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-lcnt{margin:8px 4px 0;font-size:12.5px;color:var(--mute)}
+@media (max-width:759px){.pt-lrow{grid-template-columns:minmax(0,1fr) auto auto;row-gap:0}.pt-ld{grid-column:1}.pt-lt{grid-column:2}.pt-lrow>.btn{grid-column:3;grid-row:1;justify-self:end;min-height:32px;padding:0 8px}.pt-lmain{grid-column:1 / 4;grid-row:2}.pt-lq{flex-basis:100%;font-size:16px}.pt-lbar>.btn{flex:1 1 auto}.pt-lyear{flex:1 1 auto}}
 .pt-hol{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--k-bad) 6%,transparent);pointer-events:none;z-index:1}
 .pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--c) 55%,transparent);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
 .pt-mk:focus-visible,.pt-hbtn:focus-visible,.pt-bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -22711,6 +22728,7 @@ function tools(redraw) {
   const spNav = S_.zoom === 'sprint' ? [K.btn('', { icon: 'chevron-left', fk: 'sp-prev', attrs: { 'aria-label': 'Sprint anterior', title: 'Sprint anterior' }, onClick: () => goSprint(-1) }), K.btn('', { icon: 'chevron-right', fk: 'sp-next', attrs: { 'aria-label': 'Próxima sprint', title: 'Próxima sprint' }, onClick: () => goSprint(1) })] : [];
   if (spNav.length) { g3.classList.add('sp'); g3.append(...spNav); }
   const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => openPIForm(P.currentPI() || P.pis().find(p => p.s > todayS()) || null) })]);
+  bt.prepend(K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } }));
   if (MOB()) bt.prepend(K.btn('Ver agenda', { icon: 'calendar', fk: 'ver-agenda', onClick: () => { chartMode = false; ui.render(); } }));
   bar.append(...[g1, g2, h('span', 'pt-sp'), g3, bt]);
   return bar;
@@ -22743,7 +22761,7 @@ function timeView(el) {
     // hoje fica a 1/4 da área do tempo (a coluna do nome não conta)
     const area = Math.max(0, sc.clientWidth - LW());
     const sp = S_.zoom === 'sprint' ? P.sprints(today, today)[0] : null;
-    sc.scrollLeft = sp ? Math.max(0, xOf(ax, sp.s)) : Math.max(0, xOf(ax, today) + ax.dw / 2 - area / 4);
+    sc.scrollLeft = scrollDay ? Math.max(0, xOf(ax, scrollDay) + ax.dw / 2 - area / 4) : sp ? Math.max(0, xOf(ax, sp.s)) : Math.max(0, xOf(ax, today) + ax.dw / 2 - area / 4); scrollDay = null;
     hasOpened = true; scrollToToday = false;
   }
   if (!sc.dataset.piSync) { sc.dataset.piSync = '1'; sc.addEventListener('scroll', () => syncPiLabels(sc), { passive: true }); }
@@ -23113,7 +23131,8 @@ function piTab(el) {
 }
 
 /* ----------------------------------------------------------- celular: agenda (ou gráfico com rolagem) */
-let chartMode = false;
+let chartMode = false, listMode = store.get('mt-prod-time-view', '') === 'list', scrollDay = null;
+const setList = v => { listMode = v; store.set('mt-prod-time-view', v ? 'list' : ''); };
 const dateKey = s => s;
 /** itens datados de uma janela, pelo filtro Mostrar: [{date, kind, title, sub, color, open}] */
 function agendaItems(s, e) {
@@ -23163,7 +23182,7 @@ function agendaView(el) {
   const wrap = h('div', 'pt-root pt-agenda-root', null, {});
   const tools = h('div', 'pt-mtools', [
     h('div', 'pt-mtrow', [K.seg(SHOW.map(([id, label]) => ({ id, label })), S_.show, v => { set('show', v); ui.render(); }, 'Mostrar'),
-      K.btn('Ver gráfico', { icon: 'chart', fk: 'ver-grafico', onClick: () => { chartMode = true; ui.render(); } })]),
+      K.btn('Ver gráfico', { icon: 'chart', fk: 'ver-grafico', onClick: () => { chartMode = true; ui.render(); } }), K.btn('Lista', { icon: 'list', fk: 'ver-lista', onClick: () => { setList(true); ui.render(); } })]),
     h('div', 'pt-mtrow', [K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add-m', onClick: () => openAdd() })])]);
   const list = h('div', 'pt-agenda', null, { role: 'list' });
   if (!cur.length) list.append(h('p', 'pi-empty', 'Nenhum PI atual ou futuro. Crie o próximo PI na aba PIs.'));
@@ -23176,9 +23195,59 @@ function agendaView(el) {
   K.redraw(el, () => wrap, true);
 }
 
+/* ----------------------------------------------------------- v22: lista de marcos, feriados, eventos e períodos */
+const LK = { marco: ['Marco', 'var(--accent)'], feriado: ['Feriado', 'var(--k-bad)'], evento: ['Evento', 'var(--k-ok)'], periodo: ['Período', 'var(--k-warn)'] };
+const LST = { q: '', year: String(new Date().getFullYear()), types: new Set(['marco', 'feriado', 'evento', 'periodo']), fut: false };
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** tudo o que tem data e não é barra de US: [{date, end, type, title, sub, color, open, usId?}] */
+function listItems(y0, y1) {
+  const out = [], inY = d => d && d.slice(0, 4) >= y0 && d.slice(0, 4) <= y1;
+  P.marks().forEach(m => {
+    if (m.type === 'feriado') return;
+    const k = m.type === 'periodo' ? 'periodo' : 'marco';
+    if (inY(m.s) || inY(m.e)) out.push({ date: m.s, end: m.e && m.e !== m.s ? m.e : null, type: k, title: m.title, sub: m.note || '', color: cssC(m.color) || LK[k][1], open: () => openMark(m.id) });
+  });
+  P.holidays(y0 + '-01-01', y1 + '-12-31').forEach(x => out.push({ date: x.date, end: null, type: 'feriado', title: x.name, sub: x.kind === 'local' ? 'local' : x.kind === 'facultativo' ? 'facultativo' : x.kind === 'estadual' ? 'estadual' : 'nacional', color: LK.feriado[1], open: null }));
+  usList().forEach(u => (u.events || []).forEach(ev => { if (ev.type === 'evento' && inY(ev.date)) out.push({ date: ev.date, end: null, type: 'evento', title: ev.text, sub: (u.code || 'US') + ' · ' + (u.title || ''), color: LK.evento[1], open: () => ui.navigate(ui.hashFor({ view: 'product', usId: u.id })) }); }));
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+function listView(el) {
+  const today = todayS(), cy = +today.slice(0, 4);
+  const ys = new Set([cy, cy + 1]); P.marks().forEach(m => { ys.add(+m.s.slice(0, 4)); if (m.e) ys.add(+m.e.slice(0, 4)); }); usList().forEach(u => (u.events || []).forEach(ev => { if (ev.date) ys.add(+ev.date.slice(0, 4)); }));
+  const years = Array.from(ys).sort(), all = LST.year === 'todos';
+  if (!all && !years.includes(+LST.year)) LST.year = String(cy);
+  const items = listItems(all ? String(years[0]) : LST.year, all ? String(years[years.length - 1]) : LST.year);
+  const count = {}; items.forEach(i => { count[i.type] = (count[i.type] || 0) + 1; });
+  const q = norm(LST.q), shown = items.filter(i => LST.types.has(i.type) && (!LST.fut || (i.end || i.date) >= today) && (!q || norm(i.title + ' ' + i.sub + ' ' + LK[i.type][0] + ' ' + fmtDL(i.date)).includes(q)));
+  const inp = h('input', 'pt-lq', null, { type: 'search', placeholder: 'Pesquisar marco, feriado, evento…', value: LST.q, 'aria-label': 'Pesquisar na lista', autocomplete: 'off' });
+  inp.addEventListener('input', () => { LST.q = inp.value; const pos = inp.selectionStart; listView(el); const n = el.querySelector('.pt-lq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+  const sel = h('select', 'pt-lyear', [h('option', '', 'Todos os anos', { value: 'todos' })].concat(years.map(y => h('option', '', String(y), { value: String(y) }))), { 'aria-label': 'Ano' }); sel.value = all ? 'todos' : LST.year;
+  sel.addEventListener('change', () => { LST.year = sel.value; listView(el); });
+  const top = h('div', 'pt-lbar', [K.btn('Ver gráfico', { icon: 'chart', fk: 'lista-grafico', onClick: () => { setList(false); chartMode = true; ui.render(); } }), inp, sel, K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add-l', onClick: () => openAdd() })]);
+  const chips = h('div', 'pt-lchips', Object.keys(LK).map(k => { const on = LST.types.has(k), b = h('button', 'pt-lchip' + (on ? ' on' : ''), LK[k][0] + (k === 'periodo' ? 's' : k === 'feriado' || k === 'marco' ? 's' : 's') + ' ' + (count[k] || 0), { type: 'button', 'aria-pressed': String(on), 'data-lt': k, onclick: () => { if (LST.types.has(k)) LST.types.delete(k); else LST.types.add(k); listView(el); } }); b.style.setProperty('--c', LK[k][1]); return b; })
+    .concat([h('button', 'pt-lchip' + (LST.fut ? ' on' : ''), 'Só futuros', { type: 'button', 'aria-pressed': String(LST.fut), 'data-lt': 'fut', onclick: () => { LST.fut = !LST.fut; listView(el); } })]));
+  const body = h('div', 'pt-llist', null, { role: 'list' });
+  let cur = '';
+  shown.forEach(i => {
+    const mk = i.date.slice(0, 7);
+    if (mk !== cur) { cur = mk; const d = U.parseDate(i.date); body.append(h('div', 'pt-lmh', MESES[d.getMonth()] + ' ' + d.getFullYear())); }
+    const past = (i.end || i.date) < today, d = U.parseDate(i.date);
+    const when = h('span', 'pt-ld', i.end ? fmtD(i.date) + ' a ' + fmtD(i.end) : fmtD(i.date) + (i.date === today ? ' · hoje' : ''));
+    const tag = h('span', 'pt-lt', LK[i.type][0]); tag.style.setProperty('--c', i.color);
+    const title = i.open ? h('button', 'pt-ltitle', i.title, { type: 'button', onclick: i.open }) : h('span', 'pt-ltitle', i.title);
+    const go = K.btn('', { icon: 'chart', kind: 'ghost', fk: 'go-' + i.type + i.date, attrs: { 'aria-label': 'Ver no gráfico', title: 'Ver no gráfico' }, onClick: () => { scrollDay = i.date; setList(false); if (MOB()) chartMode = true; ui.render(); } });
+    body.append(h('div', 'pt-lrow' + (past ? ' past' : ''), [when, tag, h('span', 'pt-lmain', [title, i.sub ? h('small', '', i.sub) : null]), go], { role: 'listitem', 'data-lk': i.type }));
+  });
+  if (!shown.length) body.append(h('p', 'pi-empty', items.length ? 'Nada encontrado com esse filtro.' : 'Nada datado neste período.'));
+  const root = h('div', 'pt-root pt-listroot', [top, chips, body, h('div', 'pt-lcnt', plural(shown.length, 'item', 'itens'), { 'aria-live': 'polite' })]);
+  K.redraw(el, () => root, true);
+}
+
 /* ----------------------------------------------------------- entrada: as duas abas */
 function timeRender(el) {
   rootEl = el;
+  if (listMode) return listView(el);
   if (MOB() && !chartMode) return agendaView(el);
   timeView(el); // no celular, o gráfico rola para o lado dentro da própria caixa
 }
