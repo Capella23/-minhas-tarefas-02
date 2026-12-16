@@ -10274,7 +10274,7 @@ function rowFor(t, depth, opts) {
       const state = !t.done && T.overdue(t) ? ' over' : (!t.done && t.due === today ? ' today' : '');
       m('m-due' + state, U.dueLabel(t.due, t.time));
     }
-    if (t.pt === 'us' || t.pt === 'feature') m('m-pt', [t.pt === 'us' ? ico('file-text') : App.kit.featMark(t), t.pt === 'us' ? (t.code || 'US') + ' · ' + App.product.stage(App.product.stageOf(t)).label : 'Feature'], t.pt === 'us' ? 'User story' : 'Feature'); // v21
+    if (t.pt === 'us' || t.pt === 'feature') m('m-pt', [t.pt === 'us' ? (() => { const f = App.product.featureOf(t); return f && App.product.featIcon(f) ? App.kit.featMark(f) : ico('file-text'); })() : App.kit.featMark(t), t.pt === 'us' ? (t.code || 'US') + ' · ' + App.product.stage(App.product.stageOf(t)).label : 'Feature'], t.pt === 'us' ? 'User story' : 'Feature'); // v21
     if (t.pt === 'us' && !T.parentOf(t)) { const f = App.product.featureOf(t); if (f) m('m-usf', [App.kit.featMark(f), h('span', '', f.title)], 'Feature: ' + f.title); } // v22: fora da árvore da feature, mostra o nome dela
     if (t.waiting && App.waiting) { const due = !t.done && App.waiting.isDue(t); m('m-wait' + (due ? ' over' : ''), [ico('hourglass'), App.waiting.name(t)], 'Aguardando ' + App.waiting.name(t) + (due ? ': cobrar hoje' : '')); }
     if (t.repeat) m('', ico('repeat'), 'Repete');
