@@ -1813,6 +1813,13 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         if (t.deleted || t.done || !t.due) return;
         T.reminderTimes(t).forEach(r => { if (r.at <= now && r.at > now - win) out.push({ task: t, minutes: r.minutes, at: r.at, key: t.id + '@' + t.due + '#r' + r.minutes }); });
       });
+      // v22: a cobrança do Aguardando avisa no dia (hora da cobrança, padrão 09:00); fica 7 dias na fila
+      S.tasks().forEach(t => {
+        const w = t.waiting;
+        if (t.deleted || t.done || !w || !w.chase) return;
+        const at = stampLocal(w.chase, w.time || '09:00');
+        if (at <= now && at > now - 7 * 864e5) out.push({ task: t, minutes: 0, at, chase: true, key: t.id + '@chase' + w.chase + '#w' });
+      });
       return out.sort((a, b) => a.at - b.at);
     },
     /** tasks matching a Filter item's rules (AND across rules, OR inside lists/tags/priorities); same sort as filter() */
@@ -4794,13 +4801,21 @@ const loadSeen = () => {
 };
 const saveSeen = () => ls.set(SEEN_KEY, JSON.stringify(Array.from(loadSeen()).slice(-300)));
 // the key also holds the time, so changing a task's time brings its reminder back
-const trKey = r => r.key + '~' + (r.task.time || '');
+const trKey = r => r.key + '~' + (r.chase ? (r.task.waiting && r.task.waiting.time) || '' : r.task.time || '');
 const taskPending = () => {
   if (!App.tasks || !App.tasks.pendingReminders) return [];
   const seen = loadSeen();
   return App.tasks.pendingReminders(Date.now()).filter(r => !seen.has(trKey(r)));
 };
-const trLabel = r => U.dueLabel(r.task.due, r.task.time) + ' · ' + App.tasks.reminderLabel(r.minutes);
+const wname = r => (App.waiting && App.waiting.name(r.task)) || 'alguém';
+const trLabel = r => (r.chase ? 'Cobrança · ' + U.dueLabel(r.task.waiting.chase, r.task.waiting.time) : U.dueLabel(r.task.due, r.task.time) + ' · ' + App.tasks.reminderLabel(r.minutes));
+const trTitle = r => (r.chase ? 'Cobrar ' + wname(r) + ': ' : '') + (r.task.title || '(sem título)');
+/** botões da cobrança: Respondeu / Copiar cobrança / Cobrar de novo (ações do Aguardando) */
+const chaseBtns = (r, after) => {
+  const A = App.waitingUI && App.waitingUI.act; if (!A) return [];
+  const go = fn => () => { doDismiss(r); fn(r.task.id); if (after) after(); };
+  return [btn('Respondeu', 'primary', go(A.answer)), btn('Copiar cobrança', 'ghost', go(A.copy)), btn('Cobrar de novo', 'ghost', go(A.chase))];
+};
 const doDismiss = r => { loadSeen().add(trKey(r)); saveSeen(); setTimeout(check, 0); };
 const openTaskFrom = r => { App.ui.openTask(r.task.id); };
 
@@ -5040,13 +5055,13 @@ const addTaskBanner = r => {
   el.setAttribute('role', 'status');
   const ic = h('span', 'b-ic'); ic.innerHTML = U.icon('bell');
   const txt = h('div', 'b-txt');
-  txt.append(h('div', 'b-title', r.task.title || '(sem título)'), h('div', 'b-meta', 'Lembrete · ' + trLabel(r)));
+  txt.append(h('div', 'b-title', trTitle(r)), h('div', 'b-meta', (r.chase ? '' : 'Lembrete · ') + trLabel(r)));
   const act = h('div', 'b-act');
   const open = btn('Abrir', 'ghost', () => { dropBanner(key); doDismiss(r); openTaskFrom(r); });
   const ok = btn('Dispensar', 'ghost', () => { dropBanner(key); doDismiss(r); });
   const x = btn('', 'ghost icon', () => dropBanner(key));
   x.classList.add('icon'); x.setAttribute('aria-label', 'Fechar aviso'); x.innerHTML = U.icon('close');
-  act.append(open, ok, x);
+  if (r.chase) { ic.innerHTML = U.icon('hourglass'); act.append(...chaseBtns(r, () => dropBanner(key)), ok, x); } else act.append(open, ok, x);
   el.append(ic, txt, act);
   pushHint(el);
   host.appendChild(el);
@@ -5102,7 +5117,7 @@ const renderPanel = force => {
   const pend = lastPending, tpend = lastTaskPending, up = App.events.upcoming(14);
   const pk = new Set(pend.map(o => o.key.split('~')[0])); // extra alerts share the occurrence key (id@date)
   const upc = up.filter(o => !pk.has(o.key) && !((o.event.acks || {})[o.date] || {}).done);
-  const sig = JSON.stringify([pend.map(snoozeKey), tpend.map(r => [trKey(r), r.task.title]), upc.map(o => [o.key, o.event.title, o.time]), P.perm, P.subscribed, P.busy, P.note, P.ready, P.vapid === null]);
+  const sig = JSON.stringify([pend.map(snoozeKey), tpend.map(r => [trKey(r), r.task.title, r.chase ? wname(r) : '']), upc.map(o => [o.key, o.event.title, o.time]), P.perm, P.subscribed, P.busy, P.note, P.ready, P.vapid === null]);
   if (!force && sig === panelSig) return;
   panelSig = sig;
   const keepScroll = panel.scrollTop;
@@ -5137,12 +5152,14 @@ const renderPanel = force => {
     const top = h('div', 'r-top');
     const ic = h('span', 'r-ic'); ic.innerHTML = U.icon('bell');
     const txt = h('div', 'r-txt');
-    const t = h('button', 'r-title', r.task.title || '(sem título)'); t.type = 'button';
+    const t = h('button', 'r-title', trTitle(r)); t.type = 'button';
     t.addEventListener('click', () => { closePanel(); openTaskFrom(r); });
-    txt.append(t, h('div', 'r-meta', 'Lembrete · ' + trLabel(r)));
+    txt.append(t, h('div', 'r-meta', (r.chase ? '' : 'Lembrete · ') + trLabel(r)));
+    if (r.chase) ic.innerHTML = U.icon('hourglass');
     top.append(ic, txt);
     const act = h('div', 'r-act');
-    act.append(btn('Dispensar', 'primary', () => doDismiss(r)), btn('Abrir', 'ghost', () => { closePanel(); openTaskFrom(r); }));
+    if (r.chase) act.append(...chaseBtns(r), btn('Dispensar', 'ghost', () => doDismiss(r)));
+    else act.append(btn('Dispensar', 'primary', () => doDismiss(r)), btn('Abrir', 'ghost', () => { closePanel(); openTaskFrom(r); }));
     it.append(top, act);
     panel.appendChild(it);
   });
@@ -13372,6 +13389,7 @@ MOBILE.addEventListener ? MOBILE.addEventListener('change', sync) : MOBILE.addLi
 .cal-chip .cal-t{flex:none;font-size:11.5px;font-weight:700;color:var(--mute)}
 .cal-chip.done{opacity:.55}
 .cal-chip.late{box-shadow:inset 0 0 0 1.5px var(--danger)}
+.cal-wt .cal-ei,.cal-wt .ic{color:#f0a020}.cal-wt .cal-chk{display:grid;place-items:center;color:#f0a020;width:24px}.cal-wt .cal-chk .ic{width:16px;height:16px}
 .cal-chip.done .cal-ct{text-decoration:line-through}
 .cal-chip.dragging{opacity:.35}
 .cal-ghost{position:fixed;left:0;top:0;z-index:95;pointer-events:none;box-shadow:var(--shadow);background:var(--panel)}
@@ -13840,6 +13858,14 @@ const ecmp = (a, b) => ((TYPE_RANK[a.event.type] || 0) - (TYPE_RANK[b.event.type
 /** one pass: date -> {t: sorted tasks, e: sorted event occurrences} for the range [from, to] (data from App.dayEntries, shared with App.sched) */
 const dayMap = (from, to) => {
   const m = App.dayEntries(from, to);
+  if (App.waiting) { // v22: a cobrança do Aguardando aparece no dia (item virtual: não arrasta, não conclui)
+    App.store.tasks().forEach(t => {
+      const w = !t.deleted && !t.done ? App.waiting.of(t) : null;
+      if (!w || !w.chase || w.chase < from || w.chase > to) return;
+      let x = m.get(w.chase); if (!x) { x = { t: [], e: [] }; m.set(w.chase, x); }
+      x.t.push(Object.assign({}, t, { _chase: true, due: w.chase, time: null, done: false, title: 'Cobrar ' + App.waiting.name(t) + ': ' + (t.title || '') }));
+    });
+  }
   m.forEach(x => { x.t.sort(cmp); x.e.sort(ecmp); });
   return m;
 };
@@ -13855,6 +13881,8 @@ const isDone = o => !!(o.event.acks && o.event.acks[o.date] && o.event.acks[o.da
 
 /* ---------------- markup ---------------- */
 function chip(t) {
+  if (t._chase) return '<button type="button" class="cal-chip cal-wt' + (isLate(t) ? ' late' : '') + '" data-wid="' + esc(t.id) + '" data-ctx-kind="pwait" data-ctx-id="' + esc(t.id) + '" style="--pc:var(--k-warn,#f0a020)" title="' + esc(t.title) + '">' +
+    U.icon('hourglass', 'cal-ei') + '<span class="cal-ct">' + esc(t.title) + '</span></button>';
   const lc = t.listId && t.listId !== 'inbox' ? hex(App.tasks.listColor(t.listId)) : '';
   return '<button type="button" class="cal-chip' + (t.done ? ' done' : '') + (isLate(t) ? ' late' : '') + (lc ? ' tint' : '') + '" data-id="' + esc(t.id) +
     '" data-ctx-kind="task" data-ctx-id="' + esc(t.id) + '" style="--pc:' + pcol(t.priority) + (lc ? ';--lh:' + lc : '') + '" title="' + esc(t.title) + '">' +
@@ -13904,6 +13932,8 @@ function weekHTML(map) { // 7 columns on desktop; CSS turns it into a vertical a
 }
 
 function agendaRow(t) {
+  if (t._chase) return '<div class="cal-row cal-wt" data-ctx-kind="pwait" data-ctx-id="' + esc(t.id) + '" style="--pc:var(--k-warn,#f0a020)"><span class="cal-chk" aria-hidden="true">' + U.icon('hourglass') + '</span>' +
+    '<button type="button" class="cal-rt" data-wid="' + esc(t.id) + '">' + esc(t.title) + '</button></div>';
   return '<div class="cal-row' + (t.done ? ' done' : '') + '" data-ctx-kind="task" data-ctx-id="' + esc(t.id) + '" style="--pc:' + pcol(t.priority) + '">' +
     '<button type="button" class="cal-chk" data-tog="' + esc(t.id) + '" role="checkbox" aria-checked="' + !!t.done + '" aria-label="' +
     (t.done ? 'Reabrir' : 'Concluir') + ': ' + esc(t.title) + '"><span class="cal-box">' + U.icon('check') + '</span></button>' +
@@ -14242,7 +14272,7 @@ function dragStart(e) {
   if (colEl) { createDown(e, colEl); return; } // empty hour column: a mouse drag creates an event (see below)
   if (e.pointerType === 'touch' || e.button !== 0 || !e.target.closest) return;
   const chipEl = e.target.closest('.cal-chip');
-  if (!chipEl || chipEl.dataset.rep) return; // repeating events are edited, not dragged
+  if (!chipEl || chipEl.dataset.rep || chipEl.dataset.wid) return; // repeating events are edited, not dragged
   drag = { id: chipEl.dataset.id || null, eid: chipEl.dataset.eid || null, x: e.clientX, y: e.clientY, active: false, chip: chipEl, ghost: null, over: null, root: el };
   window.addEventListener('pointermove', dragMove);
   window.addEventListener('pointerup', dragEnd);
@@ -14499,6 +14529,7 @@ function onClick(e) {
   let b;
   if ((b = t.closest('[data-close]'))) { closePop(); return; }
   if ((b = t.closest('[data-eid]'))) { closePop(); App.ui.openEvent(b.dataset.eid, { occDate: b.dataset.edate }); return; }
+  if ((b = t.closest('[data-wid]'))) { closePop(); const k = App.ctx.kinds.pwait(b.dataset.wid), r = b.getBoundingClientRect(); if (k) App.ctx.open(r.left, r.bottom + 4, k.items, { title: k.title }); return; }
   if ((b = t.closest('[data-id]'))) { closePop(); App.ui.openTask(b.dataset.id); return; }
   if ((b = t.closest('[data-tog]'))) { App.tasks.toggle(b.dataset.tog); return; }
   if ((b = t.closest('[data-more]'))) { openPop(b.dataset.more, b); return; }
@@ -19444,6 +19475,8 @@ function panelOf(t) {
   return wrap;
 }
 App.detailExtras.push(t => (t && t.kind === 'task' && !t.deleted ? panelOf(t) : null));
+
+App.waitingUI.act = { answer, chase, copy: copyChase }; // v22: usado pelos avisos de cobrança (25-reminders)
 
 /* ---------------------------------------------------------------- paleta de comandos */
 App.paletteActions.push(
