@@ -5588,6 +5588,7 @@ const filterItems = id => {
   ];
 };
 
+const kinds = {}; // kind -> (id, host) => items | {items,title}
 const describe = host => {
   const kind = host.dataset.ctxKind, id = host.dataset.ctxId;
   if (kind === 'section') {
@@ -5611,6 +5612,11 @@ const describe = host => {
   else if (kind === 'list') items = listItems(id);
   else if (kind === 'folder') items = folderItems(id);
   else if (kind === 'filter') items = filterItems(id);
+  else if (kinds[kind]) { const r = kinds[kind](id, host); if (r) { items = r.items || r; if (r.title) title = r.title; } } // v22: telas do Produto e Aguardando registram o próprio menu
+  if (kind === 'task' && items && rec.pt && host.dataset.ctxPanel !== '1' && !rec.deleted && App.product && App.product.ctxExtra) { // v22: US/feature em qualquer tela ganha as ações do Produto
+    const ex = App.product.ctxExtra(id);
+    if (ex && ex.length) items.splice(1, 0, ...ex, { sep: true });
+  }
   return items ? { items, title } : null;
 };
 
@@ -5876,7 +5882,7 @@ document.addEventListener('click', e => {
   }, true);
 }
 
-App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItems };
+App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItems, kinds };
 }</script>
 <style>
 /* ============ v10: WYSIWYG Markdown editor (contenteditable that stores Markdown) ============ */
@@ -19132,16 +19138,18 @@ function complete(id) {
   const r = T.toggle(id); if (!r || r.us) return;
   ui.toast('Tarefa concluída', { actionLabel: 'Desfazer', action: () => { if (r.next) T.trash(r.next.id); T.toggle(id); } });
 }
-function menuFor(t, anchor) {
+function waitItems(t) {
   const n = everyOf(t.waiting.who);
-  K.menu(anchor, [
+  return [
     { label: 'Respondeu', icon: 'check', onClick: () => answer(t.id) },
     { label: 'Copiar cobrança', icon: 'copy', onClick: () => copyChase(t.id) },
     { label: 'Cobrar em ' + plural(n, 'dia', 'dias'), icon: 'clock', onClick: () => chase(t.id) },
     { label: 'Editar aguardando…', icon: 'edit', onClick: () => App.waitingUI.edit(t.id) },
     { label: 'Abrir tarefa', icon: 'chevron-right', onClick: () => ui.openTask(t.id) }
-  ], W.name(t));
+  ];
 }
+function menuFor(t, anchor) { K.menu(anchor, waitItems(t), W.name(t)); }
+if (App.ctx && App.ctx.kinds) App.ctx.kinds.pwait = id => { const t = S.get(id); return t && !t.deleted && W.of(t) ? { items: waitItems(t), title: W.name(t) } : null; }; // v22: botão direito
 
 /* ---------------------------------------------------------------- tela #waiting */
 let root = null, quickInput = null, quickList = null, quickHint = null, body = null;
@@ -19191,7 +19199,7 @@ function row(t) {
     ]),
     h('div', 'wt-side', [h('div', 'wt-hov', [answerBtn(), copyBtn(), chaseBtn()]), h('span', 'wt-chipw', chip), more]),
     h('div', 'wt-dueacts', [answerBtn(), copyBtn()])
-  ], { 'data-id': t.id });
+  ], { 'data-id': t.id, 'data-ctx-kind': 'pwait', 'data-ctx-id': t.id });
 }
 
 function groupNode(g) {
@@ -21130,11 +21138,11 @@ function startDrag(e, kind, id) {
 }
 
 /* ---- menus ---- */
-function usMenu(u, anchor) {
+function usItems(u) {
   const fid = (P.featureOf(u) || {}).id || null;
   const sib = fid ? P.storiesOf(fid) : P.orphans();
   const i = sib.findIndex(x => x.id === u.id), feats = P.features();
-  K.menu(anchor, [
+  return [
     { label: 'Mover para cima', disabled: i <= 0, onClick: () => P.reorder(u.id, sib[i - 1].id, true) },
     { label: 'Mover para baixo', disabled: i < 0 || i >= sib.length - 1, onClick: () => P.reorder(u.id, sib[i + 1].id, false) },
     { label: 'Mover para feature', submenu: [{ label: 'Sem feature', disabled: !fid, onClick: () => P.link(u.id, null) }]
@@ -21145,11 +21153,13 @@ function usMenu(u, anchor) {
     { label: 'Aguardando alguém…', icon: 'hourglass', disabled: !App.waitingUI, onClick: () => { if (App.waitingUI) App.waitingUI.edit(u.id); } },
     { sep: true },
     { label: 'Excluir', icon: 'trash', danger: true, onClick: () => { T.trash(u.id); ui.toast('US movida para a lixeira', { actionLabel: 'Desfazer', action: () => T.restore(u.id) }); } }
-  ], (u.code ? u.code + ' · ' : '') + (u.title || ''));
+  ];
 }
-function featMenu(f, anchor) {
+const usTitle = u => (u.code ? u.code + ' · ' : '') + (u.title || '');
+function usMenu(u, anchor) { K.menu(anchor, usItems(u), usTitle(u)); }
+function featItems(f) {
   const arr = P.features(f.listId), i = arr.findIndex(x => x.id === f.id);
-  K.menu(anchor, [
+  return [
     { label: 'Editar…', icon: 'edit', onClick: () => featureDialog(f) },
     { label: 'Nova US aqui', icon: 'plus', onClick: () => qaFocus(f.id) },
     { sep: true },
@@ -21157,15 +21167,34 @@ function featMenu(f, anchor) {
     { label: 'Mover para baixo', disabled: i < 0 || i >= arr.length - 1, onClick: () => T.move(f.id, { after: arr[i + 1].id }) },
     { sep: true },
     { label: 'Excluir feature', icon: 'trash', danger: true, onClick: () => delFeature(f) }
-  ], f.title);
+  ];
 }
-function cardMenu(u, anchor) {
-  K.menu(anchor, [
+function featMenu(f, anchor) { K.menu(anchor, featItems(f), f.title); }
+function cardItems(u) {
+  return [
     { label: 'Mudar etapa', submenu: stageItems(u) },
     { label: 'Voltar para o refinamento', onClick: () => P.setStage(u.id, 'refinamento') },
     { sep: true },
     { label: 'Abrir US', icon: 'file-text', onClick: () => openUS(u.id) }
-  ], (u.code ? u.code + ' · ' : '') + (u.title || ''));
+  ];
+}
+function cardMenu(u, anchor) { K.menu(anchor, cardItems(u), usTitle(u)); }
+/* v22: botão direito (e toque longo) abre o mesmo menu dos 3 pontos, em qualquer tela */
+{
+  const live = (id, kind) => { const r = App.store.get(id); return r && !r.deleted && r.pt === kind ? r : null; };
+  const reg = App.ctx && App.ctx.kinds;
+  if (reg) {
+    reg.pus = id => { const u = live(id, 'us'); return u ? { items: usItems(u), title: usTitle(u) } : null; };
+    reg.pcard = id => { const u = live(id, 'us'); return u ? { items: cardItems(u), title: usTitle(u) } : null; };
+    reg.pfeat = id => { const f = live(id, 'feature'); return f ? { items: featItems(f), title: f.title } : null; };
+  }
+  P.ctxExtra = id => {
+    const r = App.store.get(id);
+    if (!r || r.deleted) return [];
+    if (r.pt === 'us') return usItems(r).filter(x => !x.sep && ['Mover para feature', 'Lista e seção…', 'Mudar etapa'].indexOf(x.label) >= 0);
+    if (r.pt === 'feature') return featItems(r).filter(x => !x.sep && ['Editar…', 'Nova US aqui'].indexOf(x.label) >= 0);
+    return [];
+  };
 }
 function delFeature(f) {
   const n = P.storiesOf(f.id).length;
@@ -21392,7 +21421,7 @@ function usRow(u, ctx) {
     h('span', 'pr-ck pr-d', ok + '/' + rd.length, { title: 'Checklist: ' + ok + ' de ' + rd.length }),
     K.stageChip(P.stageOf(u)),
     more
-  ], { 'data-us': u.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
+  ], { 'data-us': u.id, 'data-ctx-kind': 'pus', 'data-ctx-id': u.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
 }
 
 function group(f, all, ctx) {
@@ -21416,6 +21445,7 @@ function group(f, all, ctx) {
   ]);
   const kids = [head];
   if (!col) kids.push(h('div', 'pr-gb', shown.length ? shown.map(u => usRow(u, ctx)) : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda.')]));
+  if (f) { head.setAttribute('data-ctx-kind', 'pfeat'); head.setAttribute('data-ctx-id', f.id); }
   return h('section', 'pr-grp', kids, { 'data-grp': f ? f.id : '' });
 }
 
@@ -21438,7 +21468,7 @@ function cardNode(u, s, ctx) {
     h('button', 'pr-ctitle', u.title || 'Sem título', { type: 'button', 'data-fk': 't-' + u.id, onclick: () => { if (!justDragged) openUS(u.id); } }),
     h('div', 'pr-cfeat', [K.featMark(f), h('span', '', f ? (f.title || 'Sem título') : 'Sem feature')]),
     h('div', 'pr-cfoot', [K.chip(when, stale ? 'bad' : '', 'clock'), wt ? K.chip(W.name(wt) || 'Aguardando', 'warn', 'hourglass') : null])
-  ], { 'data-us': u.id, 'data-cstage': s.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
+  ], { 'data-us': u.id, 'data-cstage': s.id, 'data-ctx-kind': 'pcard', 'data-ctx-id': u.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
   card.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.target.closest('.pr-cm')) startDrag(e, 'card', u.id); });
   return card;
 }
@@ -21801,7 +21831,7 @@ function header(t) {
   const main = nx ? K.btn(nx[1], { kind: 'primary', onClick: () => P.setStage(t.id, nx[0]) }) : h('span', 'k-chip ok', 'Implantada');
   const more = K.btn('', { icon: 'more', cls: 'icon ghost', attrs: { 'aria-label': 'Mais ações da US', 'aria-haspopup': 'menu' } });
   more.addEventListener('click', () => K.menu(more, menuItems(S.get(t.id)), 'US'));
-  const top = h('div', 'us-top', [crumb, h('span', 'us-sp'), h('div', 'us-btns', [copy, main, more])]);
+  const top = h('div', 'us-top', [crumb, h('span', 'us-sp'), h('div', 'us-btns', [copy, main, more])], { 'data-ctx-kind': 'uspage', 'data-ctx-id': t.id });
   return top;
 }
 function menuItems(t) {
@@ -21814,6 +21844,7 @@ function menuItems(t) {
     { label: 'Excluir', icon: 'trash', danger: true, onClick() { T.trash(t.id); ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })); ui.toast('US movida para a lixeira', { actionLabel: 'Desfazer', action() { T.restore(t.id); } }); } }
   ];
 }
+if (App.ctx && App.ctx.kinds) App.ctx.kinds.uspage = id => { const t = S.get(id); return t && !t.deleted ? { items: menuItems(t), title: (t.code ? t.code + ' · ' : '') + (t.title || '') } : null; }; // v22: botão direito
 function titleRow(t) {
   const code = h('input', 'us-code', null, { type: 'text', value: t.code || '', 'aria-label': 'Código da US', 'data-fk': 'code', size: '8', autocomplete: 'off' });
   code.addEventListener('change', () => S.patch(t.id, { code: code.value.trim() || t.code }));
@@ -22514,10 +22545,10 @@ function bodyRows(ax, today) {
         h('span', 'pt-sub', featSub(r))]);
       name.style.flexDirection = 'column'; name.style.alignItems = 'flex-start'; name.style.justifyContent = 'center';
       const lane = featLane(r.f, ax, today); lane.dataset.feat = r.f.id;
-      row.append(name, lane); row.dataset.feat = r.f.id; body.append(row); return;
+      row.append(name, lane); row.dataset.feat = r.f.id; row.dataset.ctxKind = 'pfeat'; row.dataset.ctxId = r.f.id; body.append(row); return;
     }
     const u = r.u, row = h('div', 'pt-row'), name = h('div', 'pt-name', [h('span', 'pt-code', u.code || 'US', { style: 'font-size:12px;color:var(--mute);min-width:52px;font-weight:600' }), h('button', 'pt-nm', u.title || '(sem título)', { type: 'button', 'data-us': u.id, title: u.title || '' })]);
-    row.append(name, usLane(u, ax, today)); body.append(row);
+    row.append(name, usLane(u, ax, today)); row.dataset.ctxKind = 'pus'; row.dataset.ctxId = u.id; body.append(row);
   });
   body.append(overlay(ax, today, body.offsetHeight));
   return body;
@@ -23228,6 +23259,7 @@ const metaNodes = (t, lv) => {
   const n = P.storiesOf(t.id).length;
   return [h('span', '', P.piLabel(t)), h('span', '', n + ' US')];
 };
+const ctxOn = (el, t) => { el.setAttribute('data-ctx-kind', t.pt === 'feature' ? 'pfeat' : 'pus'); el.setAttribute('data-ctx-id', t.id); return el; };
 const titleNode = (t, lv) => {
   if (lv !== 'U') return h('span', 'pp-tt', t.title || 'Sem título');
   return h('button', 'pp-tt', [t.code ? h('b', '', t.code) : null, t.code ? ' · ' : null, t.title || 'Sem título'], { type: 'button', title: 'Abrir a US', onclick: () => ui.navigate(ui.hashFor({ view: 'product', usId: t.id })) });
@@ -23273,6 +23305,7 @@ const matrixNode = (ranked, lv) => {
     const t = r.item, key = t.pValue + '-' + t.pEffort, idx = used[key] || 0; used[key] = idx + 1;
     const f = lv === 'U' ? P.featureOf(t) : t, label = lv === 'U' ? (t.code || t.title || 'US') : (t.title || 'Sem título');
     const p = h('button', 'pp-pill', label, { type: 'button', 'data-fk': 'pill-' + t.id, title: nameOf(t, lv) + '. Arraste ou use as setas', 'aria-label': label + ', valor ' + t.pValue + ', esforço ' + t.pEffort });
+    ctxOn(p, t);
     p.style.setProperty('--c', P.featureColor(f));
     p.style.left = ((t.pEffort - 0.5) / 5 * 100) + '%';
     p.style.top = 'calc(' + ((1 - (t.pValue - 0.5) / 5) * 100) + '% + ' + (idx * 26) + 'px)';
@@ -23295,7 +23328,7 @@ const valorList = (ranked, lv) => {
   ranked.forEach(r => {
     const t = r.item, scored = r.score != null, what = nameOf(t, lv);
     if (!scored && !sep) { sep = true; rows.push(h('li', 'pp-sep', 'Dê notas para entrar na ordem')); }
-    rows.push(h('li', 'pp-row', [
+    rows.push(ctxOn(h('li', 'pp-row', [
       h('span', 'pp-pos', scored ? String(++pos) : '–'),
       h('div', 'pp-main', [titleNode(t, lv), h('div', 'pp-meta', metaNodes(t, lv))]),
       deltaNode(r),
@@ -23303,7 +23336,7 @@ const valorList = (ranked, lv) => {
         h('div', 'pp-sv', [h('span', 'pp-sl', 'Valor'), noteStep(t, 'pValue', 'valor de ' + what)]),
         h('div', 'pp-se', [h('span', 'pp-sl', 'Esforço'), noteStep(t, 'pEffort', 'esforço de ' + what)])
       ])
-    ], { 'data-id': t.id }));
+    ], { 'data-id': t.id }), t));
   });
   return h('section', 'pp-lw', [
     h('div', 'pp-lhead', [h('span'), h('span', '', 'Ordem sugerida'), h('span'), h('span', '', 'Valor'), h('span', '', 'Esforço')], { 'aria-hidden': 'true' }),
@@ -23323,7 +23356,7 @@ const wsjfView = ranked => {
       h('td', 'pp-fc', [h('div', 'pp-fi', [K.featMark(f), h('span', 'pp-tt', f.title || 'Sem título')]), h('div', 'pp-meta', metaNodes(f, 'F'))], { 'data-l': 'Feature' }),
       ...cols.map(([k, name]) => h('td', 'pp-cs', [fibStep(f, k, name + ' de ' + (f.title || 'feature'))], { 'data-l': name })),
       h('td', 'pp-nota', scored ? r.score.toFixed(1).replace('.', ',') : '–', { 'data-l': 'Nota' })
-    ], { 'data-id': f.id }));
+    ], { 'data-id': f.id, 'data-ctx-kind': 'pfeat', 'data-ctx-id': f.id }));
   });
   const thead = h('thead', '', h('tr', '', [h('th', 'pp-n', '#'), h('th', '', 'Feature'), ...cols.map(([, n]) => h('th', 'pp-cs', n)), h('th', 'pp-nota', 'Nota')]));
   return h('div', 'pp-wsjf', [
@@ -23373,6 +23406,7 @@ const cardNode = (r, lv, inStrip) => {
     ]),
     inStrip ? h('div', 'pp-cls', P.MOSCOW.map(m => h('button', '', m.label, { type: 'button', 'aria-label': 'Classificar como ' + m.label, 'data-fk': 'cl-' + t.id + '-' + m.id, onclick: () => setMos(t.id, m.id) }))) : null
   ], { 'data-id': t.id });
+  ctxOn(card, t);
   card.addEventListener('pointerdown', ev => cardDown(ev, t.id, card));
   return card;
 };
