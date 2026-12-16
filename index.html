@@ -4070,8 +4070,8 @@ const STAGES = [
 ];
 const IDX = {}; STAGES.forEach((s, i) => { IDX[s.id] = i; });
 const CHECKS = [
-  { id: 'historia', label: 'História escrita', auto: u => !!(u.us.quero && u.us.quero.trim()) },
-  { id: 'criterios', label: 'Regras e critérios', auto: u => u.us.criteria.length > 0 },
+  { id: 'historia', label: 'História escrita', auto: u => !!(u.us.quero && u.us.quero.trim()) || !!String(u.t.notes || '').trim() },
+  { id: 'criterios', label: 'Descrição escrita (regras e critérios)', auto: u => u.us.criteria.length > 0 || !!String(u.t.notes || '').trim() },
   { id: 'feature', label: 'Ligada a uma feature', auto: u => !!P.featureOf(u.t) },
   { id: 'data', label: 'Data de refinamento', auto: u => !!u.t.refineAt },
   { id: 'duvidas', label: 'Dúvidas respondidas', auto: u => u.us.doubts.every(d => d.done) },
@@ -4162,7 +4162,18 @@ const P = App.product = {
   /** v22: aviso com Desfazer quando a US vira Pronta pela caixinha da lista */
   notifyReady(id, prev) { const t = S.get(id); if (typeof document !== 'undefined') App.ui.toast((t.code || 'US') + ' Pronta: saiu da lista', { actionLabel: 'Desfazer', action() { S.patch(id, prev); } }); },
   /** conteúdo da US, sempre completo: {como, quero, para, rules:[{id,t}], criteria:[{id,t}], doubts:[{id,t,done,answer}], out, questions} */
-  content(t) { const u = (t && t.us) || {}; const arr = k => (Array.isArray(u[k]) ? u[k] : []); return { como: u.como || '', quero: u.quero || '', para: u.para || '', rules: arr('rules'), criteria: arr('criteria'), doubts: arr('doubts'), out: u.out || '', questions: u.questions || '' }; },
+  content(t) { const u = (t && t.us) || {}; const arr = k => (Array.isArray(u[k]) ? u[k] : []); return { como: u.como || '', quero: u.quero || '', para: u.para || '', rules: arr('rules'), criteria: arr('criteria'), doubts: arr('doubts'), out: u.out || '', questions: u.questions || '', migrated: !!u.migrated }; },
+  /** v22: Regras, critérios e fora do escopo viram texto Markdown na descrição da US (uma vez; os campos antigos ficam guardados) */
+  legacyMd(t) {
+    const u = P.content(t), L = [], sec = (h, a) => { if (a.length) { L.push('## ' + h, ...a.map(x => '- ' + x), ''); } };
+    sec('Regras de negócio', u.rules.map(x => (x.t || '').trim()).filter(Boolean)); sec('Critérios de aceite', u.criteria.map(x => (x.t || '').trim()).filter(Boolean)); sec('Fora do escopo', String(u.out || '').split('\n').map(x => x.trim()).filter(Boolean));
+    return L.join('\n').trim();
+  },
+  migrateLegacy(id) {
+    const t = S.get(id); if (!P.isUS(t) || P.content(t).migrated) return t;
+    const md = P.legacyMd(t), cur = String(t.notes || '').trim();
+    return S.patch(id, Object.assign({ us: Object.assign(P.content(t), { migrated: true }) }, md ? { notes: cur ? cur + '\n\n' + md : md } : {}));
+  },
   setContent(id, f, opts) { const t = S.get(id); return P.isUS(t) ? S.patch(id, { us: Object.assign(P.content(t), f) }, opts) : null; },
   /** [{id,label,ok,auto}] da lista "Pronta para refinar?" (não trava nada) */
   ready(t) {
@@ -4179,8 +4190,10 @@ const P = App.product = {
     L.push((t.code ? t.code + ' - ' : '') + t.title); if (f) L.push('Feature: ' + f.title); L.push('');
     if (u.quero) L.push('Como ' + (u.como || '...') + ', quero ' + u.quero + (u.para ? ', para ' + u.para : '') + '.', '');
     const sec = (h, a) => { if (a.length) { L.push(h); a.forEach(x => L.push('- ' + x)); L.push(''); } };
-    sec('Regras de negócio', u.rules.map(x => x.t)); sec('Critérios de aceite', u.criteria.map(x => x.t)); sec('Dúvidas', u.doubts.map(x => x.t + (x.answer ? ' R: ' + x.answer : '')));
-    if (u.out) sec('Fora do escopo', u.out.split('\n').filter(Boolean));
+    if (String(t.notes || '').trim()) L.push(String(t.notes).trim(), '');
+    if (!u.migrated) { sec('Regras de negócio', u.rules.map(x => x.t)); sec('Critérios de aceite', u.criteria.map(x => x.t)); }
+    sec('Dúvidas', u.doubts.map(x => x.t + (x.answer ? ' R: ' + x.answer : '')));
+    if (u.out && !u.migrated) sec('Fora do escopo', u.out.split('\n').filter(Boolean));
     return L.join('\n').trim();
   },
 
@@ -4718,7 +4731,7 @@ const K = App.kit = {
   copy: txt => Promise.resolve(navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { App.ui.toast('Copiado'); return true; }, () => { App.ui.toast('Não foi possível copiar'); return false; }),
   /** redesenha `el` com build() mantendo rolagem e foco (por data-fk). Não redesenha enquanto o usuário digita num campo de el, salvo force */
   redraw(el, build, force) {
-    const a = document.activeElement, inside = a && el.contains(a); if (inside && !force && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|range|color)$/.test(a.type)))) return false;
+    const a = document.activeElement, inside = a && el.contains(a); if (inside && !force && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|range|color)$/.test(a.type)))) return false;
     const fk = inside && a.dataset ? a.dataset.fk : null, sc = Array.from(el.querySelectorAll('[data-keep-scroll]')).map(x => [x.dataset.keepScroll, x.scrollTop, x.scrollLeft]), top = el.scrollTop;
     el.replaceChildren(...[].concat(build()).filter(Boolean)); el.scrollTop = top;
     sc.forEach(([k, y, x]) => { const n = el.querySelector('[data-keep-scroll="' + k + '"]'); if (n) { n.scrollTop = y; n.scrollLeft = x; } }); if (fk) { const n = el.querySelector('[data-fk="' + CSS.escape(fk) + '"]'); if (n) n.focus({ preventScroll: true }); }
@@ -9160,6 +9173,8 @@ const remindLabel = m => { const r = REMIND.find(x => x[0] === m); return r ? r[
 /** v10: Markdown field = WYSIWYG editor (contenteditable) that stores Markdown: always formatted and editable (src/28-mdeditor.html).
  *  Options: id, cls, placeholder, aria, flat, onInput(md, now), onImage / imageUrl / openAtt (mdImageHooks), slash {subtask, tag}, onEsc. */
 function mdField(o) { return App.mdEditor.create(o); }
+/** v22: campo Markdown de outra tela (a página da US) com anexos e imagens do item getId() */
+App.mdFieldFor = (getId, o) => App.mdEditor.create(Object.assign({}, o, mdImageHooks(getId)));
 
 /** v10: hooks of a Markdown field of a task or note: pasted / attached files upload to the item's attachments; the editor signs image URLs
  *  (the URL itself is never written into the text: only att:ID) and opens non-image attachments on click. */
@@ -21710,6 +21725,7 @@ P.newFeature = () => featureDialog(null);
 .us-side{min-width:0;display:flex;flex-direction:column;gap:12px}
 .us-tabs{margin-bottom:18px}
 .us-sec{margin:0 0 24px}
+.us-desc{min-height:140px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .us-sec-h{display:flex;align-items:center;gap:8px;min-height:32px;margin-bottom:8px}
 .us-sec-h h3{flex:1;margin:0;font-size:15px;font-weight:700}
 .us-hist{display:flex;flex-direction:column;gap:2px;margin-bottom:24px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:16px;line-height:1.5}
@@ -22005,11 +22021,15 @@ function histCard(t) {
   return h('div', 'us-hist', [part('Como', 'como', 'quem usa'), part('quero', 'quero', 'o que faz'), part('para', 'para', 'qual resultado')]);
 }
 function sec(title, extra, body) { return h('section', 'us-sec', [h('div', 'us-sec-h', [h('h3', '', title), extra]), body]); }
+/** v22: a descrição da US é o mesmo texto Markdown das tarefas (campo notes) */
+function descEditor(t) {
+  const md = App.mdFieldFor(() => t.id, { cls: 'us-desc', id: 'us-desc', placeholder: 'Escreva as regras, os critérios e o que mais precisar. Use / para inserir blocos.', aria: 'Descrição',
+    onInput: (v, now) => T.update(t.id, { notes: v }, now ? undefined : { debounce: true }) });
+  md.set((S.get(t.id) || t).notes || '', true);
+  return md.el;
+}
 function contentTab(t) {
-  const u = P.content(t);
-  const out = autosize(h('textarea', 'us-ta us-out', null, { rows: '2', 'aria-label': 'Fora do escopo', 'data-fk': 'out', value: u.out || '', placeholder: 'Um item por linha' }));
-  out.addEventListener('input', () => saveDeb(t.id, { out: out.value }));
-  out.addEventListener('change', () => saveNow(t.id, { out: out.value }));
+  if (!P.content(t).migrated) t = P.migrateLegacy(t.id) || t;
   const tasks = P.childrenOf(t.id);
   const kids = h('div', 'us-card', null);
   tasks.tasks.forEach(k => {
@@ -22030,14 +22050,9 @@ function contentTab(t) {
   const addT = K.btn('Tarefa', { icon: 'plus', cls: 'ghost' }), addN = K.btn('Nota', { icon: 'plus', cls: 'ghost' });
   addT.addEventListener('click', () => { const c = T.create({ title: 'Nova tarefa', parentId: t.id }); if (c) ui.openTask(c.id); });
   addN.addEventListener('click', () => { const n = P.addNote(t.id, 'Anotação'); if (n) ui.openNote(n.id); });
-  const rules = listEditor(t, 'rules', 'Regra de negócio', 'Regra');
-  const crit = listEditor(t, 'criteria', 'Critério de aceite', 'Critério');
   return h('div', 'us-main', [
-    histCard(t),
-    sec('Regras de negócio', null, rules),
-    sec('Critérios de aceite', null, crit),
-    sec('Dúvidas do discovery', null, doubtEditor(t)),
-    sec('Fora do escopo', null, out),
+    sec('Descrição', null, descEditor(t)),
+    sec('Dúvidas do discovery e do refinamento', null, doubtEditor(t)),
     sec('Tarefas e notas', h('span', 'us-dd', [addT, addN]), kids)
   ]);
 }
