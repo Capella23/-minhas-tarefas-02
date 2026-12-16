@@ -2404,6 +2404,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     if (!x) return o;
     if (typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color)) o.color = x.color.toLowerCase();
     const ic = App.listIcon(x.icon); if (ic) o.icon = ic;
+    if (typeof x.mark === 'string' && x.mark.length <= 30000 && (/^emoji:.{1,16}$/u.test(x.mark) || /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(x.mark) || /^https:\/\/[^\s"'<>]+$/.test(x.mark))) o.mark = x.mark; // v22: ícone da feature (emoji ou imagem) na seção da feature/US
     if (x.pinned) o.pinned = true;
     if (x.archived) o.archived = true;
     if (x.goal && typeof x.goal === 'object') o.goal = { on: !!x.goal.on, own: !!x.goal.own, due: /^\d{4}-\d{2}-\d{2}$/.test(x.goal.due || '') ? x.goal.due : null, sub: !!x.goal.sub, inList: x.goal.inList !== false }; // v21
@@ -2536,7 +2537,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (!s0 || !fields) return null;
       const f = Object.assign({}, fields);
       if (f.archived) f.pinned = false;
-      ['color', 'icon', 'pinned', 'archived', 'goal'].forEach(k => { if (k in f) { if (f[k] == null || f[k] === false) delete s0[k]; else s0[k] = f[k]; } });
+      ['color', 'icon', 'mark', 'pinned', 'archived', 'goal'].forEach(k => { if (k in f) { if (f[k] == null || f[k] === false) delete s0[k]; else s0[k] = f[k]; } });
       saveSecs(listId, cur);
       return L.sections(listId).find(x => x.id === secId) || null;
     },
@@ -4385,15 +4386,18 @@ const P = App.product = {
   /** v22: US com tarefa, dentro de uma lista, ganha uma seção com o nome dela e o ícone da feature (idempotente; não apaga nem move tarefas à força) */
   syncSections() {
     const L = App.lists, T = App.tasks, real = lid => lid && lid !== 'inbox' && S.get(lid) && S.get(lid).kind === 'list';
-    S.tasks().filter(u => P.isUS(u) && !u.deleted).forEach(u => {
-      const lid = u.listId, kids = S.tasks().filter(k => !k.deleted && k.parentId === u.id);
+    // v22: vale para a US com tarefa e para a feature com US ou tarefa: ganham uma seção com o nome e o ícone dela
+    S.tasks().filter(u => (P.isUS(u) || P.isFeature(u)) && !u.deleted).forEach(u => {
+      const isF = P.isFeature(u), lid = u.listId;
+      if (!isF) { const pf = P.featureOf(u); if (pf && pf.listId === lid && !u.usSec) return; } // US de uma feature da mesma lista fica na seção da feature
+      const kids = S.tasks().filter(k => !k.deleted && k.parentId === u.id);
       const oldLid = u.usSecList || lid, old = u.usSec && real(oldLid) ? L.sections(oldLid).find(x => x.id === u.usSec) : null;
-      if (old && oldLid !== lid) { // a US mudou de lista: a seção antiga só sai se estiver sem tarefas
+      if (old && oldLid !== lid) { // mudou de lista: a seção antiga só sai se estiver sem tarefas
         if (!S.tasks().some(x => !x.deleted && x.sectionId === old.id)) L.removeSection(oldLid, old.id);
         S.patch(u.id, { usSec: null, usSecList: null, usSecName: null }); return;
       }
       if (!real(lid)) return;
-      const want = ((u.code ? u.code + ' ' : '') + (u.title || '')).trim() || 'US';
+      const want = isF ? ((u.title || '').trim() || 'Feature') : ((u.code ? u.code + ' ' : '') + (u.title || '')).trim() || 'US';
       let sec = u.usSec ? L.sections(lid).find(x => x.id === u.usSec) : null;
       if (!kids.length) {
         if (sec) {
@@ -4406,13 +4410,15 @@ const P = App.product = {
       if (!sec) {
         const nm = want.slice(0, 80); sec = L.sections(lid).find(x => x.name === nm) || L.addSection(lid, want);
         if (!sec) return;
-        const f = P.featureOf(u), ic = f && f.ficon && App.listIcon(f.ficon) ? f.ficon : 'bookmark', col = f && f.fcolor && /^#[0-9a-f]{6}$/i.test(f.fcolor) ? f.fcolor : null;
-        if (!sec.icon || !sec.color) L.setSectionProps(lid, sec.id, Object.assign({}, sec.icon ? {} : { icon: ic }, col && !sec.color ? { color: col } : {}));
+        const f = isF ? u : P.featureOf(u), fi = f && typeof f.ficon === 'string' ? f.ficon : '', col = f && f.fcolor && /^#[0-9a-f]{6}$/i.test(f.fcolor) ? f.fcolor : (f ? P.featureColor(f) : null);
+        const look = {}; if (!sec.icon && !sec.mark) { if (App.listIcon(fi)) look.icon = fi; else if (fi) look.mark = fi; else look.icon = 'bookmark'; }
+        if (!sec.color && /^#[0-9a-f]{6}$/i.test(col || '')) look.color = col;
+        if (Object.keys(look).length) L.setSectionProps(lid, sec.id, look);
         S.patch(u.id, { usSec: sec.id, usSecList: lid, usSecName: sec.name });
         if ((u.sectionId || null) !== sec.id) T.setSection(u.id, sec.id);
         return;
       }
-      if (sec.name !== want.slice(0, 80) && sec.name === u.usSecName) { const r = L.renameSection(lid, sec.id, want); const ns = L.sections(lid).find(x => x.id === sec.id); if (ns) S.patch(u.id, { usSecName: ns.name }); void r; }
+      if (sec.name !== want.slice(0, 80) && sec.name === u.usSecName) { L.renameSection(lid, sec.id, want); const ns = L.sections(lid).find(x => x.id === sec.id); if (ns) S.patch(u.id, { usSecName: ns.name }); }
     });
   },
 
@@ -13088,7 +13094,8 @@ function pzDecorSec(el, tg, lid, sec) {
   if (p.color) { el.classList.add('has-sc'); el.style.setProperty('--sc', p.color); }
   if (!tg || tg.tagName !== 'BUTTON') return;
   const chev = tg.firstChild;
-  if (p.icon) chev.after(ico('li-' + p.icon, 'sec-ico'));
+  if (p.mark) chev.after(App.kit.featMark({ ficon: p.mark, fcolor: p.color || '#8d8f96' }, 'sec-ico'));
+  else if (p.icon) chev.after(ico('li-' + p.icon, 'sec-ico'));
   else if (p.color) chev.after(ui.listMark({ kind: 'list', color: p.color }));
   if (p.pinned) tg.querySelector('.sec-nm').after(ico('pin', 'sec-pin'));
   const [d, n] = pzCount(lid, sec), cnt = tg.querySelector('.tv-cnt');
