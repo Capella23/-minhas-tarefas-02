@@ -191,6 +191,16 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 
 .detail{grid-area:detail;min-height:0;overflow:auto;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-left:1px solid var(--line)}
 .tabbar{display:none}
+/* v22: tela cheia da tarefa e da nota (body.mt-full): o painel de detalhe cobre tudo; na página da nota somem a barra e o topo */
+body.mt-full .detail{position:fixed;inset:0;width:auto;z-index:60;border-left:0;box-shadow:none;animation:none}
+body.mt-full .detail>*{max-width:880px;margin-left:auto;margin-right:auto}
+body.mt-full .detail .dt-head{max-width:none;padding-left:max(10px,calc((100% - 880px)/2 + 10px));padding-right:max(10px,calc((100% - 880px)/2 + 10px))}
+body.mt-full .dsplit{display:none!important}
+body.mt-full .app:not(.has-detail):has(#view-list:not([hidden]) .np) .rail,body.mt-full .app:not(.has-detail):has(#view-list:not([hidden]) .np) .side{display:none}
+body.mt-full .app:not(.has-detail):has(#view-list:not([hidden]) .np){grid-template-columns:minmax(0,1fr);grid-template-areas:"main"}
+body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
+.btn.mt-fullbtn{flex:none}
+@media (max-width:759px){.mt-fullbtn{display:none!important}}
 
 /* desktop: detail becomes a 4th column */
 @media (min-width:1100px){
@@ -327,7 +337,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
 <symbol id="i-md-task" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><path d="M5.2 7l1.3 1.4L9 5.6"/><path d="M14 7h6.5M14 17h6.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
 <symbol id="i-md-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 17V12.5a4 4 0 0 1 3.5-4M12.5 17V12.5a4 4 0 0 1 3.5-4"/><path d="M5.5 17h3v-4.5h-3zM12.5 17h3v-4.5h-3z" fill="currentColor"/></symbol>
 <symbol id="i-md-hr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h17"/><path d="M7 6.5h10M7 17.5h10" opacity=".45"/></symbol>
-<symbol id="i-md-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h5.6a3.2 3.2 0 0 1 0 6.4H7zM7 11.4h6.4a3.3 3.3 0 0 1 0 6.6H7z"/></symbol><symbol id="i-md-italic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5M5 19.5h5M14.2 4.5l-4.4 15"/></symbol><symbol id="i-md-strike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15"/><path d="M15.5 7.2c-.6-1.5-2-2.4-3.6-2.4-2.1 0-3.6 1.1-3.6 2.7 0 3.6 8.3 1.9 8.3 6 0 1.7-1.6 2.9-3.9 2.9-2 0-3.6-.9-4.3-2.6"/></symbol><symbol id="i-md-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></symbol><symbol id="i-md-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-md-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h9M8 5.5V17"/><path d="M14.5 13.5l6 6M20.5 13.5l-6 6"/></symbol><symbol id="i-li-bug"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z"/><path d="M12 8v11M8 12H4M16 12h4M8.5 7L6 4.5M15.5 7L18 4.5M8 17l-3 2M16 17l3 2"/></symbol>
+<symbol id="i-md-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h5.6a3.2 3.2 0 0 1 0 6.4H7zM7 11.4h6.4a3.3 3.3 0 0 1 0 6.6H7z"/></symbol><symbol id="i-md-italic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5M5 19.5h5M14.2 4.5l-4.4 15"/></symbol><symbol id="i-md-strike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15"/><path d="M15.5 7.2c-.6-1.5-2-2.4-3.6-2.4-2.1 0-3.6 1.1-3.6 2.7 0 3.6 8.3 1.9 8.3 6 0 1.7-1.6 2.9-3.9 2.9-2 0-3.6-.9-4.3-2.6"/></symbol><symbol id="i-md-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14"/></symbol><symbol id="i-md-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-md-hl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5-8 8H7.2l-2.7-2.7v-2.3z"/><path d="M12.5 6.5l5 5"/><path d="M4 20.5h16" stroke-width="2.6" opacity=".55"/></symbol><symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5l-6 6M4.5 19.5l6-6"/></symbol><symbol id="i-shrink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 10H14V4.5M4.5 14H10v5.5M14 10l6-6M10 14l-6 6"/></symbol><symbol id="i-md-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h9M8 5.5V17"/><path d="M14.5 13.5l6 6M20.5 13.5l-6 6"/></symbol><symbol id="i-li-bug"viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z"/><path d="M12 8v11M8 12H4M16 12h4M8.5 7L6 4.5M15.5 7L18 4.5M8 17l-3 2M16 17l3 2"/></symbol>
 <symbol id="i-li-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></symbol>
 <symbol id="i-li-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
 <symbol id="i-li-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4M5.5 5h11l-2 4 2 4h-11"/></symbol>
@@ -3000,7 +3010,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const unhold = t => { let g = 0; while (/\u0001\d+\u0002/.test(t) && g++ < 8) t = t.replace(/\u0001(\d+)\u0002/g, (_, i) => hold[+i]); return t; };
     s = s.replace(/`([^`\n]+)`/g, (_, c) => put('<code>' + c + '</code>'));
     // v12: ~~riscado~~ (first: code spans are already held back as placeholders; never across a line)
-    const fmt = t => t.replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>').replace(/\*\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
+    const fmt = t => t.replace(/==(?=[^\s=])([^\n=]*?[^\s=])==/g, '<mark>$1</mark>').replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>').replace(/\*\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*\*/g, '<strong><em>$1</em></strong>').replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>');
     const link = (text, url) => put('<a href="' + url + '" target="_blank" rel="noopener">' + unhold(fmt(text)) + '</a>');
     // v10: pasted images: ![nome](att:ID) -> <img data-att="ID">; the URL is signed later by the preview (never from the text)
     s = s.replace(/!\[([^\]\n]{0,120})\]\(att:([A-Za-z0-9_-]{1,64})\)/g, (_, alt, id) => put('<img class="md-img" data-att="' + id + '" alt="' + alt + '" loading="lazy">'));
@@ -4340,7 +4350,7 @@ const P = App.product = {
   /* ---- priorização ---- */
   /** level 'F'|'U'; method 'valor'|'wsjf'|'moscow'; pi: id | 'none' | 'all'. Ordem sugerida: [{item, score, delta}] delta>0 = sobe */
   candidates(level, pi, lid, fid) {
-    const a = (level === 'F' ? P.features(lid) : P.stories(lid)).filter(t => !t.done);
+    const a = (level === 'F' ? P.features(lid) : P.stories(lid)).filter(t => !t.done && P.inScope(t));
     return a.filter(t => { if (level === 'U' && fid && (P.featureOf(t) || {}).id !== fid) return false; if (!pi || pi === 'all') return true; const ps = P.pisOf(t); return pi === 'none' ? !ps.length : ps.some(p => p.id === pi); });
   },
   score(t, method) {
@@ -4364,6 +4374,14 @@ const P = App.product = {
   registerTab(id, def) { P.tabs[id] = def; },
   /** lista escolhida no topo do Produto ('all' = todas); lembrada neste aparelho */
   listId() { let v = 'all'; try { v = window.localStorage.getItem('mt-prod-list') || 'all'; } catch (e) { /* ignore */ } return v === 'all' || v === 'inbox' || S.get(v) ? v : 'all'; },
+  /** v22: filtro do Produto — 'all' | 'backlog' (sem PI) | 'pi' (em algum PI) | 'sprint' (com datas de desenvolvimento, ou seja, dentro de alguma sprint) */
+  scope() { let v = 'all'; try { v = window.localStorage.getItem('mt-prod-scope') || 'all'; } catch (e) { /* ignore */ } return ['backlog', 'pi', 'sprint'].includes(v) ? v : 'all'; },
+  setScope(v) { try { window.localStorage.setItem('mt-prod-scope', v || 'all'); } catch (e) { /* ignore */ } if (App.ui) App.ui.render(); },
+  inScope(t, sc) {
+    sc = sc || P.scope(); if (sc === 'all' || !t) return true;
+    if (P.isFeature(t)) { const us = P.storiesOf(t.id); if (us.length) return us.some(u => P.inScope(u, sc)); return sc === 'backlog' ? !P.pisOf(t).length : sc === 'pi' ? P.pisOf(t).length > 0 : false; }
+    return sc === 'backlog' ? !P.pisOf(t).length : sc === 'pi' ? P.pisOf(t).length > 0 : !!P.range(t, 'down');
+  },
   setListId(v) { try { window.localStorage.setItem('mt-prod-list', v || 'all'); } catch (e) { /* ignore */ } if (App.ui) App.ui.render(); }
 };
 }</script>
@@ -5972,6 +5990,7 @@ App.ctx = { open, close: () => close(false), isOpen: () => !!cur, folderMoveItem
 .md-pop[hidden]{display:none}
 /* v12: barra de formatação da seleção (.md-bar) e menu do tipo de bloco (.md-bmenu, usa .md-menu) */
 .md-ed del,.md del{text-decoration:line-through}
+.md-ed mark,.md mark{background:color-mix(in srgb,#ffd33d 55%,transparent);color:inherit;border-radius:3px;padding:0 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .md-bar{position:fixed;z-index:290;display:flex;align-items:center;gap:2px;max-width:calc(100vw - 16px);padding:4px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;
   background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overscroll-behavior:contain}
 .md-bar[hidden]{display:none}
@@ -6046,6 +6065,8 @@ const isBold = n => {
 };
 const isItalic = n => { const t = tagOf(n); return t === 'em' || t === 'i' ? !/font-style\s*:\s*normal/i.test(styleOf(n)) : /font-style\s*:\s*italic/i.test(styleOf(n)); };
 /** v12: <s>, <del>, <strike> and text-decoration: line-through (execCommand / pasted Google Docs) */
+/** v22: marca-texto: <mark> (vira ==texto== no Markdown) */
+const isHl = n => tagOf(n) === 'mark';
 const isStrike = n => { const t = tagOf(n); return t === 's' || t === 'del' || t === 'strike' || /text-decoration(?:-line)?\s*:[^;]*line-through/i.test(styleOf(n)); };
 const altOf = n => String(n.getAttribute('alt') || '').replace(/[\[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const httpsUrl = u => { u = String(u || '').trim(); return /^https:\/\/[^\s<>"]+$/i.test(u) && u.length > 8 ? u : null; };
@@ -6075,9 +6096,9 @@ function inlineNodes(nodes, o) {
       else out += '[' + txt + '](' + enc + ')';
       continue;
     }
-    const bold = isBold(n), ital = isItalic(n), strike = isStrike(n);
-    if ((bold || ital || strike) && t !== 'li') {
-      const inner = inlineNodes(n.childNodes, o), mark = (strike ? '~~' : '') + (bold ? '**' : '') + (ital ? '*' : '');
+    const bold = isBold(n), ital = isItalic(n), strike = isStrike(n), hl = isHl(n);
+    if ((bold || ital || strike || hl) && t !== 'li') {
+      const inner = inlineNodes(n.childNodes, o), mark = (hl ? '==' : '') + (strike ? '~~' : '') + (bold ? '**' : '') + (ital ? '*' : '');
       const close = mark.split('').reverse().join(''); // ~~**x**~~: the marks close in reverse order
       const core = inner.trim();
       if (!core) { out += inner.replace(/\n/g, sep); continue; }
@@ -6866,6 +6887,7 @@ function createEditor(o) {
     else if ((m = /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/.exec(before))) { tag = 'strong'; inner = m[1]; start = m.index; }
     else if ((m = /(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/.exec(before))) { tag = 'em'; inner = m[2]; start = m.index + m[1].length; }
     else if ((m = /~~([^~\s](?:[^~\n]*[^~\s])?)~~$/.exec(before))) { tag = 'del'; inner = m[1]; start = m.index; } // v12: ~~riscado~~
+    else if ((m = /(^|[^=])==([^=\s](?:[^=\n]*[^=\s])?)==$/.exec(before))) { tag = 'mark'; inner = m[2]; start = m.index + m[1].length; } // v22: ==marca-texto==
     else return false;
     const el = document.createElement(tag); el.textContent = inner;
     const pre = document.createTextNode(before.slice(0, start)), post = document.createTextNode('\u200b' + after); // the zero-width char lets the caret sit outside the new element
@@ -7055,7 +7077,7 @@ function createEditor(o) {
   F.format = fmt;
 
   /* ---------------- barra de formatação da seleção (.md-bar): aparece com um trecho selecionado ---------------- */
-  const FMT_SEL = 'strong,b,em,i,s,del,strike,code,a:not([data-att])'; // links to attachments stay
+  const FMT_SEL = 'strong,b,em,i,s,del,strike,mark,code,a:not([data-att])'; // links to attachments stay
   const BLOCK_OPTS = [['p', 'Texto', 'md-text'], ['h1', 'Título 1', 'md-h1'], ['h2', 'Título 2', 'md-h2'], ['h3', 'Título 3', 'md-h3'],
     ['ul', 'Lista com marcadores', 'md-ul'], ['ol', 'Lista numerada', 'md-ol'], ['task', 'Item de verificação', 'md-task'], ['quote', 'Citação', 'md-quote'], ['code', 'Bloco de código', 'md-code']];
   const BLOCK_LABEL = Object.fromEntries(BLOCK_OPTS.map(o => [o[0], o[1]]));
@@ -7162,6 +7184,29 @@ function createEditor(o) {
       if (!code.textContent) unwrapEl(code);
     })) emit(true);
   };
+  /** v22: Marca-texto: envolve o trecho em <mark>; se tudo já estiver marcado, tira a marca */
+  const allInMark = r => {
+    const tw = document.createTreeWalker(ed, 4); let n, any = false;
+    while ((n = tw.nextNode())) { if (!r.intersectsNode(n) || !n.nodeValue.trim()) continue; any = true; if (!closestTag(n, /^MARK$/)) return false; }
+    return any;
+  };
+  const toggleMark = () => {
+    const r = range(); if (!r || r.collapsed || closestTag(r.startContainer, /^PRE$/)) return;
+    if (allInMark(r)) {
+      const ms = Array.from(ed.querySelectorAll('mark')).filter(c => r.intersectsNode(c));
+      const kids = ms.flatMap(c => Array.from(c.childNodes)), s = selection(), rr = document.createRange();
+      ms.forEach(unwrapEl);
+      if (kids.length) { rr.setStartBefore(kids[0]); rr.setEndAfter(kids[kids.length - 1]); s.removeAllRanges(); s.addRange(rr); }
+      emit(true); return;
+    }
+    if (editSpans(r, (blk, sm, em) => {
+      for (let n = sm.nextSibling; n && n !== em;) { const next = n.nextSibling; if (n.nodeType === 1) n.querySelectorAll('mark').forEach(unwrapEl); if (n.nodeType === 1 && n.matches('mark')) unwrapEl(n); n = next; }
+      const mk = document.createElement('mark');
+      sm.after(mk);
+      for (let n = mk.nextSibling; n && n !== em;) { const next = n.nextSibling; mk.append(n); n = next; }
+      if (!mk.textContent) unwrapEl(mk);
+    })) emit(true);
+  };
   /** the block conversion of the "/" menu (run), applied to every block of a multi-block selection */
   const convertBlocks = id => {
     const r = range(); if (!r) return;
@@ -7241,7 +7286,7 @@ function createEditor(o) {
   const refreshBar = () => {
     if (!bar) return;
     const r = barRange() || savedR;
-    const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
+    const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), hl: fmtAt(r, n => isHl(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
     bar.querySelectorAll('button[aria-pressed]').forEach(b => b.setAttribute('aria-pressed', String(!!on[b.getAttribute('data-act')])));
     const label = BLOCK_LABEL[blockKind(r)] || 'Texto';
     blkBtn.querySelector('.md-bar-blk-l').textContent = label;
@@ -7253,6 +7298,7 @@ function createEditor(o) {
     if (act === 'bold') fmt('bold');
     else if (act === 'italic') fmt('italic');
     else if (act === 'strike') fmt('strikeThrough');
+    else if (act === 'hl') toggleMark();
     else if (act === 'code') toggleCode();
     else if (act === 'link') openLink();
     else if (act === 'clear') clearFormat();
@@ -7280,7 +7326,7 @@ function createEditor(o) {
     });
     bar = h('div', 'md-bar', [
       bt('bold', 'md-bold', 'Negrito', 'Ctrl+B', true), bt('italic', 'md-italic', 'Itálico', 'Ctrl+I', true),
-      bt('strike', 'md-strike', 'Tachado', 'Ctrl+Shift+X', true), bt('code', 'md-code', 'Código', 'Ctrl+E', true),
+      bt('strike', 'md-strike', 'Tachado', 'Ctrl+Shift+X', true), bt('hl', 'md-hl', 'Marca-texto', 'Ctrl+Shift+H', true), bt('code', 'md-code', 'Código', 'Ctrl+E', true),
       bt('link', 'md-link', 'Link', 'Ctrl+K', true), sep(), blkBtn, sep(),
       bt('clear', 'md-clear', 'Limpar formatação', '', false)
     ], { role: 'toolbar', 'aria-label': 'Formatação do texto' });
@@ -7379,7 +7425,7 @@ function createEditor(o) {
       let vl = ''; try { vl = String(JSON.parse(d.vsc || '{}').mode || '').toLowerCase(); } catch (x) { vl = ''; }
       if (!LANG_RE.test(vl) || vl === 'plaintext') vl = '';
       md = '```' + vl + '\n' + text.replace(/\r\n?/g, '\n').replace(/\n+$/, '') + '\n```';
-    } else if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike)\b|line-through/i.test(html)) md = htmlToMd(html);
+    } else if (html && /<(h[1-6]|ul|ol|li|blockquote|pre|strong|b|em|i|a|img|hr|table|s|del|strike|mark)\b|line-through/i.test(html)) md = htmlToMd(html);
     else if (text) md = text.replace(/\r\n?/g, '\n');
     else if (html) md = htmlToMd(html);
     if (md == null) return false;
@@ -7404,7 +7450,7 @@ function createEditor(o) {
     const typedSlash = e.inputType === 'insertText' && e.data === '/';
     let did = false;
     if (e.inputType === 'insertText' && e.data != null && /^[\s\u00a0]$/.test(e.data)) did = shortcut();
-    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`' || e.data === '~')) did = inlineShortcut();
+    else if (e.inputType === 'insertText' && (e.data === '*' || e.data === '`' || e.data === '~' || e.data === '=')) did = inlineShortcut();
     normalize();
     const structural = did || !TYPING_RE.test(e.inputType || '');
     emit(structural);
@@ -7567,6 +7613,7 @@ function createEditor(o) {
     // v12 atalhos de formatação: Ctrl+Shift+X tachado, Ctrl+E código (usa e.code nos números: Ctrl+Alt/Shift mudam e.key)
     if (mod && e.shiftKey && !e.altKey && /^x$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); fmt('strikeThrough'); return; }
     if (mod && !e.shiftKey && !e.altKey && /^e$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); toggleCode(); return; }
+    if (mod && e.shiftKey && !e.altKey && /^h$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); toggleMark(); return; } // v22: marca-texto
     if (mod && e.altKey && !e.shiftKey && /^(Digit|Numpad)[0-3]$/.test(e.code)) { // Ctrl+Alt+1/2/3 títulos, Ctrl+Alt+0 texto
       e.preventDefault(); e.stopPropagation();
       const d = e.code.slice(-1);
@@ -7833,11 +7880,11 @@ function createEditor(o) {
       cb('Colar como texto sem formatação', 'clipboard', 'Ctrl+Shift+V', () => ctxPaste(true)),
       { sep: true });
     if (sel && !inPre) {
-      const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
+      const on = { bold: fmtAt(r, n => isBold(n)), italic: fmtAt(r, n => isItalic(n)), strike: fmtAt(r, n => isStrike(n)), hl: fmtAt(r, n => isHl(n)), code: fmtAt(r, n => tagOf(n) === 'code'), link: fmtAt(r, n => tagOf(n) === 'a' && !n.hasAttribute('data-att')) };
       const f = (label, icon, hint, key, fn) => cb(label, icon, hint, () => { ctxRestore(); fn(); syncBar(); }, { checked: !!on[key] });
       items.push({ label: 'Formatar', icon: 'md-bold', submenu: [
         f('Negrito', 'md-bold', 'Ctrl+B', 'bold', () => fmt('bold')), f('Itálico', 'md-italic', 'Ctrl+I', 'italic', () => fmt('italic')),
-        f('Tachado', 'md-strike', 'Ctrl+Shift+X', 'strike', () => fmt('strikeThrough')), f('Código', 'md-code', 'Ctrl+E', 'code', toggleCode),
+        f('Tachado', 'md-strike', 'Ctrl+Shift+X', 'strike', () => fmt('strikeThrough')), f('Marca-texto', 'md-hl', 'Ctrl+Shift+H', 'hl', toggleMark), f('Código', 'md-code', 'Ctrl+E', 'code', toggleCode),
         f('Link…', 'md-link', 'Ctrl+K', 'link', openLink), { sep: true }, f('Limpar formatação', 'md-clear', '', '', clearFormat)] });
     }
     const ins = available().map(it => {
@@ -8468,7 +8515,7 @@ input.qa-in{flex:1;min-width:0}
 .tbadge .ic{flex:none;width:14px;height:14px}
 .tbadge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbadge:hover{color:var(--accent)}
-.np-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.np-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}.np-acts{display:flex;align-items:center;gap:2px}
 .np-crumbs{display:flex;flex-wrap:wrap;align-items:center;min-width:0;font-size:14px;color:var(--mute)}
 .np-crumbs .np-crumb{min-height:40px;max-width:200px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--mute);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-crumbs .np-crumb:hover{background:var(--hover);color:var(--ink)}
@@ -11151,6 +11198,26 @@ function deleteNote(id) {
   });
 }
 
+/** v22: botão de tela cheia (tarefa, nota no painel e página da nota); o estado fica em body.mt-full e Esc sai */
+function fullOn() { return document.body.classList.contains('mt-full'); }
+function setFull(on) {
+  document.body.classList.toggle('mt-full', !!on);
+  document.querySelectorAll('.mt-fullbtn').forEach(b => syncFullBtn(b));
+}
+function syncFullBtn(b) {
+  const on = fullOn(), use = b.querySelector('use'); if (use) use.setAttribute('href', on ? '#i-shrink' : '#i-expand');
+  const lb = on ? 'Sair da tela cheia (Esc)' : 'Tela cheia'; b.setAttribute('aria-label', lb); b.setAttribute('title', lb); b.setAttribute('aria-pressed', String(on));
+}
+function fullBtn() {
+  const b = h('button', 'btn icon ghost mt-fullbtn', ico('expand'), { type: 'button', 'data-fk': 'mt-full', 'aria-pressed': 'false' });
+  b.addEventListener('click', () => setFull(!fullOn()));
+  syncFullBtn(b); return b;
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !fullOn() || e.defaultPrevented) return;
+  if (document.querySelector('.ctx-menu,#dialog:not([hidden]) .dialog-card,.md-bar-menu,.sb-menu:not([hidden]),.md-slash')) return;
+  e.preventDefault(); e.stopPropagation(); setFull(false);
+}, true);
 function buildNotePage() {
   const R = {};
   R.crumbs = h('nav', 'np-crumbs', null, { 'aria-label': 'Caminho da nota' });
@@ -11176,7 +11243,7 @@ function buildNotePage() {
   R.kids = h('div', 'np-kids');
   R.deleted = h('div', 'np-gone');
   R.main = h('div', 'np-main', [
-    h('div', 'np-top', [R.crumbs, h('div', 'np-morewrap', [R.more, R.menu])]),
+    h('div', 'np-top', [R.crumbs, h('div', 'np-acts', [fullBtn(), h('div', 'np-morewrap', [R.more, R.menu])])]),
     R.title, R.md.el, R.att.el, R.meta, R.qaSlot, R.kids]);
   R.el = h('div', 'np', [R.main, R.deleted]);
   return R;
@@ -12178,7 +12245,7 @@ function buildDetail(el, task) {
   R.prioH.addEventListener('change', () => upd({ priority: +R.prioH.value }));
   R.prioHWrap = h('span', 'dt-hflag', [ico('flag'), R.prioH], { title: 'Prioridade' });
   R.moreH = h('button', 'btn icon ghost dt-hmore', ico('more'), { type: 'button', 'data-ctx-more': '1', 'data-fk': 'dt-hmore', 'aria-label': 'Mais opções da tarefa', 'aria-haspopup': 'menu', title: 'Mais opções' });
-  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Detalhes da tarefa'), R.cbH, R.dueHBtn, R.prioHWrap, R.moreH, h('span', 'dt-navs', [R.prev, R.next])],
+  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Detalhes da tarefa'), R.cbH, R.dueHBtn, R.prioHWrap, R.moreH, fullBtn(), h('span', 'dt-navs', [R.prev, R.next])],
     { 'data-ctx-kind': 'task', 'data-ctx-id': id, 'data-ctx-panel': '1' });
 
   // title row
@@ -12674,7 +12741,7 @@ function buildNoteDetail(el, note) {
   close.addEventListener('click', () => ui.closeTask());
   R.open = h('button', 'btn ghost dn-open', [ico('file-text'), 'Abrir página'], { type: 'button', title: 'Abrir a página inteira da nota (Shift+Enter ou O)', 'data-fk': 'dn-open' });
   R.open.addEventListener('click', () => ui.openNote(id));
-  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Nota'), h('span', 'dt-navs', R.open)]);
+  const head = h('div', 'dt-head', [close, h('span', 'dt-ht', 'Nota'), fullBtn(), h('span', 'dt-navs', R.open)]);
   R.crumbs = h('nav', 'dt-crumbs', null, { 'aria-label': 'Caminho da nota' });
   R.title = h('textarea', 'dt-title dn-title', null, { rows: '1', 'aria-label': 'Título da nota', placeholder: 'Nota sem título', maxlength: '300' });
   R.title.addEventListener('input', () => { fit(R.title); upd({ title: R.title.value.replace(/\n/g, ' ') }, { debounce: true }); });
@@ -20833,8 +20900,10 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;min-width:0}
 .pr-tabs{min-width:0;max-width:100%}
 .pr-tools>.btn{flex:none;white-space:nowrap}
+.pr-scope{flex:none}.pr-scope button{white-space:nowrap;padding:0 9px}
+.pr-scope-empty{padding:24px}
 .pr-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex:0 0 auto;flex-wrap:nowrap}
-.pr-list{flex:none;width:210px;min-height:40px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:600}
+.pr-list{flex:none;width:170px;min-height:40px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:600}
 .pr-panes{min-width:0}
 .pr-pane{min-width:0}
 .pr-soon{max-width:440px;margin:56px auto 0;text-align:center;color:var(--mute)}
@@ -20894,6 +20963,7 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-gday{flex:none;font-size:13px;color:var(--mute);white-space:nowrap}
 .pr-gpi{flex:0 1 auto;min-width:0;overflow:hidden}
 .pr-add{flex:none;width:36px;height:36px;min-height:36px;padding:0}
+.pr-inl{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px 4px 14px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--accent) 6%,transparent)}.pr-inl input{flex:1 1 0;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;outline:none;min-height:36px}.pr-inl .btn{flex:none}
 .pr-gempty{padding:12px 14px;font-size:13.5px;color:var(--mute);border-top:1px solid var(--line)}
 .pr-board{display:grid;grid-template-columns:repeat(5,minmax(176px,1fr));gap:12px;align-items:stretch;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:4px}
 .pr-col{display:flex;flex-direction:column;min-width:0;min-height:320px;max-height:calc(100dvh - 230px);border:1px solid var(--line);border-radius:12px;background:var(--panel)}
@@ -20983,7 +21053,8 @@ App.timeline = { model, rangeOf, dwOf, leftW };
   .pr-tabs{width:100%}
   .pr-tabs .k-seg{display:flex;width:100%}
   .pr-tabs .k-seg button{flex:1 0 auto;padding:0 9px}
-  .pr-tools{margin-left:0;flex:1 1 auto}
+  .pr-tools{margin-left:0;flex:1 1 auto;flex-wrap:wrap}
+  .pr-scope{flex:1 1 100%;display:flex}.pr-scope button{flex:1 1 auto;padding:0 8px}
   .pr-list{flex:1 1 auto;min-width:0;max-width:none}
   .pr-tools>.btn{flex:none;min-height:40px;padding:0 12px}
   .pr-list{width:0}
@@ -21034,10 +21105,11 @@ let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(lsGet(LSK.coll) || '[]')); } catch (e) { collapsed = new Set(); }
 const saveColl = () => lsSet(LSK.coll, JSON.stringify(Array.from(collapsed)));
 let openFid = null, dragSt = null, justDragged = false;
+let inl = null, inlVal = ''; // v22: feature com a linha "Nova US" aberta dentro do grupo
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 /* ================================================================ moldura */
-let root = null, head = null, tabBox = null, tabSeg = null, tabSig = '', listSel = null, box = null, soon = null;
+let root = null, head = null, tabBox = null, tabSeg = null, tabSig = '', listSel = null, box = null, soon = null, scopeSeg = null;
 const panes = {};
 const tabOpts = () => Object.keys(P.tabs).filter(id => id !== 'us' && P.tabs[id] && P.tabs[id].label)
   .map(id => ({ id, label: P.tabs[id].label, order: P.tabs[id].order || 0 })).sort((a, b) => a.order - b.order).map(o => ({ id: o.id, label: o.label }));
@@ -21079,7 +21151,9 @@ App.ui.registerView('product', {
     listSel = K.listSelect(P.listId(), { all: true }); listSel.classList.add('pr-list');
     listSel.addEventListener('change', () => P.setListId(listSel.value));
     tabBox = h('div', 'pr-tabs');
-    head = h('div', 'pr-head', [tabBox, h('div', 'pr-tools', [listSel, K.btn('Nova feature', { icon: 'layers', onClick: () => featureDialog(null) })])]);
+    scopeSeg = mkSeg([{ id: 'sc-all', label: 'Tudo' }, { id: 'sc-backlog', label: 'Backlog' }, { id: 'sc-pi', label: 'Em PI' }, { id: 'sc-sprint', label: 'Em sprint' }], 'Filtrar por planejamento', id => P.setScope(id.slice(3)));
+    scopeSeg.el.classList.add('pr-scope');
+    head = h('div', 'pr-head', [tabBox, h('div', 'pr-tools', [scopeSeg.el, listSel, K.btn('Nova feature', { icon: 'layers', onClick: () => featureDialog(null) })])]);
     box = h('div', 'pr-panes');
     soon = h('div', 'pr-soon', [h('p', '', 'Em construção'), K.btn('Voltar ao backlog', { onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })) })]);
     soon.hidden = true;
@@ -21090,7 +21164,7 @@ App.ui.registerView('product', {
     if (!root) return;
     const r = ui.route || {}, us = !!r.usId, tab = us ? 'us' : (r.tab || 'backlog');
     head.hidden = us;
-    if (!us) syncTabs(tab);
+    if (!us) { syncTabs(tab); scopeSeg.set('sc-' + P.scope()); }
     syncListSel();
     if (document.activeElement !== listSel && listSel.value !== P.listId()) listSel.value = P.listId();
     Object.keys(panes).forEach(k => { panes[k].hidden = true; });
@@ -21347,6 +21421,11 @@ function featureDialog(f) {
 /** foca a caixa "Nova US" com a feature escolhida (abre a aba Backlog se preciso) */
 function qaFocus(fid) {
   const f = fid ? S.get(fid) : null;
+  if (P.isFeature(f)) { // v22: a nova US nasce embaixo da feature, como as tarefas numa seção
+    inl = f.id; inlVal = ''; collapsed.delete(f.id);
+    if (ui.route.usId || (ui.route.tab || 'backlog') !== 'backlog') ui.navigate('#product'); else if (BL) backlog.render();
+    return;
+  }
   if (ui.route.usId || (ui.route.tab || 'backlog') !== 'backlog') ui.navigate('#product');
   const apply = () => { if (!BL) return false; syncFeat(); BL.featSel.value = f ? f.id : ''; syncPlace(true); BL.qaIn.focus(); return true; };
   if (!apply()) setTimeout(apply, 80);
@@ -21435,6 +21514,19 @@ function sideNodes(f) {
 /* ================================================================ aba Backlog */
 let BL = null;
 
+/** v22: linha de criação dentro da feature: Enter cria e continua, Esc fecha */
+function inlineRow(f) {
+  const name = f.title || 'Sem título';
+  const inp = h('input', '', null, { type: 'text', 'aria-label': 'Título da nova US em ' + name, placeholder: 'Nova US em ' + name + ': Enter cria, Esc fecha', autocomplete: 'off', maxlength: '300', 'data-fk': 'inl-' + f.id });
+  inp.value = inlVal;
+  const close = () => { inl = null; inlVal = ''; if (BL) backlog.render(); };
+  const add = () => { const t = inp.value.trim(); if (!t) { inp.focus(); return; } inlVal = ''; inp.value = ''; P.createUS({ title: t, featureId: f.id }); if (BL) backlog.render(); };
+  inp.addEventListener('input', () => { inlVal = inp.value; });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  const row = h('div', 'pr-inl', [ico('plus'), inp, K.btn('Criar', { kind: 'primary', cls: 'pr-qbtn', fk: 'inl-ok', onClick: add }), K.btn('', { icon: 'close', cls: 'ghost', fk: 'inl-x', attrs: { 'aria-label': 'Fechar', title: 'Fechar' }, onClick: close })], { 'data-inl': f.id });
+  setTimeout(() => { if (inp.isConnected && document.activeElement !== inp) inp.focus(); }, 30);
+  return row;
+}
 function usRow(u, ctx) {
   const wt = ctx.wait.get(u.id), rd = P.ready(u), ok = rd.filter(x => x.ok).length;
   const refine = u.refineAt ? K.day(u.refineAt) : '';
@@ -21475,16 +21567,18 @@ function group(f, all, ctx) {
     f ? h('button', 'btn icon ghost pr-more', ico('more'), { type: 'button', 'aria-label': 'Ações da feature ' + name, 'data-fk': 'fm-' + f.id, onclick: e => featMenu(f, e.currentTarget) }) : null
   ]);
   const kids = [head];
-  if (!col) kids.push(h('div', 'pr-gb', shown.length ? shown.map(u => usRow(u, ctx)) : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda.')]));
+  if (!col) kids.push(h('div', 'pr-gb', (shown.length ? shown.map(u => usRow(u, ctx)) : (f && inl === f.id ? [] : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda.')])).concat(f && inl === f.id ? [inlineRow(f)] : [])));
   if (f) { head.setAttribute('data-ctx-kind', 'pfeat'); head.setAttribute('data-ctx-id', f.id); }
   return h('section', 'pr-grp', kids, { 'data-grp': f ? f.id : '' });
 }
 
 function listNodes(lid) {
   const ctx = { wait: waitMap() }, out = [h('div', 'pr-colh', [h('span'), h('span', '', 'Código'), h('span', '', 'Título'), h('span'), h('span', '', 'Refinamento'), h('span', '', 'Checklist'), h('span', '', 'Etapa'), h('span')])];
-  P.features(lid).forEach(f => out.push(group(f, P.storiesOf(f.id, lid), ctx)));
-  const orph = P.orphans(lid);
+  const sc = P.scope(), inS = u => P.inScope(u, sc);
+  P.features(lid).filter(f => P.inScope(f, sc)).forEach(f => out.push(group(f, P.storiesOf(f.id, lid).filter(inS), ctx)));
+  const orph = P.orphans(lid).filter(inS);
   if (orph.length) out.push(group(null, orph, ctx));
+  if (out.length === 1) out.push(h('div', 'k-empty pr-scope-empty', [h('p', '', 'Nada neste filtro.'), K.btn('Mostrar tudo', { onClick: () => P.setScope('all') })]));
   return out;
 }
 
@@ -21505,7 +21599,7 @@ function cardNode(u, s, ctx) {
 }
 
 function boardNodes(lid) {
-  const ctx = { wait: waitMap() }, dn = P.stories(lid).filter(u => !P.isUp(u));
+  const ctx = { wait: waitMap() }, dn = P.stories(lid).filter(u => !P.isUp(u) && P.inScope(u));
   return P.STAGES.filter(s => s.phase === 'down').map(s => {
     let items = dn.filter(u => P.stageOf(u) === s.id), extra = 0;
     if (s.id === 'implantado') {
@@ -22347,6 +22441,7 @@ const addD = (s, n) => U.addDays(s, n);
 const span = (s, e) => diff(s, e) + 1;
 const feats = () => P.features('all');
 const usList = () => P.stories('all');
+const fFeats = () => feats().filter(f => P.inScope(f)), fUs = () => usList().filter(u => P.inScope(u)), fOf = fid => P.storiesOf(fid).filter(u => P.inScope(u));
 const listName = lid => T.listName(lid);
 const cssC = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 
@@ -22377,13 +22472,13 @@ const wOf = (ax, s, e) => span(s, e) * ax.dw;
 /** linhas: [{kind:'feat', f, us:[...]} | {kind:'group', label, us:[...]}] conforme o filtro "Mostrar" */
 function rows() {
   const out = [];
-  if (S_.show === 'us') { usList().forEach(u => out.push({ kind: 'us', u })); return out; }
-  if (S_.show === 'feat') { feats().forEach(f => out.push({ kind: 'feat', f, us: P.storiesOf(f.id) })); return out; }
-  feats().forEach(f => {
-    out.push({ kind: 'feat', f, us: P.storiesOf(f.id) });
-    P.storiesOf(f.id).forEach(u => out.push({ kind: 'us', u, f }));
+  if (S_.show === 'us') { fUs().forEach(u => out.push({ kind: 'us', u })); return out; }
+  if (S_.show === 'feat') { fFeats().forEach(f => out.push({ kind: 'feat', f, us: fOf(f.id) })); return out; }
+  fFeats().forEach(f => {
+    out.push({ kind: 'feat', f, us: fOf(f.id) });
+    fOf(f.id).forEach(u => out.push({ kind: 'us', u, f }));
   });
-  const orphans = usList().filter(u => !P.featureOf(u));
+  const orphans = fUs().filter(u => !P.featureOf(u));
   if (orphans.length) { out.push({ kind: 'group', label: 'Sem feature' }); orphans.forEach(u => out.push({ kind: 'us', u })); }
   return out;
 }
