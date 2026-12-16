@@ -2386,7 +2386,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     if (!v || typeof v !== 'object') return o;
     Object.keys(VIEW_ENUM).forEach(k => { if (VIEW_ENUM[k].includes(v[k])) o[k] = v[k]; });
     ['cnt', 'bar'].forEach(k => { if (typeof v[k] === 'boolean') o[k] = v[k]; });
-    if (typeof v.theme === 'string' && /^#[0-9a-f]{6}$/i.test(v.theme)) o.theme = v.theme.toLowerCase();
+    if (typeof v.theme === 'string' && (v.theme === 'none' || /^#[0-9a-f]{6}$/i.test(v.theme))) o.theme = v.theme.toLowerCase(); // v20: 'none' = sem tema (sem a cor da lista)
     if (v.fields && typeof v.fields === 'object') { const f = {}; VIEW_FIELDS.forEach(k => { if (typeof v.fields[k] === 'boolean') f[k] = v.fields[k]; }); if (Object.keys(f).length) o.fields = f; }
     return o;
   };
@@ -8303,6 +8303,9 @@ select.dt-hprio{position:absolute!important;inset:0;width:100%!important;height:
 }
 /* tema da lista */
 .pz-themed .lh{margin:0 -8px 6px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+/* v20: caixa de tarefa sem prioridade e botões "+" usam a cor de destaque (lista ou seção); prioridade mantém a sua cor */
+.pz-themed .tcheck.nop,.sec-tinted .tcheck.nop{--pc:var(--accent)!important}
+.pz-themed .sec-add,.sec-tinted .sec-add{color:var(--accent)}
 /* botões do cabeçalho da lista */
 .lh .lh-pz[aria-pressed=true],.lh .lh-pzgrp.on{color:var(--accent)}
 @media (max-width:480px){.lh:has(.lh-pz){flex-wrap:wrap;gap:2px 2px}.lh:has(.lh-pz) .lh-sp{flex:1 0 100%;height:0}.lh:has(.lh-pz) .lh-done{margin-right:auto}.lh:has(.lh-pz) .lh-cnt{margin-left:6px}.lh:has(.lh-pz) .btn.sm{min-width:36px;padding:0 6px}}
@@ -9483,6 +9486,7 @@ function rowFor(t, depth, opts) {
     'aria-label': (t.done ? 'Reabrir tarefa: ' : 'Concluir tarefa: ') + t.title
   });
   cb.style.setProperty('--pc', pr.color);
+  if (!t.priority) cb.classList.add('nop'); // v20: sem prioridade = caixa na cor de destaque da lista/seção
   cb.addEventListener('click', () => toggleTask(t.id));
 
   const inList = !q && !!(r.listId || r.smart === 'inbox' || r.noteId);
@@ -9558,6 +9562,10 @@ function rowFor(t, depth, opts) {
       'aria-level': opts.tree ? (depth || 0) + 1 : null, 'aria-selected': opts.tree ? String(sel) : null,
       'aria-expanded': opts.tree && kidList.length ? String(!t.collapsed) : null });
   if (depth) row.style.setProperty('--d', depth);
+  { // v20: visões gerais (Hoje, filtros, etiquetas, busca...): faixa com a cor da lista da tarefa; a caixa de entrada não tem faixa
+    const tl = S.get(t.listId);
+    if (!depth && !r.listId && !r.noteId && r.smart !== 'inbox' && tl && tl.kind === 'list' && tl.color) row.style.boxShadow = 'inset 3px 0 0 ' + tl.color;
+  }
   if (opts.tree) { // chevron (or a spacer so checkboxes line up across levels)
     let chev;
     if (opts.showShown) {
@@ -10049,6 +10057,9 @@ function buildSectionGroup(lid, sec, secs, undone, done, mode) {
   const cntTree = (t, d) => 1 + (d < 40 ? kidsOf(t).filter(k => !k.done).reduce((n, k) => n + cntTree(k, d + 1), 0) : 0);
   const total = (sec ? undone.filter(t => subs.has(secIdOf(t, secs) || '')) : mine).reduce((n, t) => n + cntTree(t, 0), 0);
   const el = h('section', 'sec' + (collapsed ? ' collapsed' : ''), null, { 'data-sec': id, 'data-depth': String(sec ? sec.depth : -1) });
+  if (sec && sec.color) { // v20: cor da seção vence a da lista; as sub-seções sem cor herdam esta (variáveis CSS são herdadas)
+    el.classList.add('sec-tinted'); el.style.setProperty('--accent', sec.color); el.style.setProperty('--accent-soft', 'color-mix(in srgb,' + sec.color + ' 18%,transparent)');
+  }
   const renaming = !!inl && inl.type === 'rename' && inl.secId === id && !!sec;
   const tg = renaming
     ? inlInput({ ph: 'Nome da seção', value: sec.name, onSubmit: v => { L.renameSection(lid, id, v); },
@@ -12167,7 +12178,6 @@ const PZ_FIELDS = [['due', 'Data'], ['prio', 'Prioridade'], ['tags', 'Etiquetas'
 const PZ_HD = [['simples', 'Simples'], ['destacado', 'Destacado'], ['cartao', 'Cartão']];
 const PZ_DENS = [['compacta', 'Compacta'], ['normal', 'Normal'], ['conf', 'Confortável']];
 const PZ_GROUP = [['secao', 'Seção'], ['data', 'Data'], ['prio', 'Prioridade'], ['tag', 'Etiqueta']];
-const PZ_THEMES = [null].concat(App.LIST_COLORS);
 const pzMerge = (...src) => { const r = { fields: {} }; src.forEach(x => { if (!x) return; Object.keys(x).forEach(k => { if (k === 'fields') Object.assign(r.fields, x.fields); else if (x[k] !== undefined) r[k] = x[k]; }); }); return r; };
 const pzDefaults = () => pzMerge(PZ_DEF, L.viewDefaults());
 const pzEff = lid => (lid ? pzMerge(PZ_DEF, L.viewDefaults(), L.view(lid)) : pzDefaults());
@@ -12190,9 +12200,12 @@ function pzApplyView(lid) {
   Array.from(content.classList).filter(c => c.indexOf('pz-') === 0).forEach(c => content.classList.remove(c));
   content.classList.add('pz-hd-' + e.hd, 'pz-d-' + e.dens);
   PZ_FIELDS.forEach(([k]) => { if (e.fields[k] === false) content.classList.add('pz-no-' + k); });
-  const th = lid && L.view(lid).theme;
+  // v20: sem tema escolhido = cor da lista; 'none' = sem tema; cor própria (hex) vence
+  const tv = lid ? L.view(lid).theme : undefined, lst = lid && lid !== 'inbox' ? S.get(lid) : null;
+  const th = tv === 'none' ? null : (tv || (lst && lst.kind === 'list' && lst.color ? lst.color : null));
   if (th) { content.classList.add('pz-themed'); content.style.setProperty('--accent', th); content.style.setProperty('--accent-soft', 'color-mix(in srgb,' + th + ' 18%,transparent)'); }
   else { content.style.removeProperty('--accent'); content.style.removeProperty('--accent-soft'); }
+  if (th) document.documentElement.style.setProperty('--list-accent', th); else document.documentElement.style.removeProperty('--list-accent'); // v20: floating "+" follows the open list's colour
 }
 
 /** contador concluídas/total: tarefas, subtarefas e sub-seções (as concluídas contam também) */
@@ -12320,14 +12333,21 @@ function pzControls(box, scope) {
       grp('Campos visíveis na linha da tarefa', chips)
     );
     if (scope !== 'def') {
-      const cur = L.view(scope).theme || null, sw = h('div', 'fl-sw', null, { role: 'radiogroup', 'aria-label': 'Cor de destaque da lista' });
-      PZ_THEMES.forEach((col, i) => {
-        const b = h('button', 'sb-sw' + (col ? '' : ' pz-nocolor'), h('span', '', cur === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(cur === col), 'aria-label': col ? 'Cor ' + i : 'Padrão do app', title: col ? '' : 'Padrão do app' });
-        if (col) b.firstChild.style.setProperty('--dot', col);
+      // v20: theme undefined = cor da lista (padrão); 'none' = sem tema; hex = cor própria
+      const cur = L.view(scope).theme, real = (S.get(scope) || {}).kind === 'list';
+      const ops = h('div', 'pz-seg', null, { role: 'group', 'aria-label': 'Tema da lista' });
+      const opt = (lab, on, v) => { const b = h('button', '', lab, { type: 'button', 'aria-pressed': String(on) }); b.addEventListener('click', () => { pzSet(scope, 'theme', v); draw(); }); return b; };
+      const optList = real ? [opt('Cor da lista', cur === undefined, null)] : [];
+      optList.push(opt('Sem tema', cur === 'none' || (!real && cur === undefined), 'none'));
+      ops.style.setProperty('--n', optList.length); optList.forEach(b => ops.append(b));
+      const sw = h('div', 'fl-sw', null, { role: 'radiogroup', 'aria-label': 'Cor própria da lista' });
+      App.LIST_COLORS.forEach((col, i) => {
+        const b = h('button', 'sb-sw', h('span', '', cur === col ? ico('check') : null), { type: 'button', role: 'radio', 'aria-checked': String(cur === col), 'aria-label': 'Cor ' + (i + 1) });
+        b.firstChild.style.setProperty('--dot', col);
         b.addEventListener('click', () => { pzSet(scope, 'theme', col); draw(); });
         sw.append(b);
       });
-      box.append(grp('Tema da lista (cor de destaque)', sw));
+      box.append(grp('Tema da lista', h('div', '', [ops, sw])));
     }
   };
   draw();
@@ -12445,7 +12465,7 @@ ui.pzBatch = pzBatch;
 /* ============ v15: mobile "+" button and quick sheet (≤759 px, task list views only) ============ */
 .fab-btn{position:fixed;z-index:19;right:16px;bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
   width:56px;height:56px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;
-  background:var(--accent);color:#fff;box-shadow:0 6px 18px rgba(20,30,60,.28);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  background:var(--list-accent,var(--accent));color:#fff;box-shadow:0 6px 18px rgba(20,30,60,.28);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .fab-btn .ic{width:26px;height:26px}
 .fab-btn:focus-visible{outline:3px solid var(--accent-soft);outline-offset:3px}
 .fab-btn[hidden],.fab-scrim[hidden],.fab-sheet[hidden],.fab-prev[hidden]{display:none}
