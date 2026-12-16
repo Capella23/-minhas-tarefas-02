@@ -136,6 +136,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
   opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .2s,transform .2s}
 .toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast:not(:has(button)){padding-right:16px}
+.toast button{flex:none}
 .toast button{min-height:40px;padding:0 10px;border:0;border-radius:8px;background:transparent;
   color:inherit;font-weight:800;text-decoration:underline}
 
@@ -234,7 +235,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
   .tabbar a.active,.tabbar .tab-more.active{color:var(--accent)}
   .tabbar .tab-more{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--tabbar-h);
     background:none;border:0;padding:0;color:var(--mute);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
-  .toast{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px)}
+  .toast{width:max-content;max-width:calc(100vw - 32px);bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px)}
 }
 @keyframes sheet-in{from{transform:translateY(24px);opacity:0}}
 .rail{overflow-y:auto}
@@ -472,6 +473,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:18px;hei
   </nav>
   <nav id="rail" class="rail" aria-label="Navegação principal">
     <a href="#today" data-nav="list" title="Tarefas" aria-label="Tarefas"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></a>
+    <a href="#waiting" data-nav="waiting" title="Aguardando: quem me deve resposta" aria-label="Aguardando"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></a>
     <a href="#product" data-nav="product" title="Produto" aria-label="Produto"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></a>
     <a href="#calendar" data-nav="calendar" title="Calendário" aria-label="Calendário"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg></a>
     <a href="#planner" data-nav="planner" title="Planejador" aria-label="Planejador"><svg class="ic" aria-hidden="true"><use href="#i-planner"/></svg></a>
@@ -1394,7 +1396,16 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   /** v21: tarefa aguardando alguém com cobrança vencida/de hoje também aparece em Hoje */
   const chaseDue = (t, today) => !!(t.waiting && t.waiting.chase && !t.done && t.waiting.chase <= today);
 
+  /** v22: US que já saiu do upstream (Pronta em diante) não aparece mais nas listas; segue no Produto, na busca e em Concluídas */
+  const US_OFF = new Set(['pronta', 'desenvolvimento', 'testes', 'homologacao', 'implantado']);
+  const offList = t => !!t && t.pt === 'us' && (!!t.done || US_OFF.has(t.stage));
+  /** v22: feature onde a US está aninhada (pai direto), para guardar a ligação (featId) quando ela sai de baixo da feature */
+  const parentFeat = t => { const p = t && t.pt === 'us' && t.parentId ? S.get(t.parentId) : null; return liveTask(p) && p.pt === 'feature' ? p : null; };
+  /** v22: US ligadas à feature que moram em outra lista/seção (não são filhas dela) */
+  const linkedUS = fid => S.tasks().filter(t => t.pt === 'us' && t.featId === fid && t.parentId !== fid);
+
   const T = App.tasks = {
+    offList,
     /** v9.3: task nesting limit (root = level 1). V9 had 5; the user asked for 10. Notes do not count. */
     MAX_DEPTH: 10,
     /** v9: why the last create/move/update/indent/link was refused: 'depth' | 'cycle' | null */
@@ -1437,6 +1448,10 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (f.listId !== undefined && f.listId !== cur.listId && f.column === undefined) f.column = null; // columns belong to a list
       if (f.listId !== undefined && f.listId !== cur.listId && f.sectionId === undefined) f.sectionId = null; // sections belong to a list too
       if (f.done !== undefined && f.done !== cur.done && f.doneAt === undefined) f.doneAt = f.done ? Date.now() : null;
+      if (cur.pt === 'us' && f.featId === undefined && f.parentId !== undefined && (f.parentId || null) !== (cur.parentId || null)) { // v22: trocar de lista não solta a US da feature
+        const np = f.parentId ? S.get(f.parentId) : null, of = parentFeat(cur);
+        if (isTask(np) && np.pt === 'feature') f.featId = np.id; else if (of) f.featId = of.id;
+      }
       const out = S.patch(id, f, opts);
       const lc = f.listId !== undefined && f.listId !== cur.listId, sc = f.sectionId !== undefined && (f.sectionId || null) !== (cur.sectionId || null);
       if (lc || sc) cascadeLoc(id, lc); // the subtree follows its parent
@@ -1462,6 +1477,11 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const cur = S.get(id);
       if (!cur) return null;
       if (cur.done) return { task: S.patch(id, { done: false, doneAt: null }), next: null };
+      if (cur.pt === 'us' && !offList(cur) && App.product) { // v22: marcar uma US em upstream na lista = minha parte acabou (Pronta), não "implantada"
+        const us = { stage: cur.stage || 'ideia', log: cur.log || [] }, task = App.product.setStage(id, 'pronta');
+        if (App.product.notifyReady) App.product.notifyReady(id, us);
+        return { task, next: null, us };
+      }
       // v9.1: completing a parent lifts its PENDING children to the parent's level (right before it, same order); done children stay with it
       // v21: feature/US keep their children (they are a hierarchy, not a checklist); a US completed from any list is logged as "implantado"
       if (!cur.pt) T.children(id).filter(c => !c.done).forEach(c => T.moveBefore(c.id, id));
@@ -1488,7 +1508,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const ok = sectionId && App.lists.sections(cur.listId).some(x => x.id === sectionId);
       const next = ok ? sectionId : null;
       if ((cur.sectionId || null) === next) return cur;
-      const out = S.patch(taskId, { sectionId: next });
+      const of = parentFeat(cur), out = S.patch(taskId, of ? { sectionId: next, parentId: null, featId: of.id } : { sectionId: next }); // v22: a US vai para a seção e continua ligada
       cascadeLoc(taskId, false);
       return out;
     },
@@ -1583,6 +1603,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const cur = S.get(id);
       if (!liveTask(cur) || !cur.parentId) return false;
       const anc = T.ancestors(id), top = anc.length ? anc[0] : null;
+      if (parentFeat(cur)) { const r = T.moveAfter(id, top.id); return r ? S.patch(id, { featId: null }) : r; } // v22: "Desvincular" solta a US da feature de verdade
       if (top) return T.moveAfter(id, top.id);
       return T.move(id, { parentId: null, listId: cur.listId, sectionId: cur.sectionId || null });
     },
@@ -1676,6 +1697,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const lc = listId !== cur.listId, sc = (sectionId || null) !== (cur.sectionId || null);
       const f = { parentId, listId, sectionId, order };
       if (lc) f.column = null;
+      if (cur.pt === 'us' && parentId !== (cur.parentId || null)) { const np = parentId ? S.get(parentId) : null, of = parentFeat(cur); if (isTask(np) && np.pt === 'feature') f.featId = np.id; else if (of) f.featId = of.id; } // v22
       const out = S.patch(id, f);
       if (lc || sc) cascadeLoc(id, lc);
       if (isTask(S.get(parentId)) && S.get(parentId).collapsed && to.expand !== false) S.patch(parentId, { collapsed: false });
@@ -1722,6 +1744,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
         Object.assign(c, { done: false, doneAt: null, pomos: 0, deleted: false, deletedAt: null, trashRoot: null, attachments: [],
           subtasks: (c.subtasks || []).map(x => Object.assign({}, x, { id: U.id('s'), done: false })) });
         if (s.id === id) Object.assign(c, rootFields || {}); else c.parentId = idMap.get(s.parentId) || null;
+        if (c.pt === 'us' && App.product) c.code = App.product.nextCode(); // v22: cópia de US ganha código próprio
         if (mapFn) mapFn(c, s);
         const n = T.create(c);
         idMap.set(s.id, n.id);
@@ -1735,6 +1758,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const cur = S.get(id);
       if (!cur) return null;
       const now = Date.now(), d = isTask(cur) ? subtreeOf(id, false) : [];
+      if (cur.pt === 'feature') linkedUS(id).filter(liveTask).forEach(u => { d.push(u); subtreeOf(u.id, false).forEach(x => d.push(x)); }); // v22: US ligadas em outras listas vão junto
       const root = S.patch(id, { deleted: true, deletedAt: now, trashRoot: d.length ? id : null });
       d.forEach(x => S.patch(x.id, { deleted: true, deletedAt: now, trashRoot: id }));
       return root;
@@ -1750,7 +1774,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       S.tasks().forEach(x => { if (x.id !== id && x.trashRoot === id) S.patch(x.id, Object.assign({ deleted: false, deletedAt: null, trashRoot: null }, fix)); });
       return out;
     },
-    purge(id) { const d = subtreeOf(id, true); d.forEach(x => { purgeFiles(x); S.remove(x.id); }); purgeFiles(S.get(id)); S.remove(id); },
+    purge(id) { const d = subtreeOf(id, true), have = new Set(d.map(x => x.id).concat(id)); S.tasks().forEach(x => { if (x.trashRoot === id && x.deleted && !have.has(x.id)) d.push(x); }); d.forEach(x => { purgeFiles(x); S.remove(x.id); }); purgeFiles(S.get(id)); S.remove(id); },
     emptyTrash() {
       const gone = S.tasks().filter(t => t.deleted), goneN = S.notes().filter(n => n.deleted);
       gone.forEach(t => { purgeFiles(t); S.remove(t.id); }); goneN.forEach(n => { purgeFiles(n); S.remove(n.id); });
@@ -1802,7 +1826,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const date = r.date || 'any';
       const pass = t => {
         if (t.deleted) return false;
-        if (t.done && !r.includeDone) return false;
+        if ((t.done || offList(t)) && !r.includeDone) return false;
         if (lists && !lists.includes(t.listId)) return false;
         if (tags && !(t.tags || []).some(g => tags.includes(g))) return false;
         if (prios && !prios.includes(t.priority || 0)) return false;
@@ -1835,14 +1859,16 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       if (route.smart === 'completed') return live.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
       let pred = () => true;
       // v9.1: a PENDING child of a completed parent is shown at the top level (it "rises" to the parent's level; the completed parent is hidden)
-      const top = t => { const p = t.parentId ? S.get(t.parentId) : null; return !p || p.deleted || (p.kind !== 'note' && p.kind !== 'task') || (!!p.done && !t.done); }; // top level of its list (a live note / task parent means "nested"; missing/deleted parent counts as top)
+      const top = t => { const p = t.parentId ? S.get(t.parentId) : null; return !p || p.deleted || (p.kind !== 'note' && p.kind !== 'task') || ((!!p.done || offList(p)) && !t.done); }; // top level of its list (a live note / task parent means "nested"; missing/deleted parent counts as top)
       if (route.listId) pred = t => t.listId === route.listId && top(t);
       else if (route.tag) pred = t => t.tags.includes(route.tag);
       else if (route.smart === 'inbox') pred = t => t.listId === 'inbox' && top(t);
       else if (route.smart === 'today') pred = t => chaseDue(t, today) || (!!t.due && (t.done ? t.due === today : t.due <= today)); // includes overdue
       else if (route.smart === 'tomorrow') pred = t => t.due === tomorrow;
       else if (route.smart === 'next7') pred = t => !!t.due && t.due >= today && t.due <= end;
-      return sortTasks(live.filter(pred));
+      // v22: US de Pronta em diante fica fora das listas (a cobrança vencida dela ainda aparece em Hoje); {} = busca, vê tudo
+      const any = !!(route.listId || route.tag || route.smart), keep = t => !any || !offList(t) || (route.smart === 'today' && chaseDue(t, today));
+      return sortTasks(live.filter(t => keep(t) && pred(t)));
     },
     counts() {
       const today = U.todayStr(), tomorrow = U.addDays(today, 1), end = U.addDays(today, 6);
@@ -1850,6 +1876,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const inc = k => { c[k] = (c[k] || 0) + 1; };
       S.tasks().forEach(t => {
         if (t.deleted || t.done) return;
+        if (offList(t)) { if (chaseDue(t, today)) inc('today'); return; } // v22
         inc('all');
         if (t.listId === 'inbox') inc('inbox'); else inc(t.listId);
         if ((t.due && t.due <= today) || chaseDue(t, today)) inc('today');
@@ -1917,7 +1944,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const purgeFiles = it => { try { if (it && App.attachments) App.attachments.purgeItem(it); } catch (e) { /* storage cleanup is best effort */ } };
   const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
   const isTopNote = n => !n.parentId || !live(S.get(n.parentId));
-  const orderTasks = /* same ordering as App.tasks.filter */ list => { const set = new Set(list); return App.tasks.filter({ smart: 'all' }).filter(t => set.has(t)); };
+  const orderTasks = /* same ordering as App.tasks.filter */ list => { const set = new Set(list); return App.tasks.filter({}).filter(t => set.has(t)); };
 
   // every note/task under noteId (any state), used by purge/move
   const subtree = (noteId, liveOnly) => {
@@ -3458,7 +3485,7 @@ App.parseQuickAdd = function (text, ctx) {
   const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting'];
   const VIEW_TITLES = { product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
   const MORE = [{ view: 'product', label: 'Produto', icon: 'layers', hash: '#product' },
-    { view: 'waiting', label: 'Aguardando', icon: 'hourglass', hash: '#waiting' },
+    { view: 'waiting', label: 'Aguardando', icon: 'chat', hash: '#waiting' },
     { view: 'planner', label: 'Planejador', icon: 'planner', hash: '#planner' },
     { view: 'countdown', label: 'Contagem regressiva', icon: 'hourglass', hash: '#countdown' },
     { view: 'stats', label: 'Estatísticas', icon: 'chart', hash: '#stats' },
@@ -3948,7 +3975,7 @@ const G = App.goals = {
   _tasks(lid, sub) { return S.tasks().filter(t => live(t) && t.listId === lid && (sub || !live(S.get(t.parentId)))); },
   _secIds(lid, sid) { const ss = App.lists.sections(lid), out = [sid]; for (let i = 0; i < out.length; i++) ss.forEach(x => { if (x.parentId === out[i] && !out.includes(x.id)) out.push(x.id); }); return out; },
   _calc(tasks, due) {
-    const total = tasks.length, done = tasks.filter(t => t.done).length, left = total - done, days = isDay(due) ? U.diffDays(U.todayStr(), due) : null;
+    const total = tasks.length, done = tasks.filter(t => t.done || T.offList(t)).length, left = total - done, days = isDay(due) ? U.diffDays(U.todayStr(), due) : null;
     let pace = '';
     if (total && !left) pace = 'concluída';
     else if (days != null && left) {
@@ -4043,7 +4070,7 @@ const MOSCOW = [
   { id: 'wont', label: 'Agora não', hint: 'Combinado que fica fora', color: '#8d8f96' }
 ];
 const FCOLORS = ['#2fa86b', '#4772fa', '#f0a020', '#e0659f', '#7a5cc0', '#15908c', '#d8734a', '#4fa3dc'];
-const CFG_DEF = { id: 'prodcfg', kind: 'settings', st: 'prodcfg', stale: 10, checks: CHECKS.map(c => c.id), extraChecks: [], holidaysOff: [], optional: true, sp: false, refineDow: 4, piMonths: 3 };
+const CFG_DEF = { id: 'prodcfg', kind: 'settings', st: 'prodcfg', stale: 10, checks: CHECKS.map(c => c.id), extraChecks: [], holidaysOff: [], optional: true, sp: false, refineDow: 4, piMonths: 3, sprintWeeks: 2, sprintStart: '' };
 
 const addMonths = (s, n) => { const d = U.parseDate(s), k = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(k, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return U.dateStr(d); };
 const easter = y => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = (h + l - 7 * m + 114) % 31 + 1; return U.dateStr(new Date(y, mo - 1, da)); };
@@ -4058,13 +4085,24 @@ const P = App.product = {
   /* ---- itens ---- */
   isFeature: t => live(t) && t.pt === 'feature',
   isUS: t => live(t) && t.pt === 'us',
-  /** listId null/'all' = todas as listas */
-  features: lid => S.tasks().filter(t => P.isFeature(t) && (!lid || lid === 'all' || t.listId === lid)).sort(byOrder),
-  stories: lid => S.tasks().filter(t => P.isUS(t) && (!lid || lid === 'all' || t.listId === lid)).sort(byOrder),
-  featureOf(t) { let cur = t, n = 0; while (cur && cur.parentId && n++ < 12) { cur = S.get(cur.parentId); if (P.isFeature(cur)) return cur; if (!live(cur)) return null; } return null; },
-  storiesOf: fid => P.stories().filter(u => { const f = P.featureOf(u); return !!f && f.id === fid; }),
+  /** listId null/'all' = todas as listas. v22: com uma lista escolhida entram as features e US dela e também as ligadas a elas (a US pode morar em outra lista) */
+  features(lid) { const all = !lid || lid === 'all', by = all ? null : new Set(S.tasks().filter(t => P.isUS(t) && t.listId === lid).map(u => (P.featureOf(u) || {}).id)); return S.tasks().filter(t => P.isFeature(t) && (all || t.listId === lid || by.has(t.id))).sort(byOrder); },
+  stories: lid => S.tasks().filter(t => P.isUS(t) && (!lid || lid === 'all' || t.listId === lid || (P.featureOf(t) || {}).listId === lid)).sort(byOrder),
+  /** feature da US: a de cima na árvore ou, morando em outra lista/seção, a ligada por featId */
+  featureOf(t) {
+    let cur = t, n = 0;
+    while (cur && n++ < 12) {
+      const p = cur.parentId ? S.get(cur.parentId) : null; if (P.isFeature(p)) return p;
+      const f = cur.pt === 'us' && cur.featId ? S.get(cur.featId) : null; if (P.isFeature(f)) return f;
+      if (!live(p)) return null; cur = p;
+    }
+    return null;
+  },
+  storiesOf: (fid, lid) => P.stories(lid).filter(u => { const f = P.featureOf(u); return !!f && f.id === fid; }),
   orphans: lid => P.stories(lid).filter(u => !P.featureOf(u)),
   featureColor(f) { if (!f) return '#8d8f96'; if (f.fcolor) return f.fcolor; const a = S.tasks().filter(t => t.pt === 'feature').sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)), i = a.findIndex(x => x.id === f.id); return FCOLORS[Math.max(0, i) % FCOLORS.length]; },
+  /** v22: ícone da feature: id da lista de ícones, 'emoji:x', imagem (data:image/…) ou link https; null = sem ícone */
+  featIcon(f) { const v = f && f.ficon; if (typeof v !== 'string' || !v) return null; if (App.listIcon(v)) return { t: 'ico', v }; if (v.startsWith('emoji:')) return { t: 'emoji', v: v.slice(6, 22) }; if (/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v)) return { t: 'img', v }; return null; },
   nextCode() { let m = 0; S.tasks().forEach(t => { const x = t.pt === 'us' && /^US-(\d+)$/i.exec(t.code || ''); if (x) m = Math.max(m, +x[1]); }); return 'US-' + (m + 1); },
   createFeature(f) {
     f = f || {}; const title = String(f.title || '').trim().slice(0, 300); if (!title) return null;
@@ -4073,18 +4111,41 @@ const P = App.product = {
   createUS(f) {
     f = f || {}; const title = String(f.title || '').trim().slice(0, 300); if (!title) return null;
     const ft = f.featureId ? S.get(f.featureId) : null, g = Object.assign({}, f); delete g.featureId;
+    const has = P.isFeature(ft), lid = f.listId || (has ? ft.listId : 'inbox'), sid = f.sectionId !== undefined ? (f.sectionId || null) : (has && lid === ft.listId ? ft.sectionId || null : null);
     return T.create(Object.assign({ code: P.nextCode(), stage: 'ideia', us: {}, plan: {}, refineAt: null, deployAt: null, piIds: [], chk: {}, events: [] }, g,
-      { title, pt: 'us', parentId: P.isFeature(ft) ? ft.id : null, listId: P.isFeature(ft) ? ft.listId : (f.listId || 'inbox'), log: [{ st: f.stage || 'ideia', at: U.todayStr() }] }));
+      { title, pt: 'us', featId: has ? ft.id : null, parentId: has && P.sameSpot(ft, lid, sid) ? ft.id : null, listId: lid, sectionId: sid, log: [{ st: f.stage || 'ideia', at: U.todayStr() }] }));
   },
   /** transforma uma tarefa comum em US ou feature (kind 'us'|'feature'); null desfaz */
   convert(id, kind) {
     const t = S.get(id); if (!live(t)) return null;
-    if (!kind) return S.patch(id, { pt: null });
+    if (!kind) return S.patch(id, { pt: null, featId: null });
     if (kind === 'feature') return S.patch(id, { pt: 'feature', piIds: t.piIds || [] });
     return S.patch(id, { pt: 'us', code: t.code || P.nextCode(), stage: t.stage || 'ideia', us: t.us || {}, plan: t.plan || {}, chk: t.chk || {}, events: t.events || [], piIds: t.piIds || [], log: t.log || [{ st: 'ideia', at: U.todayStr() }] });
   },
   /** liga/desliga a US de uma feature; devolve a US ou null */
-  link(usId, fid) { const f = fid ? S.get(fid) : null; return T.update(usId, { parentId: P.isFeature(f) ? f.id : null }); },
+  link(usId, fid) {
+    const u = S.get(usId), f = fid ? S.get(fid) : null; if (!P.isUS(u)) return null;
+    return P.place(usId, u.listId, u.sectionId || null, P.isFeature(f) ? f : null);
+  },
+  sameSpot: (f, lid, sid) => f.listId === lid && (f.sectionId || null) === (sid || null),
+  /** v22: põe a US em uma lista e seção sem soltar da feature. No mesmo lugar da feature ela fica aninhada; em outro, aparece como item próprio da lista */
+  place(usId, lid, sid, feat) {
+    const u = S.get(usId); if (!P.isUS(u)) return null;
+    const f = feat === undefined ? P.featureOf(u) : feat, s = sid && App.lists.sections(lid).some(x => x.id === sid) ? sid : null, par = u.parentId ? S.get(u.parentId) : null;
+    const stay = live(par) && par.pt !== 'feature' && par.listId === lid && (par.sectionId || null) === s; // dentro de outra tarefa ou nota da mesma lista: não mexe
+    return T.update(usId, { featId: f ? f.id : null, parentId: f && P.sameSpot(f, lid, s) && !stay ? f.id : stay ? par.id : null, listId: lid, sectionId: s });
+  },
+  /** v22: muda a ordem da US no backlog sem trocar de lista. seq = US do grupo na ordem da tela */
+  reorder(usId, refId, before) {
+    const ref = S.get(refId), u = S.get(usId); if (!P.isUS(u) || !P.isUS(ref) || usId === refId) return;
+    const rf = P.featureOf(ref), uf = P.featureOf(u); if ((rf && rf.id) !== (uf && uf.id)) P.link(usId, rf ? rf.id : null);
+    const seq = (rf ? P.storiesOf(rf.id) : P.orphans()).filter(x => x.id !== usId), i = seq.findIndex(x => x.id === refId) + (before ? 0 : 1), a = seq[i - 1], b = seq[i];
+    let o = !a ? (b.order || 0) - 1000 : !b ? (a.order || 0) + 1000 : ((a.order || 0) + (b.order || 0)) / 2;
+    if (a && b && !(o > (a.order || 0) && o < (b.order || 0))) { const base = seq[0].order || 0; seq.forEach((x, k) => S.patch(x.id, { order: base + (k < i ? k : k + 1) * 1000 })); o = base + i * 1000; }
+    S.patch(usId, { order: o });
+  },
+  /** v22: aviso com Desfazer quando a US vira Pronta pela caixinha da lista */
+  notifyReady(id, prev) { const t = S.get(id); if (typeof document !== 'undefined') App.ui.toast((t.code || 'US') + ' Pronta: saiu da lista', { actionLabel: 'Desfazer', action() { S.patch(id, prev); } }); },
   /** conteúdo da US, sempre completo: {como, quero, para, rules:[{id,t}], criteria:[{id,t}], doubts:[{id,t,done,answer}], out, questions} */
   content(t) { const u = (t && t.us) || {}; const arr = k => (Array.isArray(u[k]) ? u[k] : []); return { como: u.como || '', quero: u.quero || '', para: u.para || '', rules: arr('rules'), criteria: arr('criteria'), doubts: arr('doubts'), out: u.out || '', questions: u.questions || '' }; },
   setContent(id, f, opts) { const t = S.get(id); return P.isUS(t) ? S.patch(id, { us: Object.assign(P.content(t), f) }, opts) : null; },
@@ -4228,6 +4289,15 @@ const P = App.product = {
   },
   piLabel: t => { const a = P.pisOf(t).map(p => p.name); return a.length ? a.join(' e ') : 'Sem PI'; },
   /** contagem do PI: só US que já saíram do upstream (pedido do Matheus). Item em dois PIs conta nos dois; endsHere = termina neste */
+  /** v22: sprints entre duas datas: [{name, n, pi, s, e}]. Contam do início de cada PI; com "Primeira sprint" configurada, seguem sem parar a partir dela; sem PI, quinzenas corridas */
+  sprints(from, to) {
+    const c = P.cfg(), len = Math.max(1, Math.min(6, +c.sprintWeeks || 2)) * 7, out = [], put = (n, s, e, pi) => { if (e >= from && s <= to) out.push({ n, s, e, pi: pi || null, name: n ? 'Sprint ' + n : 'Sprint' }); };
+    const run = (a, num) => { let k = Math.floor(U.diffDays(a, from) / len); if (num && k < 0) k = 0; for (let i = 0; i < 600; i++, k++) { const s = U.addDays(a, k * len); if (s > to) break; put(num ? k + 1 : 0, s, U.addDays(s, len - 1)); } };
+    if (isDay(c.sprintStart)) { run(c.sprintStart, true); return out; }
+    if (!P.pis().length) { run('2026-01-05', false); return out; }
+    P.pis().forEach(p => { let s = p.s, n = 1; while (s <= p.e && n < 60) { let e = U.addDays(s, len - 1); if (e > p.e || U.diffDays(e, p.e) < 5) e = p.e; put(n++, s, e, p); s = U.addDays(e, 1); } });
+    return out.sort((a, b) => (a.s < b.s ? -1 : 1));
+  },
   piItems(id) { return P.stories().filter(u => !P.isUp(u)).filter(u => P.pisOf(u).some(p => p.id === id)).map(u => { const a = P.pisOf(u); return { us: u, endsHere: a[a.length - 1].id === id, many: a.length > 1 }; }); },
   piCount(id) { const a = P.piItems(id); return { total: a.length, deployed: a.filter(x => x.us.done).length, features: new Set(a.map(x => (P.featureOf(x.us) || {}).id).filter(Boolean)).size }; },
 
@@ -4537,6 +4607,9 @@ if (host) {
 .k-err{color:var(--k-bad);font-size:14px;margin:0}.k-err:empty{display:none}
 .k-mute{color:var(--mute);font-size:13.5px}
 .k-empty{max-width:440px;margin:56px auto 0;text-align:center;color:var(--mute)}.k-empty h2{font-size:20px;font-weight:800;color:var(--ink);margin-bottom:8px}.k-empty p{margin:0 0 16px!important;line-height:1.5}
+.k-fm{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;color:var(--c);line-height:1;font-size:13px}
+.k-fm .ic{width:100%!important;height:100%!important;color:inherit!important}.k-fm img{width:100%;height:100%;object-fit:contain;border-radius:3px;display:block}
+.k-fm.lg{width:20px;height:20px;font-size:17px}
 .k-dot{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none;display:inline-block}
 /* caixas de marcar iguais às do app */
 :is(#view-product,#view-waiting,.k-host) input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;border:1.5px solid var(--mute);border-radius:5px;background:none;display:inline-grid;place-items:center;cursor:pointer}
@@ -4564,7 +4637,14 @@ const K = App.kit = {
   seg: (opts, cur, onPick, label) => h('div', 'k-seg', opts.map(o => h('button', '', o.label, { type: 'button', 'aria-pressed': String(o.id === cur), 'data-v': o.id, disabled: o.disabled, title: o.title, onclick: () => { if (o.id !== cur) onPick(o.id); } })), { role: 'group', 'aria-label': label }),
   chip: (text, cls, icon) => h('span', 'k-chip' + (cls ? ' ' + cls : ''), [icon ? ico(icon) : null, text]),
   stageChip: id => { const s = App.product.stage(id), c = h('span', 'k-chip st', s.label); c.style.setProperty('--c', s.color); return c; },
-  featChip: f => { const c = h('span', 'k-chip', [h('span', 'k-dot'), h('span', '', f ? f.title : 'Sem feature')]); c.style.setProperty('--c', App.product.featureColor(f)); c.style.overflow = 'hidden'; return c; },
+  /** v22: marca da feature: ícone, emoji ou imagem na cor dela; sem ícone, o quadradinho colorido */
+  featMark(f, cls) {
+    const i = App.product.featIcon(f), c = App.product.featureColor(f); let e;
+    if (!i) e = h('span', 'k-dot', null, { 'aria-hidden': 'true' });
+    else { let k; if (i.t === 'ico') k = ico('li-' + i.v); else if (i.t === 'emoji') k = i.v; else { k = h('img', '', null, { alt: '', src: i.v, referrerpolicy: 'no-referrer', draggable: 'false' }); k.addEventListener('error', () => { const d = h('span', 'k-dot'); k.replaceWith(d); }); } e = h('span', 'k-fm' + (cls ? ' ' + cls : ''), k, { 'aria-hidden': 'true' }); }
+    e.style.setProperty('--c', c); return e;
+  },
+  featChip: f => { const c = h('span', 'k-chip', [K.featMark(f), h('span', '', f ? f.title : 'Sem feature')]); c.style.setProperty('--c', App.product.featureColor(f)); c.style.overflow = 'hidden'; return c; },
   /** lista onde o item está salvo: ícone + nome (+ seção), na cor da lista. onClick opcional */
   listTag: (t, o) => {
     o = o || {}; const T = App.tasks, sec = o.section !== false && t.sectionId ? App.lists.sections(t.listId).find(x => x.id === t.sectionId) : null, l = App.store.get(t.listId);
@@ -4577,6 +4657,16 @@ const K = App.kit = {
   /** opts: [[valor, texto]] */
   select: (opts, cur, attrs) => { const s = h('select', '', opts.map(([v, l]) => h('option', '', l, { value: v })), attrs); s.value = cur == null ? '' : String(cur); return s; },
   listSelect: (cur, o) => K.select(((o && o.all) ? [['all', 'Todas as listas']] : []).concat([['inbox', 'Caixa de entrada']], App.store.lists().map(l => [l.id, l.name])), cur || 'inbox', { 'aria-label': 'Lista' }),
+  /** v22: lista e seção em um campo só. cur = {listId, sectionId}; sel.place() devolve o mesmo formato */
+  placeSelect(cur, attrs) {
+    const L = App.lists, out = [], add = (lid, name) => { out.push([lid + '|', name]); L.sections(lid).filter(s => !s.archived).forEach(s => out.push([lid + '|' + s.id, name + ' › ' + s.name])); };
+    add('inbox', 'Caixa de entrada'); App.store.lists().forEach(l => add(l.id, l.name));
+    const key = c => (c ? (c.listId || 'inbox') + '|' + (c.sectionId || '') : 'inbox|'), want = key(cur);
+    const sel = K.select(out, out.some(x => x[0] === want) ? want : (cur && cur.listId || 'inbox') + '|', Object.assign({ 'aria-label': 'Lista e seção' }, attrs));
+    sel.place = () => { const [l, s] = sel.value.split('|'); return { listId: l, sectionId: s || null }; };
+    sel.setPlace = c => { sel.value = key(c); };
+    return sel;
+  },
   sw: (label, on, onChange, hint) => { const b = h('button', 'k-sw', [h('i'), h('span', '', [label, hint ? h('small', '', hint) : null])], { type: 'button', role: 'switch', 'aria-checked': String(!!on) }); b.addEventListener('click', () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); onChange(v); }); return b; },
   bar: (pct, color) => { const i = h('i'); i.style.width = Math.max(0, Math.min(100, pct || 0)) + '%'; const b = h('div', 'k-bar', i, { 'aria-hidden': 'true' }); if (color) b.style.setProperty('--c', color); return b; },
   step: (val, o) => h('span', 'k-step', [h('button', '', '−', { type: 'button', 'aria-label': 'Diminuir ' + (o.label || ''), onclick: o.dec, 'data-fk': o.fk && o.fk + '-' }), h('b', '', val == null ? '–' : val), h('button', '', '+', { type: 'button', 'aria-label': 'Aumentar ' + (o.label || ''), onclick: o.inc, 'data-fk': o.fk && o.fk + '+' })]),
@@ -7947,7 +8037,7 @@ const VIEW_TARGETS = [
   { label: 'Todas', icon: 'all', route: { smart: 'all' } },
   { label: 'Calendário', icon: 'calendar', route: { view: 'calendar' }, key: 'c' },
   { label: 'Produto', icon: 'layers', route: { view: 'product' } },
-  { label: 'Aguardando', icon: 'hourglass', route: { view: 'waiting' } },
+  { label: 'Aguardando', icon: 'chat', route: { view: 'waiting' } },
   { label: 'Planejador', icon: 'planner', route: { view: 'planner' }, key: 'p' },
   { label: 'Kanban', icon: 'kanban', route: { view: 'kanban' } },
   { label: 'Foco', icon: 'timer', route: { view: 'pomodoro' } },
@@ -8381,7 +8471,11 @@ input.np-title:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft
 .mv-row .ic{flex:none;width:18px;height:18px;color:var(--mute)}
 .mv-row .nt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv-row small{flex:none;color:var(--mute);font-size:12px}
-.qa-seg[hidden],.np-menu[hidden],.np-main[hidden],.np-gone[hidden]{display:none}
+.qa-us{display:flex;gap:8px;padding:6px 8px 8px 44px}
+.qa-us select{flex:0 1 260px;width:auto;min-width:0;min-height:36px;padding:0 8px;font-size:13.5px;text-overflow:ellipsis}
+.m-usf{max-width:200px;min-width:0}.m-usf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:759px){.qa .qa-seg [data-m=us]{display:none}.fab-sheet .qa-us{padding:8px 0 0}.qa-us{padding-left:8px}.qa-us select{flex:1 1 0;min-height:40px}}
+.qa-us[hidden],.qa-seg button[hidden],.qa-seg[hidden],.np-menu[hidden],.np-main[hidden],.np-gone[hidden]{display:none}
 
 /* ============ v4: reminders, start date, countdown switch ============ */
 .dt-rems{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
@@ -9690,7 +9784,7 @@ function sidebarRender(root) {
   const smart = h('div', 'sb-group');
   App.SMART.forEach(s => {
     smart.append(link(ui.hashFor({ smart: s.id }), ico(s.icon), s.name, c[s.id] || 0));
-    if (s.id === 'next7' && nWait) smart.append(link('#waiting', ico('hourglass'), 'Aguardando', nWait)); // v21: só aparece quando há algo
+    if (s.id === 'next7' && App.waiting) smart.append(link('#waiting', ico('chat'), 'Aguardando', nWait)); // v22: sempre visível
   });
   root.append(smart);
 
@@ -9867,7 +9961,7 @@ const GROUPS = [['over', 'Atrasadas'], ['today', 'Hoje'], ['tom', 'Amanhã'], ['
 const coll = {}; // section key -> collapsed?
 const isColl = k => (k in coll ? coll[k] : k === 'done');
 
-let root, qaForm, qaInput, qaPrev, qaSeg, content, notePage, dayHost, TBI = null, tbiKey = '', lastSig = '';
+let root, qaForm, qaInput, qaPrev, qaSeg, qaUs, content, notePage, dayHost, TBI = null, tbiKey = '', lastSig = '';
 const redraw = () => { lastSig = ''; npSig = ''; ui.render(); };
 const notesAll = () => (S.notes ? S.notes() : []);
 let qaMode = 'task'; // 'task' | 'note' (remembered per session)
@@ -9881,7 +9975,7 @@ const routeListId = () => {
   return null;
 };
 const noteCapable = () => !ui.search && !!(ui.route.listId || ui.route.smart === 'inbox' || ui.route.noteId);
-const curMode = () => (noteCapable() ? qaMode : 'task');
+const curMode = () => (noteCapable() ? (qaMode === 'us' && ui.route.noteId ? 'task' : qaMode) : 'task'); // v22: 'us' só em listas
 const listHash = listId => ui.hashFor(listId === 'inbox' ? { smart: 'inbox' } : { listId });
 
 const qaCtx = () => {
@@ -9927,14 +10021,35 @@ function qaTaskFrom(p, parent) {
 }
 
 function syncQaMode() {
-  const note = curMode() === 'note';
+  const mode = curMode(), note = mode === 'note', us = mode === 'us';
   qaSeg.hidden = !noteCapable();
-  Array.from(qaSeg.children).forEach(b => b.setAttribute('aria-checked', String((b.dataset.m === 'note') === note)));
-  qaInput.placeholder = note ? 'Adicionar nota — digite o título' : (isWide() ? 'Adicionar tarefa' : 'Adicionar tarefa — ex.: "Pagar luz amanhã 10h !alta #casa"');
+  Array.from(qaSeg.children).forEach(b => { b.setAttribute('aria-checked', String(b.dataset.m === mode)); if (b.dataset.m === 'us') b.hidden = !!ui.route.noteId; });
+  if (qaUs) { qaUs.hidden = !us; if (us) syncUsRow(qaUs, routeListId() || 'inbox'); }
+  qaInput.placeholder = us ? 'Adicionar US — escreva a ideia' : note ? 'Adicionar nota — digite o título' : (isWide() ? 'Adicionar tarefa' : 'Adicionar tarefa — ex.: "Pagar luz amanhã 10h !alta #casa"');
   qaInput.title = note ? '' : 'Dica: "Pagar luz amanhã 10h !alta #casa"';
-  const lbl = note ? 'Adicionar nota' : 'Adicionar tarefa';
+  const lbl = us ? 'Adicionar US' : note ? 'Adicionar nota' : 'Adicionar tarefa';
   qaInput.setAttribute('aria-label', lbl);
   qaForm.querySelector('.qa-btn').setAttribute('aria-label', lbl);
+}
+
+/** v22: campos da US na adição rápida: feature e seção da lista aberta (barra e folha "+") */
+function syncUsRow(host, lid) {
+  const K = App.kit, P = App.product, fs = P.features(), secs = L.sections(lid).filter(s => !s.archived);
+  const sig = JSON.stringify([lid, fs.map(f => [f.id, f.title]), secs.map(s => [s.id, s.name])]);
+  if (host.dataset.sig === sig) return;
+  const keep = host.dataset.lid === lid ? Array.from(host.querySelectorAll('select')).map(s => s.value) : [];
+  host.dataset.sig = sig; host.dataset.lid = lid;
+  const pick = (opts, v, label) => K.select(opts, opts.some(o => o[0] === v) ? v : '', { 'aria-label': label });
+  host.replaceChildren(pick([['', 'Sem feature']].concat(fs.map(f => [f.id, f.title])), keep[0], 'Feature da US'));
+  if (secs.length) host.append(pick([['', 'Sem seção']].concat(secs.map(s => [s.id, s.name])), keep[1], 'Seção da US'));
+}
+/** v22: cria a US na lista aberta; entende data, prioridade, #etiqueta e @pessoa como a tarefa */
+function qaUsFrom(text, host) {
+  const p = App.parseQuickAdd(text, qaCtx()); if (!p.title) return null;
+  const v = Array.from(host.querySelectorAll('select')).map(s => s.value);
+  const u = App.product.createUS(Object.assign({ title: p.title, featureId: v[0] || null, listId: routeListId() || 'inbox', sectionId: v[1] || null, due: p.due, time: p.time, priority: p.priority, tags: p.tags, duration: p.duration }, App.waiting ? App.waiting.fromQuick(p) : null));
+  if (u) ui.toast(u.code + ' criada', { actionLabel: 'Abrir', action() { ui.navigate(ui.hashFor({ view: 'product', usId: u.id })); } });
+  return u;
 }
 
 function quickAdd() {
@@ -9948,6 +10063,8 @@ function quickAdd() {
     const n = App.notes.create(f);
     if (parent && parent.collapsed) App.notes.update(parent.id, { collapsed: false });
     void n;
+  } else if (curMode() === 'us') {
+    if (!qaUsFrom(qaInput.value, qaUs)) return;
   } else {
     const p = App.parseQuickAdd(qaInput.value, qaCtx());
     if (!p.title) return;
@@ -10089,7 +10206,8 @@ function rowFor(t, depth, opts) {
       const state = !t.done && T.overdue(t) ? ' over' : (!t.done && t.due === today ? ' today' : '');
       m('m-due' + state, U.dueLabel(t.due, t.time));
     }
-    if (t.pt === 'us' || t.pt === 'feature') m('m-pt', [ico(t.pt === 'us' ? 'file-text' : 'layers'), t.pt === 'us' ? (t.code || 'US') : 'Feature'], t.pt === 'us' ? 'User story' : 'Feature'); // v21
+    if (t.pt === 'us' || t.pt === 'feature') m('m-pt', [t.pt === 'us' ? ico('file-text') : App.kit.featMark(t), t.pt === 'us' ? (t.code || 'US') + ' · ' + App.product.stage(App.product.stageOf(t)).label : 'Feature'], t.pt === 'us' ? 'User story' : 'Feature'); // v21
+    if (t.pt === 'us' && !T.parentOf(t)) { const f = App.product.featureOf(t); if (f) m('m-usf', [App.kit.featMark(f), h('span', '', f.title)], 'Feature: ' + f.title); } // v22: fora da árvore da feature, mostra o nome dela
     if (t.waiting && App.waiting) { const due = !t.done && App.waiting.isDue(t); m('m-wait' + (due ? ' over' : ''), [ico('hourglass'), App.waiting.name(t)], 'Aguardando ' + App.waiting.name(t) + (due ? ': cobrar hoje' : '')); }
     if (t.repeat) m('', ico('repeat'), 'Repete');
     if (parentT) { // v7: a sub-task shown outside its tree (Hoje, Próximos, busca...): short breadcrumb of the parent
@@ -10191,7 +10309,8 @@ let kmap = null; // parentId -> live children (manual order); valid while a list
 const kidsOf = t => (kmap ? (kmap.get(t.id) || []) : T.children(t.id));
 const buildKmap = () => {
   const m = new Map();
-  S.tasks().forEach(x => { if (x.deleted || !x.parentId) return; const a = m.get(x.parentId); if (a) a.push(x); else m.set(x.parentId, [x]); });
+  const off = !ui.search && ui.route.smart !== 'completed'; // v22: US de Pronta em diante não aparece na árvore da lista
+  S.tasks().forEach(x => { if (x.deleted || !x.parentId || (off && T.offList(x))) return; const a = m.get(x.parentId); if (a) a.push(x); else m.set(x.parentId, [x]); });
   m.forEach(a => a.sort(byOrder));
   return m;
 };
@@ -11685,14 +11804,15 @@ const view = {
       placeholder: 'Adicionar tarefa — ex.: "Pagar luz amanhã 10h !alta #casa"'
     });
     const btn = h('button', 'qa-btn', ico('plus'), { type: 'submit', 'aria-label': 'Adicionar tarefa' });
-    qaSeg = h('div', 'qa-seg', [['task', 'Tarefa'], ['note', 'Nota']].map(([m, l]) => {
+    qaUs = h('div', 'qa-us'); qaUs.hidden = true;
+    qaSeg = h('div', 'qa-seg', [['task', 'Tarefa'], ['note', 'Nota'], ['us', 'US']].map(([m, l]) => {
       const b = h('button', '', l, { type: 'button', role: 'radio', 'aria-checked': String(m === 'task'), 'data-m': m });
       b.addEventListener('click', () => { qaMode = m; syncQaMode(); updatePreview(); qaInput.focus(); });
       return b;
     }), { role: 'radiogroup', 'aria-label': 'Tipo de item' });
     qaSeg.hidden = true;
     qaPrev = h('div', 'qa-prev'); qaPrev.hidden = true;
-    qaForm = h('form', 'qa', [h('div', 'qa-box', [btn, qaInput, qaSeg]), qaPrev]);
+    qaForm = h('form', 'qa', [h('div', 'qa-box', [btn, qaInput, qaSeg]), qaUs, qaPrev]);
     qaForm.addEventListener('submit', e => { e.preventDefault(); quickAdd(); });
     if (App.templates) App.templates.bindQuickAdd(qaForm, qaInput); // v11b: botão de modelos e "/"
     qaInput.addEventListener('input', updatePreview);
@@ -12755,6 +12875,9 @@ App.qa = {
   chips: (host, text) => qaChips(host, text, false),
   canNote: () => noteCapable(),
   routeListId: () => routeListId(),
+  canUS: () => noteCapable() && !ui.route.noteId,
+  usRow: host => syncUsRow(host, routeListId() || 'inbox'),
+  createUS: (text, host) => qaUsFrom(text, host),
   create(text, asNote) {
     if (asNote) {
       const title = String(text || '').trim();
@@ -13098,7 +13221,7 @@ const scrim = h('div', 'fab-scrim', { hidden: '' });
 const sheet = h('div', 'fab-sheet', { 'aria-label': 'Nova tarefa', hidden: '' }); // role=dialog is set only while open (other modules treat an open dialog as a reason to stand back)
 const grip = h('span', 'fab-grip', { 'aria-hidden': 'true' });
 const seg = h('div', 'qa-seg', { role: 'radiogroup', 'aria-label': 'Tipo de item' });
-const segBtns = [['task', 'Tarefa'], ['note', 'Nota']].map(([m, l]) => {
+const segBtns = [['task', 'Tarefa'], ['note', 'Nota'], ['us', 'US']].map(([m, l]) => {
   const b = h('button', null, { type: 'button', role: 'radio', 'data-m': m, 'aria-checked': String(m === 'task') });
   b.textContent = l; seg.append(b); return b;
 });
@@ -13107,9 +13230,10 @@ closeBtn.append(icon('close'));
 const head = h('div', 'fab-head'); head.append(seg, closeBtn);
 const input = h('input', 'fab-in', { type: 'text', autocomplete: 'off', enterkeyhint: 'done', maxlength: '300', 'aria-label': 'Nova tarefa' });
 const box = h('div', 'qa-box'); box.append(input);
+const usRow = h('div', 'qa-us'); usRow.hidden = true; // v22: feature e seção da US
 const prev = h('div', 'fab-prev', { 'aria-live': 'polite' }); prev.hidden = true;
 const addBtn = h('button', 'fab-add', { type: 'submit' }); addBtn.textContent = 'Adicionar';
-const form = h('form'); form.append(head, box, prev, addBtn);
+const form = h('form'); form.append(head, box, usRow, prev, addBtn);
 sheet.append(grip, form);
 document.body.append(btn, scrim, sheet);
 
@@ -13128,9 +13252,12 @@ function sync() {
   if (main) main.classList.toggle('fab-on', on);
   const canNote = !!App.qa && App.qa.canNote();
   seg.hidden = !canNote;
-  if (!canNote) mode = 'task';
+  const canUS = canNote && App.qa.canUS();
+  if (!canNote || (mode === 'us' && !canUS)) mode = 'task';
+  segBtns.forEach(b => { if (b.dataset.m === 'us') b.hidden = !canUS; });
+  usRow.hidden = mode !== 'us'; if (mode === 'us') App.qa.usRow(usRow);
   segBtns.forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === mode)));
-  input.placeholder = mode === 'note' ? 'Nova nota — digite o título' : 'Nova tarefa… ex.: Pagar luz amanhã 9h';
+  input.placeholder = mode === 'us' ? 'Nova US — escreva a ideia' : mode === 'note' ? 'Nova nota — digite o título' : 'Nova tarefa… ex.: Pagar luz amanhã 9h';
   input.title = mode === 'note' ? '' : 'Dica: "Pagar luz amanhã 9h !alta #casa"';
   prev.hidden = !input.value.trim() || mode === 'note';
   if (!prev.hidden) App.qa.chips(prev, input.value.trim());
@@ -13172,7 +13299,7 @@ form.addEventListener('submit', e => {
   e.preventDefault();
   const text = input.value.trim();
   if (!text) return;
-  const made = App.qa.create(text, mode === 'note');
+  const made = mode === 'us' ? App.qa.createUS(text, usRow) : App.qa.create(text, mode === 'note');
   if (!made) { ui.toast('Escreva o título da tarefa'); input.focus({ preventScroll: true }); return; }
   input.value = ''; // the sheet stays open and empty for the next item
   sync();
@@ -15131,7 +15258,7 @@ const visDays = () => {
   if (f.length && cursor > f[f.length - 1]) { const nx = wk.map(d => U.addDays(d, 7)); f = pick(nx); } // weekend: "semana útil" shows the coming week
   return f.length ? f : wk.slice(0, 5);
 };
-const isRoot = t => { const p = t.parentId ? S.get(t.parentId) : null; return !(p && p.kind === 'task' && !p.deleted && !p.done); };
+const isRoot = t => { const p = t.parentId ? S.get(t.parentId) : null; return !(p && p.kind === 'task' && !p.deleted && !p.done && !T.offList(p)); };
 const kids = id => T.children(id).filter(c => c.kind === 'task');
 const listOrder = () => ['inbox'].concat(S.lists().map(l => l.id));
 const sel = () => {
@@ -15144,7 +15271,7 @@ const sel = () => {
 const baseSet = () => {
   const sl = sel(), q = fold(($('.pl-q') && $('.pl-q').value) || '').trim();
   return S.tasks().filter(t => {
-    if (t.deleted || t.done || !isRoot(t)) return false;
+    if (t.deleted || t.done || T.offList(t) || !isRoot(t)) return false;
     if (sl.any && !(sl.lists.has(t.listId) || sl.fids.has(t.id))) return false;
     if (st.pri.length && !st.pri.includes(t.priority || 0)) return false;
     if (st.tags.length && !(t.tags || []).some(g => st.tags.includes(g))) return false;
@@ -18362,7 +18489,7 @@ const routeList = () => {
   return id && listExists(id) ? id : 'inbox';
 };
 const columnsOf = listId => { const c = App.lists && App.lists.columns ? App.lists.columns(listId) : null; return c && c.length ? c : [{ id: 'c_todo', name: 'A fazer' }, { id: 'c_doing', name: 'Fazendo' }, { id: 'c_done', name: 'Feito' }]; };
-const tasksOf = listId => S.tasks().filter(t => !t.deleted && (t.listId || 'inbox') === listId && !T.parentOf(t)); // v7: cards = root-level tasks only (child tasks live inside their parent)
+const tasksOf = listId => S.tasks().filter(t => !t.deleted && !T.offList(t) && (t.listId || 'inbox') === listId && (!T.parentOf(t) || (T.offList(T.parentOf(t)) && !t.done))); // v7: cards = root-level tasks only (child tasks live inside their parent)
 const kidStats = id => { const k = T.children(id); return { n: k.length, done: k.filter(x => x.done).length }; };
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
 /* group tasks by column id; unknown/missing column -> first column. returns {colId: {open:[], done:[]}} */
@@ -18491,7 +18618,8 @@ const askDoneAfterMove = (id, colId, prevColId) => {
   if (colId !== last.id || prevColId === last.id) return;
   const t = S.get(id);
   if (!live(t) || t.done) return;
-  ui.confirm({ title: 'Concluir a tarefa também?', message: '“' + (t.title || 'Sem título') + '” foi para “' + last.name + '”.', okLabel: 'Concluir', altLabel: 'Só mover' })
+  const us = t.pt === 'us';
+  ui.confirm({ title: us ? 'Marcar a US como Pronta também?' : 'Concluir a tarefa também?', message: '“' + (t.title || 'Sem título') + '” foi para “' + last.name + '”.', okLabel: us ? 'Marcar como Pronta' : 'Concluir', altLabel: 'Só mover' })
     .then(r => { if (r === true) { const cur = S.get(id); if (cur && !cur.done) toggle(id); } });
 };
 const live = t => !!t && !t.deleted;
@@ -19001,7 +19129,7 @@ function copyChase(id) {
   K.copy(W.message(t)).then(() => ui.toast('Cobrança copiada. Marcar como cobrada?', { actionLabel: 'Marcar como cobrado', action: () => chase(id) }));
 }
 function complete(id) {
-  const r = T.toggle(id); if (!r) return;
+  const r = T.toggle(id); if (!r || r.us) return;
   ui.toast('Tarefa concluída', { actionLabel: 'Desfazer', action: () => { if (r.next) T.trash(r.next.id); T.toggle(id); } });
 }
 function menuFor(t, anchor) {
@@ -20681,6 +20809,8 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-qa>.ic{flex:none;color:var(--mute);width:18px;height:18px}
 #view-product .pr-qa input{flex:1 1 auto;width:auto;min-width:0;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:15px;outline:none}
 #view-product .pr-qsel{flex:0 1 auto;width:auto;min-width:0;max-width:260px;min-height:34px;padding:0 8px;border:0;border-radius:8px;background:var(--hover);color:var(--mute);font:inherit;font-size:13px;font-weight:600}
+.pr-qrow{display:flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0;max-width:62%}
+.pr-qplace{display:flex;flex:0 1 auto;min-width:0}
 .pr-qbtn{flex:none;min-height:34px;padding:0 12px}
 .pr-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;min-width:0}
 .pr-hint{flex:1 1 240px;min-width:0;font-size:13px;color:var(--mute);text-align:right}
@@ -20783,6 +20913,17 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-tt.pr-done{color:var(--mute);text-decoration:line-through}
 
 /* caixa de cor da feature */
+.pr-own{flex:none;width:44px!important;height:44px;min-height:44px!important;padding:10px!important;border:0!important;background:none!important;cursor:pointer}
+.pr-own::-webkit-color-swatch-wrapper{padding:0}.pr-own::-webkit-color-swatch{border:1px dashed var(--mute);border-radius:50%}.pr-own.on::-webkit-color-swatch{border:2px solid var(--ink)}
+.pr-irow{display:flex;align-items:center;gap:8px}.pr-irow input{flex:1 1 0;min-width:0}.pr-irow .btn{flex:none;white-space:nowrap}
+.pr-ipv{flex:none;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pr-ipv .k-fm{width:24px;height:24px;font-size:21px}
+.pr-imsg{margin:0;font-size:13px;color:var(--mute)}.pr-imsg:empty{display:none}.pr-imsg.bad{color:var(--k-bad)}
+.pr-igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;max-height:136px;overflow-y:auto;padding:4px;border:1px solid var(--line);border-radius:10px}
+.pr-ib{height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:none;color:var(--c);font-size:12.5px;font-weight:600}
+.pr-ib.none{color:var(--mute)}.pr-ib .ic{width:20px;height:20px}.pr-ib:hover{background:var(--hover)}.pr-ib[aria-pressed=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pr-st .k-fm,.pr-st .k-dot{vertical-align:-3px;margin-right:4px}.pr-st .k-dot{vertical-align:1px}
+.pr-gh>.k-dot{width:12px;height:12px;margin:0 4px}
 .pr-sws{display:flex;flex-wrap:wrap;gap:0 2px}
 .pr-sw{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:none}
 .pr-sw::before{content:"";width:24px;height:24px;border-radius:50%;background:var(--c)}
@@ -20807,9 +20948,13 @@ App.timeline = { model, rangeOf, dwOf, leftW };
   .pr-list{flex:1 1 auto;min-width:0;max-width:none}
   .pr-tools>.btn{flex:none;min-height:40px;padding:0 12px}
   .pr-list{width:0}
+  .pr-irow{flex-wrap:wrap}.pr-irow input{flex-basis:calc(100% - 48px)}.pr-irow .btn{flex:1 1 100%}
   .pr-qa{flex-wrap:wrap;row-gap:6px;padding:6px 6px 6px 14px}
   #view-product .pr-qa input{flex:1 1 180px;font-size:16px}
-  #view-product .pr-qsel{flex:1 1 140px;max-width:none}
+  #view-product .pr-qsel{flex:1 1 0;width:100%;max-width:none;min-height:40px}
+  .pr-qrow{flex:1 1 100%;max-width:none;flex-wrap:wrap}
+  #view-product .pr-qrow>.pr-qsel{flex:1 1 100%}
+  .pr-qplace{flex:1 1 0}
   .pr-hint{flex-basis:100%;text-align:left}
   .pr-colh,.pr-d{display:none!important}
   .pr-row{grid-template-columns:24px minmax(0,1fr) auto auto 44px;column-gap:6px;min-height:60px;padding:4px 2px 4px 0}
@@ -20947,8 +21092,8 @@ function applyDrop(kind, id, t) {
   const u = S.get(id); if (!u) return;
   if (kind === 'card') { if (t.col && t.col !== P.stageOf(u)) P.setStage(id, t.col); return; }
   if (kind === 'feat') { if (t.feat) T.move(id, t.before ? { before: t.feat } : { after: t.feat }); return; }
-  if (t.us) { T.move(id, t.before ? { before: t.us } : { after: t.us }); return; }
-  if (t.grp !== undefined) { if (t.grp) T.move(id, { parentId: t.grp }); else T.move(id, { parentId: null, listId: u.listId }); }
+  if (t.us) { P.reorder(id, t.us, t.before); return; }
+  if (t.grp !== undefined) P.link(id, t.grp || null); // v22: muda só a feature; a lista da US fica
 }
 function startDrag(e, kind, id) {
   if (e.button > 0) return;
@@ -20987,13 +21132,14 @@ function startDrag(e, kind, id) {
 /* ---- menus ---- */
 function usMenu(u, anchor) {
   const fid = (P.featureOf(u) || {}).id || null;
-  const sib = fid ? P.storiesOf(fid) : P.orphans(u.listId);
-  const i = sib.findIndex(x => x.id === u.id), feats = P.features(u.listId);
+  const sib = fid ? P.storiesOf(fid) : P.orphans();
+  const i = sib.findIndex(x => x.id === u.id), feats = P.features();
   K.menu(anchor, [
-    { label: 'Mover para cima', disabled: i <= 0, onClick: () => T.move(u.id, { before: sib[i - 1].id }) },
-    { label: 'Mover para baixo', disabled: i < 0 || i >= sib.length - 1, onClick: () => T.move(u.id, { after: sib[i + 1].id }) },
-    { label: 'Mover para feature', submenu: [{ label: 'Sem feature', disabled: !fid, onClick: () => T.move(u.id, { parentId: null, listId: u.listId }) }]
-      .concat(feats.map(f => ({ label: f.title, checked: f.id === fid, disabled: f.id === fid, onClick: () => T.move(u.id, { parentId: f.id }) }))) },
+    { label: 'Mover para cima', disabled: i <= 0, onClick: () => P.reorder(u.id, sib[i - 1].id, true) },
+    { label: 'Mover para baixo', disabled: i < 0 || i >= sib.length - 1, onClick: () => P.reorder(u.id, sib[i + 1].id, false) },
+    { label: 'Mover para feature', submenu: [{ label: 'Sem feature', disabled: !fid, onClick: () => P.link(u.id, null) }]
+      .concat(feats.map(f => ({ label: f.title, checked: f.id === fid, disabled: f.id === fid, onClick: () => P.link(u.id, f.id) }))) },
+    { label: 'Lista e seção…', icon: 'folder', onClick: () => P.placeDialog(u.id) },
     { label: 'Mudar etapa', submenu: stageItems(u) },
     { sep: true },
     { label: 'Aguardando alguém…', icon: 'hourglass', disabled: !App.waitingUI, onClick: () => { if (App.waitingUI) App.waitingUI.edit(u.id); } },
@@ -21032,6 +21178,57 @@ function delFeature(f) {
 }
 
 /* ---- criação e edição ---- */
+/** v22: imagem de fora vira um PNG pequeno (96 px) guardado junto da feature: funciona sem internet e em todos os aparelhos */
+function shrink(src, cors) {
+  return new Promise((ok, no) => {
+    const im = new Image(); if (cors) { im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer'; }
+    const to = setTimeout(() => no(new Error('tempo')), 12000);
+    im.onerror = () => { clearTimeout(to); no(new Error('carregar')); };
+    im.onload = () => {
+      clearTimeout(to);
+      try {
+        for (const n of [96, 64, 48]) {
+          const w = im.naturalWidth || n, hh = im.naturalHeight || n, k = n / Math.max(w, hh), c = document.createElement('canvas'); c.width = c.height = n;
+          c.getContext('2d').drawImage(im, (n - w * k) / 2, (n - hh * k) / 2, w * k, hh * k);
+          const d = c.toDataURL('image/png'); if (d.length < 30000 || n === 48) { ok(d); return; }
+        }
+      } catch (e) { no(e); }
+    };
+    im.src = src;
+  });
+}
+const fileIcon = f => new Promise((ok, no) => { if (!f || !/^image\//.test(f.type) || f.size > 8e6) { no(new Error('tipo')); return; } const u = URL.createObjectURL(f), end = () => URL.revokeObjectURL(u); shrink(u).then(d => { end(); ok(d); }, e => { end(); no(e); }); });
+/** link de imagem: guarda uma cópia; se o site não deixar copiar, usa o próprio link */
+const linkIcon = url => shrink(url, true).catch(() => new Promise((ok, no) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => ok(url); im.onerror = () => no(new Error('link')); im.src = url; }));
+/** campo "Ícone": ícones do app, imagem do aparelho, colar (imagem, link ou emoji) */
+function iconField(cur, colorOf) {
+  let val = cur, busy = 0;
+  const prev = h('span', 'pr-ipv'), grid = h('div', 'pr-igrid', null, { role: 'group', 'aria-label': 'Ícones' }), msg = h('p', 'pr-imsg', null, { role: 'status' });
+  const paint = () => { prev.replaceChildren(K.featMark({ ficon: val, fcolor: colorOf() })); grid.style.setProperty('--c', colorOf()); grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.i || null) === val))); };
+  const setV = (v, t) => { busy++; val = v; msg.textContent = t || ''; msg.classList.remove('bad'); paint(); };
+  const fail = t => { msg.textContent = t; msg.classList.add('bad'); };
+  const take = (p, t, bad) => { const me = ++busy; msg.classList.remove('bad'); msg.textContent = 'Carregando imagem…'; p.then(v => { if (me === busy) setV(v, t); }, () => { if (me === busy) fail(bad); }); };
+  grid.append(h('button', 'pr-ib none', 'Sem', { type: 'button', title: 'Sem ícone', 'aria-label': 'Sem ícone', onclick: () => setV(null) }));
+  App.LIST_ICONS.forEach(o => grid.append(h('button', 'pr-ib', ico('li-' + o.id), { type: 'button', title: o.label, 'aria-label': o.label, 'data-i': o.id, onclick: () => setV(o.id) })));
+  const file = h('input', '', null, { type: 'file', accept: 'image/*', 'aria-label': 'Imagem do ícone', hidden: '' });
+  file.addEventListener('change', () => { if (file.files[0]) take(fileIcon(file.files[0]), 'Imagem pronta.', 'Não consegui abrir essa imagem. Use PNG, JPG, WebP ou SVG de até 8 MB.'); file.value = ''; });
+  const inp = K.input('', { placeholder: 'Cole uma imagem, um link ou um emoji', 'aria-label': 'Colar imagem, link ou emoji', 'data-fk': 'ficon-in' });
+  const text = s => {
+    s = String(s || '').trim(); if (!s) return;
+    if (/^http:\/\//i.test(s)) s = 'https://' + s.slice(7);
+    if (/^https:\/\/\S+$/i.test(s) && !/["'<>]/.test(s)) take(linkIcon(s), 'Imagem pronta.', 'Esse link não abriu como imagem. No site, copie o endereço da própria imagem (termina em .png, .svg ou .jpg) ou salve e envie o arquivo.');
+    else if (/^data:image\//i.test(s)) take(shrink(s), 'Imagem pronta.', 'Não consegui ler essa imagem.');
+    else if (/^<svg[\s>]/i.test(s)) take(shrink('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s)), 'Ícone pronto.', 'Não consegui ler esse SVG.');
+    else if (/\p{Extended_Pictographic}/u.test(s) && s.length <= 14) setV('emoji:' + s, '');
+    else { fail('Cole uma imagem, um link de imagem ou um emoji.'); return; }
+    inp.value = '';
+  };
+  inp.addEventListener('paste', e => { const it = e.clipboardData && Array.from(e.clipboardData.items || []).find(x => x.kind === 'file' && /^image\//.test(x.type)); if (it) { e.preventDefault(); take(fileIcon(it.getAsFile()), 'Imagem pronta.', 'Não consegui ler essa imagem.'); } else setTimeout(() => text(inp.value), 0); });
+  inp.addEventListener('change', () => text(inp.value));
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); text(inp.value); } });
+  paint();
+  return { get: () => val, paint, node: h('div', 'k-fld pr-icf', [h('span', 'k-lab', 'Ícone'), h('div', 'pr-irow', [prev, inp, K.btn('Enviar imagem', { icon: 'paperclip', onClick: () => file.click() }), file]), msg, grid]) };
+}
 function featureDialog(f) {
   const edit = !!f, v = f || {};
   const lid0 = edit ? v.listId : (P.listId() === 'all' ? 'inbox' : P.listId());
@@ -21045,17 +21242,22 @@ function featureDialog(f) {
   let color = v.fcolor || (edit ? P.featureColor(v) : P.FCOLORS[P.features().length % P.FCOLORS.length]);
   const sws = h('div', 'pr-sws', P.FCOLORS.map(c => {
     const b = h('button', 'pr-sw', null, { type: 'button', 'aria-label': 'Cor ' + c, 'aria-pressed': String(c === color), onclick: () => {
-      color = c; sws.querySelectorAll('.pr-sw').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      color = c; paintSw(); icon.paint();
     } });
+    b.dataset.c = c;
     b.style.setProperty('--c', c); return b;
   }), { role: 'group', 'aria-label': 'Cor da feature' });
+  const own = h('input', 'pr-own', null, { type: 'color', 'aria-label': 'Outra cor', title: 'Outra cor', value: color }); // v22: qualquer cor
+  own.addEventListener('input', () => { color = own.value; paintSw(); icon.paint(); }); sws.append(own);
+  function paintSw() { sws.querySelectorAll('.pr-sw').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === color))); own.classList.toggle('on', !P.FCOLORS.includes(color)); own.value = color; }
+  const icon = iconField(v.ficon || null, () => color); paintSw();
   const pi = K.select([['', 'Automático, pelas datas']].concat(P.pis().map(p => [p.id, p.name])), (v.piIds || [])[0] || '', { 'aria-label': 'PI' });
   let d = null;
   const save = () => {
     const t = inTitle.value.trim();
     if (!t) { d.err('Dê um título à feature.'); inTitle.focus(); return; }
     const fields = { title: t.slice(0, 300), listId: sel.value, problem: prob.value.trim(), outcome: outc.value.trim(), scopeOut: scope.value.trim(),
-      readyBy: isDay(rd.value) ? rd.value : null, deployBy: isDay(dp.value) ? dp.value : null, fcolor: color, piIds: pi.value ? [pi.value] : [] };
+      readyBy: isDay(rd.value) ? rd.value : null, deployBy: isDay(dp.value) ? dp.value : null, fcolor: color, ficon: icon.get(), piIds: pi.value ? [pi.value] : [] };
     if (edit) {
       T.update(f.id, fields); // a lista da feature leva as US junto (T.update cascateia)
     } else {
@@ -21074,6 +21276,7 @@ function featureDialog(f) {
     K.field('Fora do escopo', scope),
     h('div', 'k-grid2', [K.field('Pronta até', rd), K.field('Implantar até', dp)]),
     h('div', 'k-fld', [h('span', 'k-lab', 'Cor'), sws]),
+    icon.node,
     K.field('PI', pi, 'Automático usa as datas da entrega.')
   ];
   d = K.dialog({ title: edit ? 'Editar feature' : 'Nova feature', width: 560, body, actions: [
@@ -21084,30 +21287,54 @@ function featureDialog(f) {
 /** foca a caixa "Nova US" com a feature escolhida (abre a aba Backlog se preciso) */
 function qaFocus(fid) {
   const f = fid ? S.get(fid) : null;
-  if (f && P.listId() !== 'all' && f.listId !== P.listId()) P.setListId(f.listId);
   if (ui.route.usId || (ui.route.tab || 'backlog') !== 'backlog') ui.navigate('#product');
-  const apply = () => { if (!BL) return false; syncFeat(); BL.featSel.value = f ? f.id : ''; BL.qaIn.focus(); return true; };
+  const apply = () => { if (!BL) return false; syncFeat(); BL.featSel.value = f ? f.id : ''; syncPlace(true); BL.qaIn.focus(); return true; };
   if (!apply()) setTimeout(apply, 80);
 }
 function addUS() {
   if (!BL) return;
   const t = BL.qaIn.value.trim();
   if (!t) { BL.qaIn.focus(); return; }
-  const fid = BL.featSel.value || null, lid = P.listId(), f = fid ? S.get(fid) : null;
-  const listId = f ? f.listId : (lid === 'all' ? 'inbox' : lid);
-  if (P.createUS({ title: t, featureId: fid, listId })) { BL.qaIn.value = ''; BL.qaIn.focus(); }
+  const fid = BL.featSel.value || null;
+  if (P.createUS(Object.assign({ title: t, featureId: fid }, BL.place.place()))) { BL.qaIn.value = ''; BL.qaIn.focus(); }
 }
+/** v22: campo "lista e seção" da nova US: acompanha a feature escolhida até você trocar à mão */
+function syncPlace(force) {
+  if (!BL) return;
+  const sig = JSON.stringify([App.store.lists().map(l => [l.id, l.name, (l.sections || []).map(s => [s.id, s.name, !!s.archived])]), App.lists.sections('inbox').map(s => [s.id, s.name])]);
+  const f = BL.featSel.value ? S.get(BL.featSel.value) : null, lid = P.listId();
+  const def = f ? { listId: f.listId, sectionId: f.sectionId || null } : { listId: lid === 'all' ? 'inbox' : lid, sectionId: null };
+  if (force) BL.placeTouched = false;
+  const want = BL.placeTouched && BL.place ? BL.place.place() : def;
+  if (sig !== BL.placeSig) {
+    BL.placeSig = sig;
+    const s = K.placeSelect(want, { 'aria-label': 'Lista e seção da nova US', 'data-fk': 'qa-place' }); s.classList.add('pr-qsel');
+    s.addEventListener('change', () => { BL.placeTouched = true; });
+    if (BL.place) BL.place.replaceWith(s); else BL.placeBox.append(s);
+    BL.place = s;
+  } else if (document.activeElement !== BL.place) BL.place.setPlace(want);
+}
+/** v22: troca a lista e a seção de uma US */
+P.placeDialog = id => {
+  const u = S.get(id); if (!P.isUS(u)) return;
+  const sel = K.placeSelect(u); let d = null;
+  d = K.dialog({ title: 'Onde a US aparece', width: 440, body: [K.field('Lista e seção', sel, 'A US continua ligada à feature. Ela sai da lista quando ficar Pronta.')], actions: [
+    K.btn('Cancelar', { onClick: () => d.close() }),
+    K.btn('Salvar', { kind: 'primary', onClick: () => { const p = sel.place(); d.close(); P.place(id, p.listId, p.sectionId); ui.toast((u.code || 'US') + ' em ' + sel.selectedOptions[0].textContent); } })
+  ] });
+};
 function syncFeat() {
   if (!BL) return;
-  const fs = P.features(P.listId()), keep = BL.featSel.value, sig = fs.map(f => f.id + ':' + f.title).join('|');
+  const fs = P.features(), keep = BL.featSel.value, sig = fs.map(f => f.id + ':' + f.title).join('|');
   if (sig !== BL.featSig) {
     BL.featSig = sig;
     BL.featSel.replaceChildren(...[['', 'Sem feature']].concat(fs.map(f => [f.id, f.title])).map(([val, lab]) => h('option', '', lab, { value: val })));
   }
   BL.featSel.value = fs.some(f => f.id === keep) ? keep : '';
+  syncPlace();
 }
 
-function addTask(f) { const t = T.create({ title: 'Nova tarefa', parentId: f.id }); if (t) ui.openTask(t.id); }
+function addTask(f) { /* a tarefa da feature mora na lista da feature */ const t = T.create({ title: 'Nova tarefa', parentId: f.id }); if (t) ui.openTask(t.id); }
 function addNote(f) { const n = P.addNote(f.id, 'Anotação'); if (n) ui.openNote(n.id); }
 function closeSide() { openFid = null; ui.render(); }
 
@@ -21132,7 +21359,7 @@ function sideNodes(f) {
       h('button', 'btn icon ghost pr-b-d', ico('close'), { type: 'button', 'aria-label': 'Fechar painel', 'data-fk': 'pr-close', onclick: closeSide })
     ]),
     h('div', 'pr-sb', [
-      h('h2', 'pr-st', f.title || 'Sem título'),
+      h('h2', 'pr-st', [K.featMark(f, 'lg'), ' ', f.title || 'Sem título']),
       field('Problema', f.problem), field('Resultado esperado', f.outcome), field('Fora do escopo', f.scopeOut),
       h('dl', 'pr-dl', [drow('Pronta até', dayOrNone(f.readyBy)), drow('Implantar até', dayOrNone(f.deployBy)), drow('PI', P.piLabel(f)), drow('US', us.length + ' ligadas, ' + dn + ' ' + (dn === 1 ? 'pronta' : 'prontas'))]),
       alert,
@@ -21176,7 +21403,7 @@ function group(f, all, ctx) {
   const head = h('div', 'pr-gh', [
     f ? h('button', 'pr-grip', ico('drag'), { type: 'button', 'aria-label': 'Arrastar feature ' + name, title: 'Arrastar feature', onpointerdown: e => startDrag(e, 'feat', f.id) }) : h('span', 'pr-gph'),
     h('button', 'pr-chev', ico('chevron-down'), { type: 'button', 'aria-expanded': String(!col), 'aria-label': (col ? 'Abrir ' : 'Fechar ') + name, 'data-fk': 'c-' + key, onclick: () => { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); saveColl(); ui.render(); } }),
-    ico(f ? 'layers' : 'file-text', 'pr-gic'),
+    f ? K.featMark(f, 'lg') : ico('file-text', 'pr-gic'),
     h('span', 'pr-gtxt', [
       f ? h('button', 'pr-gname', name, { type: 'button', 'data-fk': 'gn-' + f.id, onclick: () => P.openFeature(f.id) }) : h('span', 'pr-gname', name),
       h('span', 'pr-gsub', dn + ' de ' + all.length + (all.length === 1 ? ' pronta' : ' prontas') + (f && f.readyBy ? ' · ' + K.day(f.readyBy) : ''))
@@ -21194,7 +21421,7 @@ function group(f, all, ctx) {
 
 function listNodes(lid) {
   const ctx = { wait: waitMap() }, out = [h('div', 'pr-colh', [h('span'), h('span', '', 'Código'), h('span', '', 'Título'), h('span'), h('span', '', 'Refinamento'), h('span', '', 'Checklist'), h('span', '', 'Etapa'), h('span')])];
-  P.features(lid).forEach(f => out.push(group(f, P.storiesOf(f.id), ctx)));
+  P.features(lid).forEach(f => out.push(group(f, P.storiesOf(f.id, lid), ctx)));
   const orph = P.orphans(lid);
   if (orph.length) out.push(group(null, orph, ctx));
   return out;
@@ -21209,10 +21436,9 @@ function cardNode(u, s, ctx) {
   const card = h('div', 'pr-card' + (stale ? ' pr-stale' : ''), [
     h('div', 'pr-ctop', [h('span', 'pr-code', u.code || '—'), h('button', 'btn icon ghost pr-cm', ico('more'), { type: 'button', 'aria-label': 'Ações da ' + (u.code || 'US'), 'data-fk': 'm-' + u.id, onclick: e => cardMenu(u, e.currentTarget) })]),
     h('button', 'pr-ctitle', u.title || 'Sem título', { type: 'button', 'data-fk': 't-' + u.id, onclick: () => { if (!justDragged) openUS(u.id); } }),
-    h('div', 'pr-cfeat', [h('span', 'k-dot', null), h('span', '', f ? (f.title || 'Sem título') : 'Sem feature')]),
+    h('div', 'pr-cfeat', [K.featMark(f), h('span', '', f ? (f.title || 'Sem título') : 'Sem feature')]),
     h('div', 'pr-cfoot', [K.chip(when, stale ? 'bad' : '', 'clock'), wt ? K.chip(W.name(wt) || 'Aguardando', 'warn', 'hourglass') : null])
   ], { 'data-us': u.id, 'data-cstage': s.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
-  const dot = card.querySelector('.k-dot'); if (dot) dot.style.setProperty('--c', P.featureColor(f));
   card.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.target.closest('.pr-cm')) startDrag(e, 'card', u.id); });
   return card;
 }
@@ -21251,7 +21477,9 @@ const backlog = {
     const qaIn = h('input', '', null, { type: 'text', 'aria-label': 'Título da nova US', placeholder: 'Nova US: escreva a ideia e escolha a feature', autocomplete: 'off', maxlength: '300' });
     qaIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addUS(); } });
     const featSel = h('select', 'pr-qsel', null, { 'aria-label': 'Feature da nova US' });
-    const qa = h('div', 'pr-qa', [ico('plus'), qaIn, featSel, K.btn('Criar', { kind: 'primary', cls: 'pr-qbtn', onClick: addUS })]);
+    const placeBox = h('span', 'pr-qplace');
+    const qa = h('div', 'pr-qa', [ico('plus'), qaIn, h('span', 'pr-qrow', [featSel, placeBox, K.btn('Criar', { kind: 'primary', cls: 'pr-qbtn', onClick: addUS })])]);
+    featSel.addEventListener('change', () => syncPlace(true));
     const seg = mkSeg([{ id: 'up', label: 'Upstream' }, { id: 'down', label: 'Downstream' }, { id: 'both', label: 'Ambas' }], 'Mostrar', id => { mode = id; lsSet(LSK.mode, id); ui.render(); });
     const hint = h('div', 'pr-hint', null, { 'aria-live': 'polite' });
     const bar = h('div', 'pr-bar', [seg.el, hint]);
@@ -21261,7 +21489,7 @@ const backlog = {
     const side = h('aside', 'pr-side'); side.hidden = true; side.setAttribute('aria-label', 'Painel da feature');
     const split = h('div', 'pr-split', [main, side]);
     el.append(h('div', 'pr-bl', [split]));
-    BL = { qaIn, featSel, featSig: null, seg, hint, list, board, split, side };
+    BL = { qaIn, featSel, placeBox, place: null, placeSig: null, placeTouched: false, featSig: null, seg, hint, list, board, split, side };
   },
   render() {
     if (!BL) return;
@@ -21385,6 +21613,10 @@ P.newFeature = () => featureDialog(null);
 #view-product .us-info-row input[type=date],#view-product .us-info-row select{min-height:34px;width:142px;max-width:100%;margin-right:-8px;background:none;color:var(--ink);border:1px solid transparent;border-radius:8px;padding:0 8px;font:inherit;font-weight:600;font-size:14px}
 #view-product .us-info-row input[type=date]:hover,#view-product .us-info-row select:hover{border-color:var(--line)}
 .us-info-row .us-pi-txt{font-weight:600}
+.us-info-row.us-place{flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px 12px}
+.us-place-h{display:flex;align-items:center;gap:10px}
+#view-product .us-place select{width:100%!important;margin:0!important;border-color:var(--line)!important;background:var(--bg)!important;text-overflow:ellipsis}
+.us-place p{margin:0;font-size:12.5px}
 .us-q{display:flex;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .us-q label{font-size:13px;font-weight:600;color:var(--mute)}
 .us-q textarea{width:100%}
@@ -21550,7 +21782,7 @@ function doubtEditor(t) {
 
 /* ---- cabeçalho ---- */
 function featureMenu(t) {
-  const feats = P.features(t.listId), cur = P.featureOf(t);
+  const feats = P.features(), cur = P.featureOf(t);
   const items = [{ label: 'Sem feature', icon: 'close', checked: !cur, onClick: () => { P.link(t.id, null); ui.toast('US sem feature'); } }]
     .concat(feats.map(f => ({ label: f.title, checked: !!cur && cur.id === f.id, onClick: () => { P.link(t.id, f.id); ui.toast('Ligada a “' + f.title + '”'); } })));
   return items;
@@ -21559,7 +21791,7 @@ function header(t) {
   const f = P.featureOf(t);
   const back = h('button', 'us-back', [ico('chevron-left'), 'Backlog'], { type: 'button', 'aria-label': 'Voltar para o Backlog' });
   back.addEventListener('click', () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })));
-  const chip = h('button', 'k-chip acc', [ico('layers'), h('span', '', f ? f.title : 'Sem feature')], { type: 'button', 'aria-label': 'Trocar feature. Atual: ' + (f ? f.title : 'sem feature') });
+  const chip = h('button', 'k-chip acc', [f ? K.featMark(f) : ico('layers'), h('span', '', f ? f.title : 'Sem feature')], { type: 'button', 'aria-label': 'Trocar feature. Atual: ' + (f ? f.title : 'sem feature') });
   chip.style.maxWidth = '100%';
   chip.addEventListener('click', () => K.menu(chip, featureMenu(S.get(t.id)), 'Feature'));
   const crumb = h('div', 'us-top', [back, h('span', '', '›', { 'aria-hidden': 'true' }), chip]);
@@ -21698,7 +21930,9 @@ function infoCard(t, o) {
     sel.addEventListener('change', () => S.patch(t.id, { piIds: sel.value ? [sel.value] : [] }));
     rows.push(row('planner', 'PI', sel));
   }
-  rows.push(row('layers', 'Lista', K.listTag(t, { section: true })));
+  const pl = K.placeSelect(t, { 'data-fk': 'us-place' });
+  pl.addEventListener('change', () => { const p = pl.place(); P.place(t.id, p.listId, p.sectionId); ui.toast('Agora em ' + pl.selectedOptions[0].textContent); });
+  rows.push(h('div', 'us-info-row us-place', [h('div', 'us-place-h', [App.ui.listMark(t.listId), h('span', 'us-il', 'Aparece na lista')]), pl, T.offList(t) ? h('p', 'k-mute', 'Já passou de Pronta: não aparece mais na lista.') : null]));
   return h('div', 'us-info', rows);
 }
 function valueCard(t) {
@@ -21847,6 +22081,9 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-bg{position:absolute;top:0;bottom:0;left:0;right:0;pointer-events:none;z-index:0}
 .pt-we{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--mute) 7%,transparent)}
 .pt-gl{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--line) 85%,transparent)}
+.pt-gl.sp{width:2px;margin-left:-1px;background:color-mix(in srgb,var(--mute) 55%,transparent)}
+.pt-pi.now{background:color-mix(in srgb,var(--accent) 40%,var(--panel))}
+.pt-grp.sp .btn{min-width:40px;padding:0 8px}
 .pt-today{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);z-index:3;pointer-events:none}
 .pt-hol{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--k-bad) 12%,transparent);pointer-events:none;z-index:1}
 .pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--c);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
@@ -21859,19 +22096,23 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-mrow{position:relative;height:var(--mh,84px);border-bottom:1px solid var(--line);background:var(--hover)}
 .pt-grow{position:relative;height:36px;background:var(--hover);border-bottom:1px solid var(--line)}
 .pt-grow.fe{height:auto;min-height:58px;background:transparent}
-.pt-row{position:relative;display:flex;height:38px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.pt-row{position:relative;display:block;height:38px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .pt-row.fe{height:58px}
-.pt-name{position:sticky;left:0;z-index:6;background:var(--panel);width:256px;box-sizing:border-box;padding:0 10px 0 14px;display:flex;align-items:center;gap:8px;min-width:0}
+.pt-grow .pt-nm{min-height:0}
+.pt-legend>span{flex:none}
+.pt-name{position:-webkit-sticky;position:sticky;left:0;z-index:6;background:var(--panel);width:256px;box-sizing:border-box;padding:0 10px 0 14px;display:flex;align-items:center;gap:8px;min-width:0}
 .pt-grow .pt-name{background:var(--hover);height:100%;font-weight:700;font-size:13px;color:var(--ink)}
 .pt-row.fe .pt-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;overflow:hidden}
 .pt-row.fe .pt-name>div{width:100%;min-width:0}
+.pt-fn{display:flex;align-items:center;gap:6px}
 .pt-row.fe .pt-nm{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pt-row.fe .pt-nm{min-height:0;height:22px;line-height:22px}
 .pt-row.fe .pt-sub{line-height:16px;display:block}
 .pt-nm{flex:1;min-width:0;min-height:36px;padding:0;border:0;background:none;color:var(--ink);text-align:left;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-nm:hover{color:var(--k-acc)}
 .pt-sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.pt-lane{position:relative;flex:none;height:100%}
+.pt-row>.pt-name{height:100%} /* v22: mesma montagem de "Marcos e feriados": o nome fica preso à esquerda em qualquer navegador */
+.pt-lane{position:absolute;top:0;left:var(--lw,256px);height:100%}
 .pt-row.fe .pt-lane{height:58px}
 .pt-bar{position:absolute;top:6px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--c,var(--accent)) 22%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 60%,transparent);color:var(--ink);font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;border:0;box-sizing:border-box;cursor:pointer;z-index:3;touch-action:pan-y}
 .pt-bar.real{background:var(--c,var(--accent));color:#fff;box-shadow:none}
@@ -21987,7 +22228,11 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
   .pi-plan,.pi-cells{grid-template-columns:1fr}
   .pt-mtrow .k-seg button{padding:0 10px}
   .pt-mtrow .btn{min-height:40px}
-  .pt-bar{min-height:44px}
+  .pt-row:not(.fe){height:48px}
+  .pt-row:not(.fe) .pt-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+  .pt-row:not(.fe) .pt-nm{flex:none;width:100%;min-height:0;height:22px;line-height:22px}
+  .pt-row:not(.fe) .pt-code{line-height:15px}
+  .pt-bar{height:38px;top:5px}
   .pt-nm{font-size:14px;min-height:36px}
   .pt-seg-wrap .k-seg button{min-height:40px}
 }
@@ -21997,7 +22242,7 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
    Dados e regras vêm de App.product (P). Este arquivo só monta a tela e grava pelas funções de P. */
 const App = window.App, U = App.util, S = App.store, T = App.tasks, ui = App.ui, P = App.product, K = App.kit, h = K.h, ico = K.ico;
 const LS = { show: 'mt-prod-time-show', phase: 'mt-prod-time-phase', zoom: 'mt-prod-time-zoom' };
-const ZOOM = { mes: { label: 'Mês', dw: 22 }, pi: { label: 'PI', dw: 9 }, ano: { label: 'Ano', dw: 3.5 } };
+const ZOOM = { sprint: { label: 'Sprint', dw: 46 }, mes: { label: 'Mês', dw: 22 }, pi: { label: 'PI', dw: 9 }, ano: { label: 'Ano', dw: 3.5 } };
 const SHOW = [['feat', 'Features'], ['us', 'US'], ['all', 'Tudo']];
 const PHASE = [['up', 'Upstream'], ['down', 'Downstream'], ['both', 'Ambas']];
 const PAD = 21, MOB = () => ui.isMobile();
@@ -22015,7 +22260,9 @@ let root = null, scrollEl = null, hasOpened = false, lastShow = null, pisOpen = 
 let mq = null;
 const tmpl = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const dayOf = ms => U.dateStr(new Date(ms));
-const dwNow = () => ZOOM[S_.zoom].dw;
+/** v22: no zoom Sprint, duas semanas ocupam a largura visível */
+let areaW = 0;
+const dwNow = () => (S_.zoom === 'sprint' && areaW ? Math.max(24, Math.min(72, Math.floor(areaW / (7 * Math.max(1, +P.cfg().sprintWeeks || 2))))) : ZOOM[S_.zoom].dw);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 /** o nome do PI fica visível dentro da faixa, colado na coluna fixa; reticências quando não cabe */
 function syncPiLabels(sc) {
@@ -22025,6 +22272,8 @@ function syncPiLabels(sc) {
     const bl = el.offsetLeft + LW(), bw = el.offsetWidth, v0 = Math.max(bl, sc.scrollLeft + LW()), v1 = Math.min(bl + bw, sc.scrollLeft + sc.clientWidth);
     lab.style.left = (v0 - bl + 8) + 'px'; lab.style.maxWidth = Math.max(0, v1 - v0 - 16) + 'px';
   });
+  const edge = sc.scrollLeft; // v22: o nome da etapa acompanha a rolagem enquanto a barra ainda aparece
+  sc.querySelectorAll('.pt-bar').forEach(b => { const t = b.firstElementChild; if (!t || !t.classList.contains('pt-bt')) return; const x = parseFloat(b.style.left), w = parseFloat(b.style.width), d = Math.min(Math.max(0, edge - x), Math.max(0, w - 34)), v = d > 0 ? 'translateX(' + Math.round(d) + 'px)' : ''; if (t.style.transform !== v) { t.style.transform = v; if (!t.dataset.mw) t.dataset.mw = t.style.maxWidth || '-'; t.style.maxWidth = d > 0 ? Math.max(0, (t.dataset.mw === '-' ? w - 12 : parseFloat(t.dataset.mw)) - d) + 'px' : (t.dataset.mw === '-' ? '' : t.dataset.mw); } });
 }
 const fmtD = s => { const d = U.parseDate(s); return d.getDate() + ' ' + U.monthShort(d.getMonth()); };
 const fmtDL = s => { const d = U.parseDate(s); return d.getDate() + ' ' + U.monthShort(d.getMonth()) + ' ' + d.getFullYear(); };
@@ -22170,7 +22419,13 @@ function head(ax, today) {
   const hd = h('div', 'pt-head'), w = ax.days * ax.dw, pr = h('div', 'pt-pirow'), dr = h('div', 'pt-daysrow');
   hd.style.width = hd.style.minWidth = (w + LW()) + 'px';
   pr.style.left = dr.style.left = LW() + 'px'; // os dias começam depois da coluna fixa, como as barras
-  const pisIn = pisAll().filter(p => p.s <= addD(ax.origin, ax.days) && p.e >= ax.origin);
+  const last = addD(ax.origin, ax.days - 1);
+  if (S_.zoom === 'sprint') P.sprints(ax.origin, last).forEach(p => { // v22: faixa das sprints no lugar dos PIs
+    const a = p.s < ax.origin ? ax.origin : p.s, b = p.e > last ? last : p.e, t = (p.pi ? p.pi.name + ' · ' : '') + p.name + ' · ' + fmtD(p.s) + ' a ' + fmtD(p.e);
+    const el = h('div', 'pt-pi' + (p.e < today ? ' past' : p.s <= today ? ' now' : ''), [h('span', 'pt-pilab', t)], { title: t, 'data-sp': p.s });
+    el.style.left = xOf(ax, a) + 'px'; el.style.width = Math.max(40, wOf(ax, a, b) - 2) + 'px'; pr.append(el);
+  });
+  const pisIn = S_.zoom === 'sprint' ? [] : pisAll().filter(p => p.s <= addD(ax.origin, ax.days) && p.e >= ax.origin);
   pisIn.forEach(p => {
     const a = p.s < ax.origin ? ax.origin : p.s, b = p.e, c = P.piCount(p.id).total;
     const el = h('div', 'pt-pi' + (p.e < today ? ' past' : ''), [h('span', 'pt-pilab', p.name + ' · ' + fmtD(p.s) + ' a ' + fmtD(p.e) + ' · ' + plural(c, 'US', 'US'))], { title: p.name + ' ' + fmtDL(p.s) + ' a ' + fmtDL(p.e) + ' · ' + plural(c, 'US', 'US') });
@@ -22206,6 +22461,7 @@ function overlay(ax, today, H) {
     const d = addD(ax.origin, k), dow = U.parseDate(d).getDay();
     if (dow === 6) { const we = h('i', 'pt-we'); we.style.left = k * ax.dw + 'px'; we.style.width = 2 * ax.dw + 'px'; ov.append(we); }
   }
+  if (S_.zoom === 'sprint') P.sprints(ax.origin, addD(ax.origin, ax.days - 1)).forEach(p => { if (p.s <= ax.origin) return; const g = h('i', 'pt-gl sp'); g.style.left = xOf(ax, p.s) + 'px'; ov.append(g); });
   if (S_.zoom === 'mes' || S_.zoom === 'pi') { for (let k = 0; k < ax.days; k++) { if (k && U.parseDate(addD(ax.origin, k)).getDate() === 1) { const g = h('i', 'pt-gl'); g.style.left = k * ax.dw + 'px'; ov.append(g); } } }
   const holLab = [], range = { s: ax.origin, e: addD(ax.origin, ax.days - 1) };
   P.holidays(ax.origin, range.e).forEach(x => {
@@ -22254,7 +22510,7 @@ function bodyRows(ax, today) {
   rs.forEach(r => {
     if (r.kind === 'group') { const g = h('div', 'pt-grow'); g.append(h('div', 'pt-name', [h('span', 'pt-nm', r.label, { style: 'cursor:default', title: r.label })])); body.append(g); return; }
     if (r.kind === 'feat') {
-      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', '', [h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
+      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', 'pt-fn', [K.featMark(r.f), h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
         h('span', 'pt-sub', featSub(r))]);
       name.style.flexDirection = 'column'; name.style.alignItems = 'flex-start'; name.style.justifyContent = 'center';
       const lane = featLane(r.f, ax, today); lane.dataset.feat = r.f.id;
@@ -22272,7 +22528,7 @@ function chart(ax, today) {
   const col = h('div', 'pt-col', [h('div', 'pt-colh', 'Feature e US')]);
   const sc = h('div', 'pt-scroll', null, { 'data-keep-scroll': 'tl' });
   const inn = h('div', 'pt-in');
-  inn.style.width = (LW() + ax.days * ax.dw) + 'px';
+  inn.style.width = (LW() + ax.days * ax.dw) + 'px'; inn.style.setProperty('--lw', LW() + 'px');
   const hd = head(ax, today); hd.prepend(h('div', 'pt-name', [h('span', 'pt-sub', 'Item')], { style: 'position:sticky;left:0;z-index:7;width:' + LW() + 'px;background:var(--panel);height:100%' }));
   const bd = bodyRows(ax, today);
   inn.append(hd, bd); sc.append(inn); box.append(sc);
@@ -22284,9 +22540,11 @@ function tools(redraw) {
   const g1 = h('div', 'pt-grp', [h('span', 'k-lab', 'Mostrar'), K.seg(SHOW.map(([id, label]) => ({ id, label })), S_.show, v => { set('show', v); redraw(); }, 'Mostrar')]);
   const g2 = h('div', 'pt-grp', [h('span', 'k-lab', 'Fase'), K.seg(PHASE.map(([id, label]) => ({ id, label })), S_.phase, v => { set('phase', v); redraw(); }, 'Fase')]);
   const g3 = h('div', 'pt-grp', [K.seg(Object.keys(ZOOM).map(id => ({ id, label: ZOOM[id].label })), S_.zoom, v => { set('zoom', v); scrollToToday = true; redraw(); }, 'Zoom')]);
+  const spNav = S_.zoom === 'sprint' ? [K.btn('', { icon: 'chevron-left', fk: 'sp-prev', attrs: { 'aria-label': 'Sprint anterior', title: 'Sprint anterior' }, onClick: () => goSprint(-1) }), K.btn('', { icon: 'chevron-right', fk: 'sp-next', attrs: { 'aria-label': 'Próxima sprint', title: 'Próxima sprint' }, onClick: () => goSprint(1) })] : [];
+  if (spNav.length) { g3.classList.add('sp'); g3.append(...spNav); }
   const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => openPIForm(P.currentPI() || P.pis().find(p => p.s > todayS()) || null) })]);
   if (MOB()) bt.prepend(K.btn('Ver agenda', { icon: 'calendar', fk: 'ver-agenda', onClick: () => { chartMode = false; ui.render(); } }));
-  bar.append(g1, g2, h('span', 'pt-sp'), g3, bt);
+  bar.append(...[g1, g2, h('span', 'pt-sp'), g3, bt]);
   return bar;
 }
 function legend() {
@@ -22297,7 +22555,14 @@ function legend() {
   return l;
 }
 let scrollToToday = true, lastPeriod = '';
+/** v22: leva o quadro para a sprint anterior ou a próxima */
+function goSprint(dir) {
+  const sc = scrollEl, ax = lastAx; if (!sc || !sc.isConnected || !ax) return;
+  const day = addD(ax.origin, Math.round(sc.scrollLeft / ax.dw)), all = P.sprints(ax.origin, addD(ax.origin, ax.days - 1)), t = dir > 0 ? all.find(p => p.s > day) : all.filter(p => p.s < day).pop();
+  if (t) sc.scrollTo({ left: Math.max(0, xOf(ax, t.s)), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else ui.toast(dir > 0 ? 'Não há próxima sprint. Crie o próximo PI.' : 'Esta é a primeira sprint');
+}
 function timeView(el) {
+  if (el.clientWidth) areaW = Math.max(0, el.clientWidth - LW() - 2);
   const today = todayS(), ax = axis();
   lastAx = ax;
   K.redraw(el, () => { const c = chart(ax, today); return h('div', 'pt-root', [tools(() => timeView(el)), legend(), c.box]); }, true);
@@ -22309,7 +22574,8 @@ function timeView(el) {
   if (scrollToToday || !hasOpened) {
     // hoje fica a 1/4 da área do tempo (a coluna do nome não conta)
     const area = Math.max(0, sc.clientWidth - LW());
-    sc.scrollLeft = Math.max(0, xOf(ax, today) + ax.dw / 2 - area / 4);
+    const sp = S_.zoom === 'sprint' ? P.sprints(today, today)[0] : null;
+    sc.scrollLeft = sp ? Math.max(0, xOf(ax, sp.s)) : Math.max(0, xOf(ax, today) + ax.dw / 2 - area / 4);
     hasOpened = true; scrollToToday = false;
   }
   if (!sc.dataset.piSync) { sc.dataset.piSync = '1'; sc.addEventListener('scroll', () => syncPiLabels(sc), { passive: true }); }
@@ -22664,7 +22930,11 @@ function piTab(el) {
   mon.addEventListener('change', () => { const v = Math.max(1, Math.min(12, parseInt(mon.value, 10) || 3)); P.setCfg({ piMonths: v }); ui.render(); });
   const stale = K.input(String(cfg.stale), { type: 'number', min: '1', max: '90', 'data-fk': 'cfg-stale', 'aria-label': 'Dias parado para alertar' });
   stale.addEventListener('change', () => { const v = Math.max(1, Math.min(90, parseInt(stale.value, 10) || 10)); P.setCfg({ stale: v }); ui.render(); });
-  const cfgBox = h('div', 'pi-set', [h('h2', '', 'Configurações'), h('div', 'pi-cells', [K.field('Refinamento com o time', sel), K.field('Duração padrão do PI (meses)', mon), K.field('Dias parado para alertar', stale)])]);
+  const spw = K.select([1, 2, 3, 4].map(n => [String(n), n + (n === 1 ? ' semana' : ' semanas')]), String(cfg.sprintWeeks || 2), { 'data-fk': 'cfg-spw', 'aria-label': 'Duração da sprint' });
+  spw.addEventListener('change', () => { P.setCfg({ sprintWeeks: +spw.value }); ui.render(); });
+  const sps = K.input(cfg.sprintStart || '', { type: 'date', 'data-fk': 'cfg-sps', 'aria-label': 'Início da primeira sprint' });
+  sps.addEventListener('change', () => { P.setCfg({ sprintStart: P.isDay(sps.value) ? sps.value : '' }); ui.render(); });
+  const cfgBox = h('div', 'pi-set', [h('h2', '', 'Configurações'), h('div', 'pi-cells', [K.field('Refinamento com o time', sel), K.field('Duração padrão do PI (meses)', mon), K.field('Dias parado para alertar', stale), K.field('Duração da sprint', spw), K.field('Início da primeira sprint', sps, 'Vazio: as sprints contam do início de cada PI.')])]);
   const wrap = h('div', 'pi-root', [
     h('div', 'pi-top', [h('span', 'pt-sp'), K.btn('Novo PI', { kind: 'primary', icon: 'plus', fk: 'pi-new', onClick: () => openPIForm(null) })]),
     cur.length ? h('div', 'pi-list', cur.map(p => piCard(p, today))) : h('p', 'pi-empty', 'Nenhum PI atual ou futuro. Crie o próximo PI.'),
@@ -22954,7 +23224,7 @@ const grp = (label, node) => h('div', 'pp-grp', [h('span', 'pp-lab', label), nod
 
 /** US: feature e PI. Feature: PI e quantidade de US */
 const metaNodes = (t, lv) => {
-  if (lv === 'U') { const f = P.featureOf(t); return [h('span', '', [f ? dot(P.featureColor(f)) : null, h('span', 'pp-ft', f ? f.title : 'Sem feature')]), h('span', '', P.piLabel(t))]; }
+  if (lv === 'U') { const f = P.featureOf(t); return [h('span', '', [f ? K.featMark(f) : null, h('span', 'pp-ft', f ? f.title : 'Sem feature')]), h('span', '', P.piLabel(t))]; }
   const n = P.storiesOf(t.id).length;
   return [h('span', '', P.piLabel(t)), h('span', '', n + ' US')];
 };
@@ -23050,7 +23320,7 @@ const wsjfView = ranked => {
     if (!scored && !sep) { sep = true; rows.push(h('tr', 'pp-sep', [h('td', '', 'Dê notas para entrar na ordem', { colspan: '7' })])); }
     rows.push(h('tr', '', [
       h('td', 'pp-n', [scored ? String(++pos) : '–', deltaNode(r)]),
-      h('td', 'pp-fc', [h('div', 'pp-fi', [dot(P.featureColor(f)), h('span', 'pp-tt', f.title || 'Sem título')]), h('div', 'pp-meta', metaNodes(f, 'F'))], { 'data-l': 'Feature' }),
+      h('td', 'pp-fc', [h('div', 'pp-fi', [K.featMark(f), h('span', 'pp-tt', f.title || 'Sem título')]), h('div', 'pp-meta', metaNodes(f, 'F'))], { 'data-l': 'Feature' }),
       ...cols.map(([k, name]) => h('td', 'pp-cs', [fibStep(f, k, name + ' de ' + (f.title || 'feature'))], { 'data-l': name })),
       h('td', 'pp-nota', scored ? r.score.toFixed(1).replace('.', ',') : '–', { 'data-l': 'Nota' })
     ], { 'data-id': f.id }));
@@ -23160,7 +23430,7 @@ function build() {
 
   const featRow = isU && feats.length ? h('div', 'pp-feat', [
     h('span', 'pp-lab', 'Feature'),
-    ...feats.map(f => h('button', 'pp-fb', [dot(P.featureColor(f)), h('span', '', f.title)], {
+    ...feats.map(f => h('button', 'pp-fb', [K.featMark(f), h('span', '', f.title)], {
       type: 'button', 'aria-pressed': String(fid === f.id), 'data-fk': 'fb-' + f.id,
       onclick: () => { fid = fid === f.id ? null : f.id; draw(); }
     }))
