@@ -4380,8 +4380,11 @@ const P = App.product = {
   inScope(t, sc) {
     sc = sc || P.scope(); if (sc === 'all' || !t) return true;
     if (P.isFeature(t)) { const us = P.storiesOf(t.id); if (us.length) return us.some(u => P.inScope(u, sc)); return sc === 'backlog' ? !P.pisOf(t).length : sc === 'pi' ? P.pisOf(t).length > 0 : false; }
-    return sc === 'backlog' ? !P.pisOf(t).length : sc === 'pi' ? P.pisOf(t).length > 0 : !!P.range(t, 'down');
+    const inPI = P.pisOf(t).length > 0 || P.featPIs(t).length > 0; // sem PI próprio, vale o PI marcado na feature
+    return sc === 'backlog' ? !inPI : sc === 'pi' ? inPI : !!P.range(t, 'down');
   },
+  /** PIs marcados à mão na feature da US */
+  featPIs(u) { const f = P.featureOf(u); return f ? P.pis().filter(p => (f.piIds || []).includes(p.id)) : []; },
   setListId(v) { try { window.localStorage.setItem('mt-prod-list', v || 'all'); } catch (e) { /* ignore */ } if (App.ui) App.ui.render(); }
 };
 }</script>
