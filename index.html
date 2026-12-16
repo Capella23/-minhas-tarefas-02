@@ -22125,9 +22125,10 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-colb{flex:1 1 0;min-height:0;overflow:hidden}
 .pt-scroll{flex:1 1 0;min-width:0;overflow:auto;position:relative;overscroll-behavior:contain}
 .pt-in{position:relative;min-height:100%}
-.pt-head{position:sticky;top:0;z-index:4;height:54px;background:var(--panel);border-bottom:1px solid var(--line)}
+.pt-head{position:sticky;top:0;z-index:4;height:78px;background:var(--panel);border-bottom:1px solid var(--line)}
 .pt-pirow,.pt-daysrow{position:absolute;left:0;right:0;height:24px}
-.pt-pirow{top:0}.pt-daysrow{top:30px;height:24px}
+.pt-pirow{top:0}.pt-sprow{position:absolute;left:0;right:0;top:26px;height:20px}.pt-daysrow{top:50px;height:24px}
+.pt-spi{top:0!important;height:18px!important;line-height:18px!important;font-size:11px!important;font-weight:500!important;background:transparent!important;border:1px solid var(--line)!important;color:var(--mute)!important}.pt-spi.now{border-color:var(--accent)!important;color:var(--ink)!important}.pt-spi .pt-pilab{line-height:16px}
 .pt-pi{position:absolute;top:2px;height:20px;border-radius:6px;background:color-mix(in srgb,var(--accent) 18%,var(--panel));color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;line-height:20px;box-sizing:border-box;border:0}
 .pt-pi{overflow:hidden}
 .pt-pilab{position:absolute;left:0;top:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;line-height:20px}
@@ -22147,18 +22148,19 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-pi.now{background:color-mix(in srgb,var(--accent) 40%,var(--panel))}
 .pt-grp.sp .btn{min-width:40px;padding:0 8px}
 .pt-today{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--accent);z-index:3;pointer-events:none}
-.pt-hol{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--k-bad) 12%,transparent);pointer-events:none;z-index:1}
-.pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:2px solid var(--c);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
+.pt-hol{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--k-bad) 6%,transparent);pointer-events:none;z-index:1}
+.pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--c) 55%,transparent);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
 .pt-mk:focus-visible,.pt-hbtn:focus-visible,.pt-bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .pt-per{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--c) 14%,transparent);border-left:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-right:1px solid color-mix(in srgb,var(--c) 60%,transparent);z-index:1;cursor:pointer;padding:0;border-top:0;border-bottom:0}
-.pt-lab{position:absolute;top:0;height:18px;padding:0 6px;border-radius:5px;background:var(--c);color:#fff;font-size:11.5px;font-weight:700;line-height:18px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;z-index:4;cursor:pointer;border:0;box-sizing:border-box}
-.pt-hlab{position:absolute;font-size:11px;font-weight:600;line-height:12px;color:var(--mute);white-space:nowrap;pointer-events:none;z-index:4}
+.pt-lab{position:absolute;top:0;height:16px;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--panel));box-shadow:inset 2px 0 0 var(--c);color:var(--mute);font-size:10.5px;font-weight:600;line-height:16px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;z-index:4;cursor:pointer;border:0;box-sizing:border-box}
+.pt-hlab{position:absolute;font-size:10px;font-weight:500;opacity:.8;line-height:12px;color:var(--mute);white-space:nowrap;pointer-events:none;z-index:4}
 .pt-hlab.ok{color:var(--k-ok)}
 .pt-hlab.late{color:var(--k-bad)}
 .pt-mrow{position:relative;height:var(--mh,84px);border-bottom:1px solid var(--line);background:var(--hover)}
+.pt-mrow .pt-nm{font-size:12px;font-weight:600;color:var(--mute)}
 .pt-grow{position:relative;height:36px;background:var(--hover);border-bottom:1px solid var(--line)}
 .pt-grow.fe{height:auto;min-height:58px;background:transparent}
-.pt-row{position:relative;display:block;height:38px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.pt-row{position:relative;display:block;height:30px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .pt-row.fe{height:58px}
 .pt-grow .pt-nm{min-height:0}
 .pt-legend>span{flex:none}
@@ -22169,6 +22171,7 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-fn{display:flex;align-items:center;gap:6px}
 .pt-row.fe .pt-nm{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pt-row.fe .pt-nm{min-height:0;height:22px;line-height:22px}
+.pt-row:not(.fe) .pt-nm{min-height:0;height:24px;line-height:24px}
 .pt-row.fe .pt-sub{line-height:16px;display:block}
 .pt-nm{flex:1;min-width:0;min-height:36px;padding:0;border:0;background:none;color:var(--ink);text-align:left;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-nm:hover{color:var(--k-acc)}
@@ -22176,7 +22179,7 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
 .pt-row>.pt-name{height:100%} /* v22: mesma montagem de "Marcos e feriados": o nome fica preso à esquerda em qualquer navegador */
 .pt-lane{position:absolute;top:0;left:var(--lw,256px);height:100%}
 .pt-row.fe .pt-lane{height:58px}
-.pt-bar{position:absolute;top:6px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--c,var(--accent)) 22%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 60%,transparent);color:var(--ink);font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;border:0;box-sizing:border-box;cursor:pointer;z-index:3;touch-action:pan-y}
+.pt-bar{position:absolute;top:3px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--c,var(--accent)) 22%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 60%,transparent);color:var(--ink);font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;border:0;box-sizing:border-box;cursor:pointer;z-index:3;touch-action:pan-y}
 .pt-bar.real{background:var(--c,var(--accent));color:#fff;box-shadow:none}
 .pt-bar.real.dark{color:#fff}
 .pt-bar.late{box-shadow:inset 0 0 0 2px var(--k-bad)}
@@ -22290,11 +22293,11 @@ P.registerTab('us', { label: 'US', order: 99, render(el, route) { render(el, rou
   .pi-plan,.pi-cells{grid-template-columns:1fr}
   .pt-mtrow .k-seg button{padding:0 10px}
   .pt-mtrow .btn{min-height:40px}
-  .pt-row:not(.fe){height:48px}
+  .pt-row:not(.fe){height:44px}
   .pt-row:not(.fe) .pt-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
   .pt-row:not(.fe) .pt-nm{flex:none;width:100%;min-height:0;height:22px;line-height:22px}
   .pt-row:not(.fe) .pt-code{line-height:15px}
-  .pt-bar{height:38px;top:5px}
+  .pt-bar{height:36px;top:4px}
   .pt-nm{font-size:14px;min-height:36px}
   .pt-seg-wrap .k-seg button{min-height:40px}
 }
@@ -22386,7 +22389,7 @@ function rows() {
 }
 
 /* ----------------------------------------------------------- desenho do gráfico */
-const MROW = 100; // altura da linha "Marcos e feriados": 3 níveis de etiqueta + nome de feriado
+const MROW = 72; // altura da linha "Marcos e feriados": 3 níveis de etiqueta + nome de feriado
 /** trecho de uma faixa: parte já feita (cheia) e futuro (contorno) */
 function band(ax, r, today, cls, color, top) {
   const out = [];
@@ -22481,12 +22484,17 @@ function head(ax, today) {
   const hd = h('div', 'pt-head'), w = ax.days * ax.dw, pr = h('div', 'pt-pirow'), dr = h('div', 'pt-daysrow');
   hd.style.width = hd.style.minWidth = (w + LW()) + 'px';
   pr.style.left = dr.style.left = LW() + 'px'; // os dias começam depois da coluna fixa, como as barras
-  const last = addD(ax.origin, ax.days - 1);
-  if (S_.zoom === 'sprint') P.sprints(ax.origin, last).forEach(p => { // v22: faixa das sprints no lugar dos PIs
+  const last = addD(ax.origin, ax.days - 1), sr = h('div', 'pt-sprow');
+  // v22: sprints (2 semanas por padrão) aparecem em todas as escalas; no zoom Sprint ocupam a faixa dos PIs
+  const spEl = (p, host) => {
     const a = p.s < ax.origin ? ax.origin : p.s, b = p.e > last ? last : p.e, t = (p.pi ? p.pi.name + ' · ' : '') + p.name + ' · ' + fmtD(p.s) + ' a ' + fmtD(p.e);
-    const el = h('div', 'pt-pi' + (p.e < today ? ' past' : p.s <= today ? ' now' : ''), [h('span', 'pt-pilab', t)], { title: t, 'data-sp': p.s });
-    el.style.left = xOf(ax, a) + 'px'; el.style.width = Math.max(40, wOf(ax, a, b) - 2) + 'px'; pr.append(el);
-  });
+    const el = h('div', 'pt-pi' + (host === sr ? ' pt-spi' : '') + (p.e < today ? ' past' : p.s <= today ? ' now' : ''), [h('span', 'pt-pilab', host === sr && ax.dw < 20 ? 'S' + p.n : p.name)], { title: t, 'data-sp': p.s });
+    el.style.left = xOf(ax, a) + 'px'; el.style.width = Math.max(18, wOf(ax, a, b) - 2) + 'px'; host.append(el);
+  };
+  if (S_.zoom === 'sprint') P.sprints(ax.origin, last).forEach(p => spEl(p, pr));
+  else P.sprints(ax.origin, last).forEach(p => spEl(p, sr));
+  sr.style.left = LW() + 'px';
+  if (S_.zoom !== 'sprint') hd.append(sr);
   const pisIn = S_.zoom === 'sprint' ? [] : pisAll().filter(p => p.s <= addD(ax.origin, ax.days) && p.e >= ax.origin);
   pisIn.forEach(p => {
     const a = p.s < ax.origin ? ax.origin : p.s, b = p.e, c = P.piCount(p.id).total;
@@ -22531,7 +22539,7 @@ function overlay(ax, today, H) {
     holLab.push({ x: xOf(ax, x.date) + 3, name: x.name });
   });
   let lastHolRight = -1e9;
-  holLab.forEach(x => { const w = x.name.length * 6 + 6; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hlab', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; lab.style.top = (MROW - 18) + 'px'; ov.append(lab); lastHolRight = x.x + w; });
+  holLab.forEach(x => { const w = x.name.length * 6 + 6; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hlab', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; lab.style.top = (MROW - 14) + 'px'; ov.append(lab); lastHolRight = x.x + w; });
   P.marks().forEach(m => {
     if (m.type === 'periodo') {
       const per = h('button', 'pt-per', null, { type: 'button', 'data-mk': m.id, title: m.title + ': ' + fmtD(m.s) + ' a ' + fmtD(m.e), 'aria-label': m.title + ' ' + fmtD(m.s) + ' a ' + fmtD(m.e) });
@@ -22553,7 +22561,7 @@ function placeLabels(ov, ax) {
     lab.style.setProperty('--c', cssC(m.color) || 'var(--accent)');
     ov.append(lab); const w = lab.offsetWidth || (m.title.length * 7 + 14);
     let L = lv.findIndex(e => e < x - 2); if (L < 0) L = 0;
-    lab.style.left = x + 'px'; lab.style.top = (4 + L * 22) + 'px'; lv[L] = x + w;
+    lab.style.left = x + 'px'; lab.style.top = (3 + L * 19) + 'px'; lv[L] = x + w;
   });
 }
 
@@ -22564,7 +22572,7 @@ function bodyRows(ax, today) {
   const body = h('div', 'pt-body');
   body.style.minWidth = (LW() + ax.days * ax.dw) + 'px';
   const mr = h('div', 'pt-mrow', null, {}); mr.style.height = MROW + 'px';
-  const nm = h('div', 'pt-name'); nm.style.height = '100%'; nm.style.alignItems = 'flex-start'; nm.style.paddingTop = '10px';
+  const nm = h('div', 'pt-name'); nm.style.height = '100%'; nm.style.alignItems = 'flex-start'; nm.style.paddingTop = '6px';
   nm.append(h('span', 'pt-nm', 'Marcos e feriados', { style: null }), h('button', 'btn icon ghost', ico('plus'), { type: 'button', 'aria-label': 'Adicionar marco, evento ou período', 'data-add': '1', title: 'Adicionar' }));
   mr.append(nm); body.append(mr);
   const rs = rows();
