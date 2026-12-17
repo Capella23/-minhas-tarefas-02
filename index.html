@@ -297,7 +297,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
 <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6"/></symbol>
 <symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h17v4h-17zM5 9v10h14V9M10 13h4"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
-<symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
+<symbol id="i-board" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="18" height="17" rx="3"/><rect x="6.5" y="7" width="5" height="5" rx=".8"/><path d="M14 15.5l3.5-3.5M15 9h2.5M7 16.5h4"/></symbol><symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol><symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
 <symbol id="i-template" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M9.5 9.5V20"/></symbol>
 <symbol id="i-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M4.5 15.5L8 19l3.5-3.5M16 19V5M12.5 8.5L16 5l3.5 3.5"/></symbol>
 <symbol id="i-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></symbol>
@@ -476,6 +476,8 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     <section id="view-list" class="view" hidden></section>
     <section id="view-calendar" class="view" hidden></section>
     <section id="view-planner" class="view" hidden></section>
+    <section id="view-boards" class="view" hidden></section>
+    <section id="view-canvas" class="view" hidden></section>
     <section id="view-templates" class="view" hidden></section>
     <section id="view-pomodoro" class="view" hidden></section>
     <section id="view-kanban" class="view" hidden></section>
@@ -494,7 +496,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     <a href="#calendar" data-nav="calendar"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendário</span></a>
     <a href="#product-home" data-nav="product"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>Produto</span></a>
     <a href="#waiting" data-nav="waiting"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Aguardando</span><b class="tab-cnt" hidden></b></a>
-    <button type="button" class="tab-more" data-more data-nav-group="pomodoro kanban review planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
+    <button type="button" class="tab-more" data-more data-nav-group="pomodoro kanban review planner countdown stats timeline templates settings boards canvas" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
   </nav>
   <nav id="rail" class="rail" aria-label="Navegação principal">
     <a href="#today" data-nav="list" title="Tarefas" aria-label="Tarefas"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></a>
@@ -502,6 +504,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     <a href="#product" data-nav="product" title="Produto" aria-label="Produto"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></a>
     <a href="#calendar" data-nav="calendar" title="Calendário" aria-label="Calendário"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg></a>
     <a href="#planner" data-nav="planner" title="Planejador" aria-label="Planejador"><svg class="ic" aria-hidden="true"><use href="#i-planner"/></svg></a>
+    <a href="#boards" data-nav="boards" title="Quadros" aria-label="Quadros"><svg class="ic" aria-hidden="true"><use href="#i-board"/></svg></a>
     <a href="#focus" data-nav="pomodoro" title="Foco" aria-label="Foco"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg></a>
     <a href="#countdown" data-nav="countdown" title="Contagem regressiva" aria-label="Contagem regressiva"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg></a>
     <a href="#stats" data-nav="stats" title="Estatísticas" aria-label="Estatísticas"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg></a>
@@ -609,7 +612,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const REJECTED_KEY = 'mt_rejected', CONFLICTS_KEY = 'mt_conflicts', BRAKE_KEY = 'mt_reload_brake'; // v15 (P-02): never silently lose an edit
   const MAX_CONFLICTS = 50, PENDING_HINT_MS = 10000;
   const SETTINGS_DEFAULTS = { id: 'settings', kind: 'settings', focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStartBreak: false, sound: true, eventAlert: 15, inboxSortMode: 'auto', inboxColumns: null, inboxSections: [], inboxView: null, listDefaults: null, weekStart: 'mon', autoCarryOver: false, lunchStart: '', lunchEnd: '', workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], hourStart: 0, hourEnd: 24, hourZoom: 'normal', autoSectionColors: true };
-  const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub'];
+  const KINDS = ['task', 'list', 'note', 'event', 'pomo', 'settings', 'filter', 'folder', 'dayplan', 'template', 'calsub', 'board', 'board_body', 'board_folder']; // v26: quadros
   const OFFLINE_MSG = 'Offline — alterações serão enviadas';
 
   const items = new Map();          // id -> item (current truth in memory)
@@ -3519,13 +3522,14 @@ App.parseQuickAdd = function (text, ctx) {
 /* ================================================================ ui (shell, router, toast, dialog) */
 {
   const $ = id => document.getElementById(id);
-  const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting', 'review'];
-  const VIEW_TITLES = { review: 'Revisão semanal', product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
+  const VIEWS = ['list', 'boards', 'canvas', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting', 'review'];
+  const VIEW_TITLES = { boards: 'Quadros', canvas: 'Quadro', review: 'Revisão semanal', product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
   // v23: no celular, Produto e Aguardando são abas; Foco e Kanban ficam aqui (Mais)
   const MORE = [{ view: 'pomodoro', label: 'Foco', icon: 'timer', hash: '#focus' },
     { view: 'kanban', label: 'Kanban', icon: 'kanban', hash: '#kanban' },
     { view: 'review', label: 'Revisão semanal', icon: 'li-check-circle', hash: '#review' },
     { view: 'planner', label: 'Planejador', icon: 'planner', hash: '#planner' },
+    { view: 'boards', label: 'Quadros', icon: 'board', hash: '#boards' },
     { view: 'countdown', label: 'Contagem regressiva', icon: 'hourglass', hash: '#countdown' },
     { view: 'stats', label: 'Estatísticas', icon: 'chart', hash: '#stats' },
     { view: 'timeline', label: 'Linha do tempo', icon: 'timeline', hash: '#timeline' },
@@ -3549,6 +3553,8 @@ App.parseQuickAdd = function (text, ctx) {
     if (r.view === 'product') return r.usId ? '#us-' + r.usId.replace(/_/g, '-') : r.featId ? '#feat-' + r.featId.replace(/_/g, '-') : '#product' + (r.tab && r.tab !== 'backlog' ? '-' + r.tab : '');
     if (r.view === 'waiting') return r.tab === 'talk' ? '#waiting-talk' : '#waiting';
     if (r.view === 'review') return '#review';
+    if (r.view === 'canvas') return '#canvas';
+    if (r.view === 'boards') return '#boards';
     if (r.view === 'countdown') return '#countdown';
     if (r.view === 'stats') return '#stats';
     if (r.view === 'timeline') return '#timeline';
@@ -3576,6 +3582,8 @@ App.parseQuickAdd = function (text, ctx) {
     if (h === 'waiting') return { view: 'waiting' };
     if (h === 'waiting-talk') return { view: 'waiting', tab: 'talk' };
     if (h === 'review') return { view: 'review' };
+    if (h === 'canvas') return { view: 'canvas' };
+    if (h === 'boards') return { view: 'boards' };
     if (h === 'calendar') return { view: 'calendar' };
     if (h === 'planner') return { view: 'planner' };
     if (h === 'templates') return { view: 'templates' };
@@ -8339,6 +8347,7 @@ const VIEW_TARGETS = [
   { label: 'Produto: PIs e sprints', icon: 'calendar', route: { view: 'product', tab: 'pis' } },
   { label: 'Aguardando', icon: 'chat', route: { view: 'waiting' } },
   { label: 'Planejador', icon: 'planner', route: { view: 'planner' }, key: 'p' },
+  { label: 'Quadros', icon: 'board', route: { view: 'boards' } },
   { label: 'Kanban', icon: 'kanban', route: { view: 'kanban' } },
   { label: 'Foco', icon: 'timer', route: { view: 'pomodoro' } },
   { label: 'Estatísticas', icon: 'chart', route: { view: 'stats' } },
@@ -25963,6 +25972,1067 @@ App.paletteActions.push({ label: 'Falar com: pautas', icon: 'chat', run: () => u
 let sdTimer = null, sdDay = '';
 S.onChange(() => { if (S.mode === 'loading') return; if (sdDay === today()) return; clearTimeout(sdTimer); sdTimer = setTimeout(() => { if (S.tasks().length) { sdDay = today(); SD.check(); } }, 1500); });
 setInterval(() => { if (sdDay && sdDay !== today()) { sdDay = today(); SD.check(); } }, 60000);
+}</script>
+
+<style>
+/* v25 (prévia): Quadro branco estilo Miro. Prefixo .cv- */
+/* v26: tela Quadros (.bx-) e conexões (.cvx-) */
+.cv-pick{position:fixed!important;z-index:60!important}
+.cv-pick .bx-p{margin:0;font-size:13.5px;color:var(--mute);line-height:1.4}
+.bx-dft{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px}
+.cv-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.cv-btn.pri:hover{filter:brightness(1.08);background:var(--accent)}
+.cv-btn.danger{background:#e5484d;border-color:#e5484d;color:#fff;font-weight:600}
+.bx-mute{color:var(--mute);font-size:12.5px}
+.cv-pick li .bx-k{font-size:11px;font-weight:700;color:var(--mute);width:54px;flex:none;text-transform:uppercase;letter-spacing:.03em}
+.cv-pick li .bx-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-boards{padding:0!important;overflow:hidden;position:relative}
+.bx-wrap{display:grid;grid-template-columns:250px minmax(0,1fr);height:100%;min-height:0}
+.bx-tree{border-right:1px solid var(--line);padding:14px 10px;overflow:auto;display:flex;flex-direction:column;gap:1px;background:var(--panel)}
+.bx-tr{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 6px 0 2px;border-radius:9px;cursor:pointer;font-size:14px;color:var(--ink);position:relative}
+.bx-tr:hover{background:var(--hover)}
+.bx-tr.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.bx-tr.child{padding-left:22px}
+.bx-tr.drop{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+.bx-tr:focus-visible{outline:2px solid var(--accent)}
+.bx-tog{width:18px;flex:none;border:0;background:none;color:var(--mute);font-size:11px;cursor:pointer;padding:0;text-align:center}
+.bx-ic{display:grid;place-items:center;width:20px;flex:none}.bx-ic .ic{width:18px;height:18px}
+.bx-tn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx-cnt{font-size:12px;color:var(--mute);font-weight:500}
+.bx-more{border:0;background:none;color:var(--mute);font-size:18px;line-height:1;width:30px;height:30px;border-radius:8px;cursor:pointer;flex:none}
+.bx-more:hover{background:var(--hover);color:var(--ink)}
+.bx-tr .bx-more{opacity:0}.bx-tr:hover .bx-more,.bx-tr:focus-within .bx-more,.bx-tr.on .bx-more{opacity:1}
+.bx-th3{display:flex;align-items:center;justify-content:space-between;margin:14px 6px 4px;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.bx-add{width:28px;height:28px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:18px;cursor:pointer}.bx-add:hover{background:var(--hover);color:var(--ink)}
+.bx-sp{flex:1;min-height:12px}.bx-pad{padding:4px 8px;margin:0}
+.bx-main{overflow:auto;padding:18px clamp(16px,2.5vw,32px) 40px;min-width:0}
+.bx-head{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:12px}
+.bx-head h2{font-size:22px;font-weight:700;margin:0}
+.bx-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.bx-q{flex:1 1 220px;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px}
+.bx-seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bx-seg button{border:0;background:var(--panel);color:var(--ink);padding:0 12px;min-height:36px;font:inherit;font-size:13.5px;cursor:pointer}
+.bx-seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.bx-folders{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.bx-ftile{display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.bx-ftile:hover{border-color:var(--accent)}.bx-ftile .ic{width:20px;height:20px}
+.bx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.bx-card{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:box-shadow .15s,border-color .15s}
+.bx-card:hover,.bx-card:focus-visible{border-color:color-mix(in srgb,var(--accent) 50%,var(--line));box-shadow:0 8px 22px rgba(0,0,0,.1);outline:none}
+.bx-card.dragging,.bx-lr.dragging{opacity:.45}
+.bx-thw{height:140px;background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--mute) 30%,transparent) 1px,transparent 1.3px);background-size:14px 14px;border-bottom:1px solid var(--line);padding:10px}
+.bx-th{width:100%;height:100%}
+.bx-info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px}
+.bx-top{display:flex;align-items:flex-start;gap:6px}
+.bx-nm{flex:1;display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px;min-width:0}
+.bx-nm span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx-pin{color:#f0a020;display:grid}.bx-pin .ic{width:15px;height:15px}
+.bx-meta{font-size:12.5px;color:var(--mute)}
+.bx-fd{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mute);min-width:0}
+.bx-fd i{width:8px;height:8px;border-radius:2px;flex:none}
+.bx-fd span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.cvx-chip{display:inline-flex;align-items:center;max-width:100%;border-radius:999px;background:color-mix(in srgb,var(--c) 13%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent);min-width:0}
+.cvx-go{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--ink);font:inherit;font-size:12.5px;padding:2px 9px;cursor:pointer;min-width:0;max-width:230px}
+.cvx-go .k{font-size:10.5px;font-weight:700;margin-right:5px;color:color-mix(in srgb,var(--c) 80%,var(--ink));text-transform:uppercase;letter-spacing:.03em}
+.cvx-go .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvx-x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:15px;padding:0 8px 0 0}
+.cvx-x:hover{color:#e5484d}
+.cv-btn.bx-conn{min-height:26px;font-size:12.5px;padding:0 9px;border-style:dashed;color:var(--accent)}
+.bx-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.bx-lr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,2.4fr) 90px 36px;gap:12px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;min-height:52px}
+.bx-lr:hover{background:var(--hover)}
+.bx-lh{border-top:0;font-size:12px;color:var(--mute);font-weight:600;min-height:36px;cursor:default;background:var(--bg)}
+.bx-lh:hover{background:var(--bg)}
+.bx-empty{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;align-items:center;padding:48px 16px;border:1px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center}
+.bx-empty b{color:var(--ink)}
+/* topo do quadro */
+.cvx-back{gap:4px}
+.cvx-top{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 0;overflow:hidden}
+.cvx-crumb{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.cvx-name{border:0;background:none;font:inherit;font-size:16px;font-weight:700;color:var(--ink);padding:4px 6px;border-radius:8px;cursor:text;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.cvx-name:hover{background:var(--hover)}
+.cvx-top .cvx-row{flex-wrap:nowrap;overflow:hidden;margin-left:6px;min-width:0}.cvx-top .cvx-chip{flex:0 1 auto;min-width:60px}.cvx-top .cv-btn{flex:none}
+.cvx-top .cv-btn{min-height:30px;font-size:13px;padding:0 8px}
+/* bloco Quadros no painel e na nota */
+.cvx-blk{margin:14px 0 6px;padding:12px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:8px}
+.cvx-bh{display:flex;align-items:center;gap:8px;font-size:14px}
+.cvx-bd{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:5px 10px;cursor:pointer;max-width:100%}
+.cvx-bd:hover{border-color:var(--accent);color:var(--accent)}
+.cvx-bd .ic{width:15px;height:15px;flex:none}
+.cvx-bd span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvx-blk .cv-btn{min-height:30px;font-size:13px}
+.cvx-np{margin:8px 0 12px}
+.cv-top{container-type:inline-size}
+@container (max-width:1000px){.cvx-top .cvx-chip{display:none}}
+@container (max-width:760px){.cvx-crumb,.cv-top .hide-m,.cv-zoom span{display:none}}
+@media (max-width:759px){
+  .bx-wrap{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .bx-tree{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px;gap:4px}
+  .bx-tree .bx-th3 span,.bx-tree .bx-sp,.bx-tree .bx-pad{display:none}.bx-th3{margin:0 4px}
+  .bx-tr{flex:none;border:1px solid var(--line);border-radius:999px;padding:0 10px 0 4px;min-height:36px}.bx-tr.child{padding-left:10px}
+  .bx-tr .bx-more{display:none}
+  .bx-main{padding:14px 12px 90px}
+  .bx-grid{grid-template-columns:1fr}
+  .bx-lr{grid-template-columns:minmax(0,1fr) 36px}.bx-lr>:nth-child(2),.bx-lr>:nth-child(3),.bx-lr>:nth-child(4){display:none}
+  .bx-lr.bx-lh{display:none}
+  .cvx-crumb,.cvx-top .cvx-row .cvx-chip{display:none}
+}
+
+#view-canvas{padding:0!important;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.cv-top{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:nowrap;min-height:52px}
+.cv-top .sp{flex:1}
+.cv-sel{min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-weight:600;max-width:240px}
+.cv-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;justify-content:center;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.cv-btn:hover{background:var(--hover)}
+.cv-btn[disabled]{opacity:.4;cursor:default}
+.cv-btn .ic{width:18px;height:18px}
+.cv-zoom{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cv-zoom .cv-btn{border:0;border-radius:0}
+.cv-zoom span{min-width:52px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--mute)}
+.cv-note{font-size:12px;color:var(--mute)}
+.cv-stage{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:default;
+  background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--mute) 38%,transparent) 1px,transparent 1.3px)}
+.cv-stage.pan,.cv-stage.tool-hand{cursor:grab}.cv-stage.panning{cursor:grabbing}
+.cv-stage.tool-sticky,.cv-stage.tool-text,.cv-stage.tool-rect,.cv-stage.tool-ellipse,.cv-stage.tool-diamond,.cv-stage.tool-frame,.cv-stage.tool-pen,.cv-stage.tool-connect{cursor:crosshair}
+.cv-world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.cv-svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.cv-svg .hit{stroke:transparent;stroke-width:16;fill:none;pointer-events:stroke;cursor:pointer}
+.cv-svg .edge{stroke:var(--ink);stroke-width:1.8;fill:none;opacity:.75}
+.cv-svg .edge.sel{stroke:var(--accent);opacity:1;stroke-width:2.4}
+.cv-svg .ink{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:stroke;cursor:pointer}
+.cv-svg .ink.sel{filter:drop-shadow(0 0 2px var(--accent))}
+.cv-svg .elab{font:600 12px system-ui,sans-serif;fill:var(--ink)}
+.cv-svg .elab-bg{fill:var(--bg);stroke:var(--line)}
+.cv-n{position:absolute;box-sizing:border-box;cursor:move}
+.cv-n.sel{outline:2px solid var(--accent);outline-offset:3px}
+.cv-n .tx{width:100%;height:100%;overflow:hidden;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;cursor:inherit}
+.cv-n .tx[contenteditable=true]{cursor:text;user-select:text;-webkit-user-select:text}
+.cv-sticky{padding:14px;border-radius:3px;box-shadow:0 6px 14px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.12);color:#24262b;font-size:15px;line-height:1.35;display:flex}
+.cv-sticky .tx{display:flex;align-items:center;justify-content:center;text-align:center}
+.cv-text{color:var(--ink);font-size:18px;font-weight:600;line-height:1.3}
+.cv-shape{display:flex;align-items:center;justify-content:center;color:var(--ink);font-size:14px;font-weight:600;text-align:center}
+.cv-shape svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cv-shape .tx{position:relative;display:flex;align-items:center;justify-content:center;padding:10px 16px}
+.cv-frame{border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:6px;background:color-mix(in srgb,var(--panel) 92%,transparent);pointer-events:none;cursor:default}
+.cv-frame.tinted{background:color-mix(in srgb,var(--fc) 12%,var(--panel))}
+.cv-frame .ft{position:absolute;left:0;bottom:100%;margin-bottom:6px;font-size:14px;font-weight:700;color:var(--mute);pointer-events:auto;cursor:move;white-space:nowrap;padding:2px 4px;border-radius:4px}
+.cv-frame.sel{outline-offset:0}
+.cv-frame.sel .ft{color:var(--accent)}
+.cv-task{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.08);padding:10px 12px 10px 16px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.cv-task::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--lc,var(--accent))}
+.cv-task .row{display:flex;gap:8px;align-items:flex-start}
+.cv-task .ck{flex:none;width:18px;height:18px;margin-top:1px;border:2px solid var(--mute);border-radius:5px;background:none;cursor:pointer;padding:0;display:grid;place-items:center}
+.cv-task .ck.on{background:var(--accent);border-color:var(--accent)}
+.cv-task .ck.on::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.cv-task .tt{font-size:14px;font-weight:600;line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
+.cv-task.done .tt{text-decoration:line-through;color:var(--mute)}
+.cv-task .meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--mute);align-items:center}
+.cv-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:600;background:color-mix(in srgb,var(--c,var(--mute)) 16%,transparent);color:color-mix(in srgb,var(--c,var(--mute)) 75%,var(--ink))}
+.cv-task .kind{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.cv-task.feature{border-width:2px;border-color:color-mix(in srgb,#7a5cc0 45%,var(--line))}
+.cv-task.blocked{box-shadow:inset 4px 0 0 #e5484d,0 4px 12px rgba(0,0,0,.08)}
+.cv-task .lnk{position:absolute;right:8px;top:8px;width:16px;height:16px;color:var(--mute);opacity:.7}
+.cv-h{position:absolute;width:12px;height:12px;border-radius:3px;background:var(--bg);border:2px solid var(--accent);z-index:5}
+.cv-h.rs{right:-9px;bottom:-9px;cursor:nwse-resize}
+.cv-h.cn{right:-22px;top:50%;margin-top:-8px;width:16px;height:16px;border-radius:50%;background:var(--accent);border-color:var(--accent);cursor:crosshair;display:grid;place-items:center;color:#fff;font:700 13px/1 system-ui}
+.cv-tools{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:10}
+.cv-tools hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.cv-t{position:relative;width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.cv-t:hover{background:var(--hover)}
+.cv-t[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.cv-t .ic,.cv-t svg{width:21px;height:21px}
+.cv-t .k{position:absolute;right:3px;bottom:2px;font-size:9px;color:var(--mute);font-weight:600}
+.cv-fly{position:absolute;left:calc(100% + 8px);display:flex;gap:2px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.cv-ctx{position:absolute;z-index:12;display:flex;align-items:center;gap:4px;padding:5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.16);white-space:nowrap}
+.cv-ctx .sw{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.cv-ctx .sw[aria-pressed=true]{border-color:var(--ink)}
+.cv-ctx .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 3px}
+.cv-ctx .cv-btn{min-height:32px;font-size:13px;border:0}
+.cv-mini{position:absolute;right:14px;bottom:14px;width:180px;height:120px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.1);overflow:hidden;z-index:9}
+.cv-mini svg{width:100%;height:100%}
+.cv-pick{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}
+.cv-pick .box{width:min(560px,94vw);max-height:70vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.25);overflow:hidden}
+.cv-pick .hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.cv-pick .hd b{font-size:16px}
+.cv-pick input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font:inherit}
+.cv-pick .tabs{display:flex;gap:6px}
+.cv-pick .tabs button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.cv-pick .tabs button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.cv-pick ul{list-style:none;margin:0;padding:6px;overflow:auto}
+.cv-pick li button{width:100%;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 10px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.cv-pick li button:hover,.cv-pick li button:focus-visible{background:var(--hover)}
+.cv-pick li .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.cv-pick li .m{margin-left:auto;font-size:12px;color:var(--mute)}
+.cv-pick li .on{font-size:11px;color:var(--accent);font-weight:700}
+.cv-tpl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 16px 16px}
+.cv-tpl button{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.cv-tpl button:hover{border-color:var(--accent)}
+.cv-tpl b{font-size:14px}.cv-tpl span{font-size:12.5px;color:var(--mute);line-height:1.35}
+.cv-tpl svg{width:100%;height:54px}
+.cv-einp{position:absolute;z-index:15;min-height:30px;border:2px solid var(--accent);border-radius:8px;padding:0 8px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px}
+.cv-help{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:12px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;z-index:8;pointer-events:none;white-space:nowrap}
+@media (max-width:759px){
+  .cv-top{padding:6px 10px;gap:6px}.cv-note,.cv-top .hide-m{display:none}
+  .cv-sel{max-width:150px}
+  .cv-tools{left:8px;right:8px;top:auto;bottom:10px;transform:none;flex-direction:row;overflow-x:auto;border-radius:14px}
+  .cv-tools hr{border-top:0;border-left:1px solid var(--line);margin:2px 4px}
+  .cv-t{flex:none;width:44px;height:44px}.cv-t .k{display:none}
+  .cv-fly{left:auto;bottom:calc(100% + 8px)}
+  .cv-mini,.cv-help{display:none}
+}
+</style>
+<script>'use strict';{
+/* Minhas Tarefas — Quadros (v26). Quadro branco infinito: post-its, texto, formas, frames, setas, caneta e
+   cartões ligados a tarefas/US/features do app; tela Quadros com pastas (2 níveis), favoritos, arquivo e conexões
+   a US/feature/tarefa/nota. Dados no App.store (tabela items): kind 'board' (cabeçalho: nome, pasta, favorito,
+   conexões), 'board_body' (id 'bb_'+board: nodes/edges) e 'board_folder'. Zoom/posição de cada quadro ficam
+   só no aparelho (localStorage mt_board_view). */
+const App = window.App, S = App.store, ui = App.ui;
+const VKEY = 'mt_board_view', CKEY = 'mt_board_cur';
+const STICKY = ['#ffe58a', '#b7ecb5', '#b9d8ff', '#ffc4dd', '#ffd0a1', '#d9c8ff'];
+const SHAPE = ['#4772fa', '#2fa86b', '#f0a020', '#e5484d', '#7a5cc0', '#8d8f96'];
+const INK = ['#24262b', '#4772fa', '#e5484d', '#2fa86b', '#f0a020'];
+const uid = p => p + Math.random().toString(36).slice(2, 9);
+const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const svgNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; };
+const ICON = {
+  select: '<path d="M5 3l14 8-6 1.6L10 19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  hand: '<path d="M8 11V5.5a1.5 1.5 0 013 0V11m0-1V4.5a1.5 1.5 0 013 0V11m0-.5V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6.5 7-3 0-4.5-1.5-6-4l-2-3.5a1.5 1.5 0 012.5-1.6L8 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  sticky: '<path d="M5 4h14v10l-5 6H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 20v-6h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  text: '<path d="M5 6V4.5h14V6M12 4.5V20M9 20h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  shape: '<rect x="3.5" y="11" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="8" r="4.8" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  rect: '<rect x="4" y="6" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  ellipse: '<ellipse cx="12" cy="12" rx="8.5" ry="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  diamond: '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  connect: '<path d="M5 19L19 5M19 5h-6M19 5v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 012.8 0l.4.4a2 2 0 010 2.8L8.4 18.8zM14.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  frame: '<path d="M7 3v18M17 3v18M3 7h18M3 17h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  item: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 12l2.5 2.5 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  tpl: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 13.5v7M13.5 17h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/>',
+  redo: '<path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+};
+const icon = (n, cls) => '<svg viewBox="0 0 24 24" class="' + (cls || 'ic') + '" aria-hidden="true">' + ICON[n] + '</svg>';
+
+/* ---------------- dados (App.store) ---------------- */
+let db = null;
+const BK = new Set(['board', 'board_body', 'board_folder']);
+const HEAD = ['name', 'folderId', 'fav', 'archived', 'links', 'createdAt', 'order'];
+const pickHead = b => { const o = {}; HEAD.forEach(k => { if (b[k] !== undefined) o[k] = b[k]; }); return o; };
+const folderOf = f => ({ id: f.id, name: f.name, parentId: f.parentId || null, color: f.color || null, order: f.order || 0 });
+const jclone = o => JSON.parse(JSON.stringify(o));
+const sent = new Map(), gone = new Set();
+let views = {}; try { views = JSON.parse(localStorage.getItem(VKEY) || '{}') || {}; } catch (e) { views = {}; }
+const sigOf = it => it.kind === 'board' ? JSON.stringify(pickHead(it)) : it.kind === 'board_body' ? JSON.stringify({ nodes: it.nodes || [], edges: it.edges || [] }) : JSON.stringify(folderOf(it));
+const load = () => {
+  const all = S.all().filter(i => BK.has(i.kind)), bodies = new Map(all.filter(i => i.kind === 'board_body').map(i => [i.boardId, i]));
+  sent.clear(); all.forEach(i => sent.set(i.id, sigOf(i)));
+  const boards = all.filter(i => i.kind === 'board').map(h => {
+    const bd = bodies.get(h.id) || { nodes: [], edges: [] };
+    return Object.assign({ links: [], folderId: null }, jclone(pickHead(h)), { id: h.id, nodes: jclone(bd.nodes || []), edges: jclone(bd.edges || []), updatedAt: Math.max(h.updatedAt || 0, bd.updatedAt || 0), view: views[h.id] || { x: 120, y: 90, z: 0.8 } });
+  });
+  const folders = all.filter(i => i.kind === 'board_folder').map(folderOf).sort((a, b) => a.order - b.order);
+  let cur = db && db.cur; if (!cur) { try { cur = localStorage.getItem(CKEY); } catch (e) { cur = null; } }
+  db = { boards, folders, cur: boards.some(b => b.id === cur) ? cur : (boards[0] || {}).id };
+};
+let saveT = null;
+const flushSave = () => {
+  clearTimeout(saveT); saveT = null; if (!db) return;
+  try { localStorage.setItem(CKEY, db.cur || ''); } catch (e) { /* ignore */ }
+  db.boards.forEach(b => { views[b.id] = b.view; }); try { localStorage.setItem(VKEY, JSON.stringify(views)); } catch (e) { /* ignore */ }
+  gone.forEach(id => { sent.delete(id); if (S.get(id)) S.remove(id); delete views[id]; }); gone.clear();
+  db.boards.forEach(b => {
+    const h = Object.assign({ id: b.id, kind: 'board' }, jclone(pickHead(b))), hs = sigOf(h);
+    if (sent.get(b.id) !== hs) { sent.set(b.id, hs); S.put(h); }
+    const bd = { id: 'bb_' + b.id, kind: 'board_body', boardId: b.id, nodes: b.nodes, edges: b.edges }, bs = sigOf(bd);
+    if (sent.get(bd.id) !== bs) { sent.set(bd.id, bs); S.put(jclone(bd)); }
+  });
+  db.folders.forEach(f => { const o = Object.assign({ kind: 'board_folder' }, folderOf(f)), fs = sigOf(o); if (sent.get(f.id) !== fs) { sent.set(f.id, fs); S.put(o); } });
+};
+const save = () => { clearTimeout(saveT); saveT = setTimeout(flushSave, 700); };
+const dropBoard = id => { gone.add(id); gone.add('bb_' + id); };
+window.addEventListener('pagehide', () => { if (saveT) flushSave(); });
+/** mudança vinda de outro aparelho (ou carga inicial do servidor): recarrega se nada local estiver pendente */
+const external = () => {
+  if (!db) return false;
+  const all = S.all().filter(i => BK.has(i.kind));
+  if (all.length !== sent.size) return true;
+  return all.some(i => sent.get(i.id) !== sigOf(i));
+};
+const ensureDb = () => { if (!db) load(); };
+const board = () => (db && (db.boards.find(b => b.id === db.cur) || db.boards[0])) || null;
+const node = id => board().nodes.find(n => n.id === id);
+let hist = [], redo = [];
+const snap = () => { board().updatedAt = Date.now(); hist.push(JSON.stringify(board())); if (hist.length > 60) hist.shift(); redo = []; syncUndo(); };
+const restore = s => { const b = JSON.parse(s), i = db.boards.findIndex(x => x.id === b.id); if (i >= 0) db.boards[i] = b; sel.clear(); selEdge = null; save(); draw(); };
+const undo = () => { if (!hist.length) return; redo.push(JSON.stringify(board())); restore(hist.pop()); syncUndo(); };
+const doRedo = () => { if (!redo.length) return; hist.push(JSON.stringify(board())); restore(redo.pop()); syncUndo(); };
+
+/* ---------------- itens do app ---------------- */
+const P = () => App.product;
+const liveItems = () => S.tasks().filter(t => !t.deleted);
+const itemKind = t => t.pt === 'feature' ? 'feature' : t.pt === 'us' ? 'us' : 'task';
+const featureOf = t => { try { return P() && P().featureOf ? P().featureOf(t) : null; } catch (e) { return null; } };
+const dueTxt = t => { try { return t.due ? App.util.dueLabel(t.due, t.time) : ''; } catch (e) { return t.due || ''; } };
+
+/* ---------------- modelos ---------------- */
+const nn = (type, x, y, w, h, o) => Object.assign({ id: uid('n'), type, x, y, w, h }, o || {});
+const ee = (a, b, label) => ({ id: uid('e'), from: a.id, to: b.id, label: label || '' });
+const tplFeature = (ox, oy) => {
+  const feats = P() && P().features ? P().features() : [];
+  const lf = board() && (board().links || []).find(l => l.kind === 'feature'), f = (lf && S.get(lf.id)) || feats[0];
+  const nodes = [], edges = [];
+  const fr = nn('frame', ox, oy, 1180, 640, { text: 'Mapa da feature' + (f ? ': ' + f.title : ''), color: '#7a5cc0' });
+  nodes.push(fr);
+  const fc = f ? nn('task', ox + 470, oy + 60, 260, 96, { ref: f.id }) : nn('sticky', ox + 490, oy + 50, 220, 120, { text: 'Feature', color: STICKY[5] });
+  nodes.push(fc);
+  const us = f ? liveItems().filter(t => t.pt === 'us' && (t.featId === f.id || t.parentId === f.id)).slice(0, 4) : [];
+  const cols = Math.max(us.length, 1), gap = 1180 / cols;
+  us.forEach((u, i) => { const c = nn('task', ox + gap * i + (gap - 250) / 2, oy + 250, 250, 96, { ref: u.id }); nodes.push(c); edges.push(ee(fc, c)); });
+  const dq = nn('sticky', ox + 60, oy + 430, 180, 150, { text: 'Dúvida para o discovery', color: STICKY[0] });
+  const dq2 = nn('sticky', ox + 260, oy + 430, 180, 150, { text: 'Outra dúvida', color: STICKY[3] });
+  const hp = nn('sticky', ox + 760, oy + 430, 180, 150, { text: 'Hipótese', color: STICKY[1] });
+  const ri = nn('sticky', ox + 960, oy + 430, 180, 150, { text: 'Risco ou dependência', color: STICKY[4] });
+  nodes.push(dq, dq2, hp, ri, nn('text', ox + 60, oy + 385, 300, 30, { text: 'Dúvidas para o discovery' }), nn('text', ox + 760, oy + 385, 360, 30, { text: 'Hipóteses e riscos' }));
+  return { nodes, edges };
+};
+const tplFlow = (ox, oy) => {
+  const s = (type, sh, x, y, w, h, t, c) => nn(type, ox + x, oy + y, w, h, { shape: sh, text: t, color: c });
+  const a = s('shape', 'ellipse', 0, 110, 150, 70, 'Início', SHAPE[1]);
+  const b = s('shape', 'rect', 220, 110, 190, 70, 'Passo do usuário', SHAPE[0]);
+  const c = s('shape', 'diamond', 480, 85, 170, 120, 'Condição?', SHAPE[2]);
+  const d = s('shape', 'rect', 730, 20, 190, 70, 'Resultado esperado', SHAPE[0]);
+  const e = s('shape', 'rect', 730, 200, 190, 70, 'Mensagem de erro', SHAPE[3]);
+  const f = s('shape', 'ellipse', 990, 20, 150, 70, 'Fim', SHAPE[1]);
+  const g = s('shape', 'diamond', 990, 175, 170, 120, 'Limite atingido?', SHAPE[2]);
+  const h = s('shape', 'rect', 1230, 200, 170, 70, 'Bloqueio', SHAPE[3]);
+  const st = nn('sticky', ox + 470, oy + 300, 190, 130, { text: 'Cenário de teste que falta no fluxo', color: STICKY[0] });
+  const tt = nn('text', ox, oy - 40, 420, 30, { text: 'Fluxo de teste' });
+  return { nodes: [tt, a, b, c, d, e, f, g, h, st], edges: [ee(a, b), ee(b, c), ee(c, d, 'Sim'), ee(c, e, 'Não'), ee(d, f), ee(e, g), ee(g, h, 'Sim'), ee(g, b, 'Não')] };
+};
+const tplRetro = (ox, oy) => {
+  const cols = [['Foi bem', '#2fa86b', ['', '']], ['Melhorar', '#e5484d', ['', '']], ['Ações', '#4772fa', ['', '']]];
+  const nodes = [];
+  cols.forEach(([t, c, items], i) => {
+    nodes.push(nn('frame', ox + i * 400, oy, 370, 560, { text: t, color: c, tint: true }));
+    items.forEach((x, j) => nodes.push(nn('sticky', ox + i * 400 + 30 + (j % 2) * 160, oy + 40 + Math.floor(j / 2) * 170, 150, 150, { text: x, color: i === 0 ? STICKY[1] : i === 1 ? STICKY[3] : STICKY[2] })));
+  });
+  return { nodes, edges: [] };
+};
+const tplDiscovery = (ox, oy) => {
+  const cols = [['Problema', '#8d8f96'], ['Hipóteses', '#7a5cc0'], ['Ideias', '#f0a020'], ['Viram US', '#2fa86b']];
+  const nodes = [];
+  cols.forEach(([t, c], i) => nodes.push(nn('frame', ox + i * 330, oy, 300, 520, { text: t, color: c, tint: true })));
+  nodes.push(nn('sticky', ox + 30, oy + 40, 150, 140, { text: 'Qual problema?', color: STICKY[0] }));
+  nodes.push(nn('sticky', ox + 360, oy + 40, 150, 140, { text: 'Acreditamos que…', color: STICKY[5] }));
+  nodes.push(nn('sticky', ox + 690, oy + 40, 150, 140, { text: 'Ideia', color: STICKY[4] }));
+  return { nodes, edges: [] };
+};
+const TPLS = [
+  { id: 'feature', name: 'Mapa da feature', desc: 'Feature, US ligadas, dúvidas e riscos. Usa itens reais do Produto.', fn: tplFeature, pv: '<rect x="70" y="4" width="60" height="14" rx="3" fill="#7a5cc055"/><rect x="10" y="32" width="45" height="12" rx="3" fill="#4772fa44"/><rect x="77" y="32" width="45" height="12" rx="3" fill="#4772fa44"/><rect x="145" y="32" width="45" height="12" rx="3" fill="#4772fa44"/><path d="M100 18L32 32M100 18v14M100 18l67 14" stroke="#888" fill="none"/>' },
+  { id: 'flow', name: 'Fluxograma de teste', desc: 'Início, passos, decisões e caminhos de erro.', fn: tplFlow, pv: '<ellipse cx="20" cy="27" rx="16" ry="9" fill="#2fa86b44"/><rect x="48" y="18" width="34" height="18" rx="3" fill="#4772fa44"/><path d="M112 12l16 15-16 15-16-15z" fill="#f0a02055"/><rect x="146" y="6" width="40" height="16" rx="3" fill="#4772fa44"/><rect x="146" y="32" width="40" height="16" rx="3" fill="#e5484d44"/><path d="M36 27h12M82 27h14M128 27l18-12M128 27l18 13" stroke="#888" fill="none"/>' },
+  { id: 'retro', name: 'Retrospectiva', desc: 'Foi bem, melhorar e ações, com post-its.', fn: tplRetro, pv: '<rect x="4" y="4" width="60" height="46" rx="3" fill="#2fa86b22"/><rect x="70" y="4" width="60" height="46" rx="3" fill="#e5484d22"/><rect x="136" y="4" width="60" height="46" rx="3" fill="#4772fa22"/><rect x="10" y="12" width="18" height="18" fill="#b7ecb5"/><rect x="76" y="12" width="18" height="18" fill="#ffc4dd"/><rect x="142" y="12" width="18" height="18" fill="#b9d8ff"/><rect x="34" y="12" width="18" height="18" fill="#b7ecb5"/>' },
+  { id: 'disc', name: 'Discovery: ideia → US', desc: 'Problema, hipóteses, ideias e o que virou US.', fn: tplDiscovery, pv: '<rect x="4" y="4" width="44" height="46" rx="3" fill="#8d8f9622"/><rect x="54" y="4" width="44" height="46" rx="3" fill="#7a5cc022"/><rect x="104" y="4" width="44" height="46" rx="3" fill="#f0a02022"/><rect x="154" y="4" width="42" height="46" rx="3" fill="#2fa86b22"/><rect x="10" y="12" width="16" height="16" fill="#ffe58a"/><rect x="60" y="12" width="16" height="16" fill="#d9c8ff"/><rect x="110" y="12" width="16" height="16" fill="#ffd0a1"/><rect x="158" y="12" width="34" height="12" rx="2" fill="#4772fa44"/>' }
+];
+const newBoard = (name, tpl) => {
+  const b = { id: uid('b'), name, nodes: [], edges: [], view: { x: 120, y: 90, z: 0.8 } };
+  if (tpl) { const r = tpl(0, 0); b.nodes = r.nodes; b.edges = r.edges; }
+  return b;
+};
+
+/* ---------------- estado de UI ---------------- */
+let root = null, stage = null, world = null, svg = null, layerF = null, layerN = null, ctxEl = null, miniEl = null, helpEl = null, toolsEl = null, topEl = null;
+let tool = 'select', shapeKind = 'rect', inkColor = INK[0];
+const sel = new Set(); let selEdge = null, editing = null;
+let drag = null; const ptrs = new Map(); let pinch = null, spaceDown = false;
+const V = () => board().view;
+const toWorld = (cx, cy) => { const r = stage.getBoundingClientRect(), v = V(); return { x: (cx - r.left - v.x) / v.z, y: (cy - r.top - v.y) / v.z }; };
+const applyView = () => {
+  const v = V();
+  world.style.transform = 'translate(' + v.x + 'px,' + v.y + 'px) scale(' + v.z + ')';
+  const g = 24 * v.z; stage.style.backgroundSize = g + 'px ' + g + 'px'; stage.style.backgroundPosition = v.x + 'px ' + v.y + 'px';
+  const zl = root.querySelector('.cv-zl'); if (zl) zl.textContent = Math.round(v.z * 100) + '%';
+  placeCtx(); drawMini(); save();
+};
+const zoomAt = (f, cx, cy) => {
+  const v = V(), r = stage.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+  const z = Math.min(3, Math.max(0.15, v.z * f)); const k = z / v.z;
+  v.x = px - (px - v.x) * k; v.y = py - (py - v.y) * k; v.z = z; applyView();
+};
+const bbox = n => n.type === 'draw' ? drawBox(n) : { x: n.x, y: n.y, w: n.w, h: n.h };
+const drawBox = n => { const xs = n.points.map(p => p[0]), ys = n.points.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x || 1, h: Math.max(...ys) - y || 1 }; };
+const fit = () => {
+  const ns = board().nodes; if (!ns.length) { Object.assign(V(), { x: 120, y: 90, z: 1 }); applyView(); return; }
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  ns.forEach(n => { const b = bbox(n); x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y - 30); x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h); });
+  const r = stage.getBoundingClientRect(), pad = 70, z = Math.min(1.4, Math.max(0.15, Math.min((r.width - pad * 2) / (x2 - x1), (r.height - pad * 2) / (y2 - y1))));
+  Object.assign(V(), { z, x: (r.width - (x2 - x1) * z) / 2 - x1 * z, y: (r.height - (y2 - y1) * z) / 2 - y1 * z }); applyView();
+};
+
+/* ---------------- desenho ---------------- */
+const shapeSvg = (n) => {
+  const c = n.color || SHAPE[0], f = 'color-mix(in srgb,' + c + ' 14%,var(--panel))';
+  const s = sv('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+  const a = { fill: f, stroke: c, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' };
+  s.appendChild(n.shape === 'ellipse' ? sv('ellipse', Object.assign({ cx: 50, cy: 50, rx: 49.5, ry: 49.5 }, a)) : n.shape === 'diamond' ? sv('path', Object.assign({ d: 'M50 0.5L99.5 50 50 99.5 0.5 50z' }, a)) : sv('rect', Object.assign({ x: .5, y: .5, width: 99, height: 99, rx: 8 }, a)));
+  s.querySelector('*').style.fill = f;
+  return s;
+};
+const txEl = n => { const t = mk('div', 'tx'); t.textContent = n.text || ''; if (editing === n.id) { t.contentEditable = 'true'; t.spellcheck = true; } return t; };
+const renderTask = (n, el) => {
+  const t = S.get(n.ref);
+  el.classList.add('cv-task');
+  if (!t || t.deleted) { el.appendChild(mk('div', 'tt', 'Item apagado no app')); return; }
+  const k = itemKind(t);
+  el.classList.add(k); if (t.done) el.classList.add('done'); if (t.blocked || (t.block && t.block.on)) el.classList.add('blocked');
+  try { el.style.setProperty('--lc', App.tasks.listColor(t.listId)); } catch (e) { /* ignore */ }
+  el.insertAdjacentHTML('beforeend', icon('link', 'lnk'));
+  el.lastChild.setAttribute('aria-label', 'Ligado ao app');
+  if (k !== 'task') el.appendChild(mk('div', 'kind', k === 'feature' ? 'Feature' : 'US' + (t.code ? ' ' + t.code : '')));
+  const row = mk('div', 'row');
+  if (k !== 'feature') { const ck = mk('button', 'ck' + (t.done ? ' on' : '')); ck.type = 'button'; ck.dataset.ck = n.ref; ck.setAttribute('aria-label', t.done ? 'Desmarcar' : 'Concluir'); row.appendChild(ck); }
+  row.appendChild(mk('div', 'tt', t.title || '(sem título)')); el.appendChild(row);
+  const meta = mk('div', 'meta');
+  if (k === 'us' && P()) { const s = P().stage(t.stage); const c = mk('span', 'cv-chip', s.label); c.style.setProperty('--c', s.color); meta.appendChild(c); }
+  try { const ln = App.tasks.listName(t.listId); if (ln) meta.appendChild(mk('span', '', ln)); } catch (e) { /* ignore */ }
+  const d = dueTxt(t); if (d) meta.appendChild(mk('span', '', '· ' + d));
+  if (k === 'us') { const f = featureOf(t); if (f) meta.appendChild(mk('span', '', '· ' + f.title)); }
+  if (meta.childNodes.length) el.appendChild(meta);
+};
+const renderNode = n => {
+  const el = mk('div', 'cv-n cv-' + n.type); el.dataset.nid = n.id;
+  el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.width = n.w + 'px'; el.style.height = n.h + 'px';
+  if (n.type === 'sticky') { el.style.background = n.color || STICKY[0]; el.appendChild(txEl(n)); }
+  else if (n.type === 'text') { el.style.height = 'auto'; el.style.minHeight = n.h + 'px'; el.appendChild(txEl(n)); }
+  else if (n.type === 'shape') { el.appendChild(shapeSvg(n)); el.appendChild(txEl(n)); }
+  else if (n.type === 'frame') { if (n.tint) { el.classList.add('tinted'); el.style.setProperty('--fc', n.color || '#8d8f96'); } const ft = mk('div', 'ft'); ft.dataset.nid = n.id; ft.dataset.frameTitle = '1'; if (editing === n.id) { ft.contentEditable = 'true'; ft.classList.add('tx'); } ft.textContent = n.text || 'Frame'; el.appendChild(ft); }
+  else if (n.type === 'task') { el.style.height = 'auto'; el.style.minHeight = '60px'; renderTask(n, el); }
+  if (sel.has(n.id)) {
+    el.classList.add('sel');
+    if (sel.size === 1 && !editing) {
+      const rs = mk('div', 'cv-h rs'); rs.dataset.handle = 'rs'; if (n.type === 'frame') rs.style.pointerEvents = 'auto'; el.appendChild(rs);
+      if (n.type !== 'frame') { const cn = mk('div', 'cv-h cn', '+'); cn.dataset.handle = 'cn'; cn.title = 'Arraste para ligar. Solte no vazio para criar um post-it ligado'; el.appendChild(cn); }
+    }
+  }
+  return el;
+};
+const anchor = (b, tx, ty) => {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const s = Math.min(Math.abs((b.w / 2 + 6) / (dx || 1e-9)), Math.abs((b.h / 2 + 6) / (dy || 1e-9)));
+  return { x: cx + dx * s, y: cy + dy * s };
+};
+const edgePath = (a, b) => {
+  const ba = bbox(a), bb = bbox(b);
+  const p1 = anchor(ba, bb.x + bb.w / 2, bb.y + bb.h / 2), p2 = anchor(bb, ba.x + ba.w / 2, ba.y + ba.h / 2);
+  return { d: 'M' + p1.x + ' ' + p1.y + 'L' + p2.x + ' ' + p2.y, mx: (p1.x + p2.x) / 2, my: (p1.y + p2.y) / 2 };
+};
+const drawSvg = () => {
+  svg.textContent = '';
+  const defs = sv('defs'); const m = sv('marker', { id: 'cv-arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
+  m.appendChild(sv('path', { d: 'M0 0L10 5 0 10z', fill: 'var(--ink)', opacity: .75 })); defs.appendChild(m);
+  const m2 = m.cloneNode(true); m2.id = 'cv-arr-s'; m2.firstChild.setAttribute('fill', 'var(--accent)'); m2.firstChild.setAttribute('opacity', 1); defs.appendChild(m2); svg.appendChild(defs);
+  board().nodes.filter(n => n.type === 'draw').forEach(n => {
+    const d = 'M' + n.points.map(p => p[0] + ' ' + p[1]).join('L');
+    const p = sv('path', { d, class: 'ink' + (sel.has(n.id) ? ' sel' : ''), stroke: n.color || INK[0], 'stroke-width': n.size || 3 }); p.dataset.nid = n.id; svg.appendChild(p);
+  });
+  board().edges.forEach(e => {
+    const a = node(e.from), b = node(e.to); if (!a || !b) return;
+    const g = edgePath(a, b), on = selEdge === e.id;
+    const hit = sv('path', { d: g.d, class: 'hit' }); hit.dataset.eid = e.id;
+    svg.appendChild(sv('path', { d: g.d, class: 'edge' + (on ? ' sel' : ''), 'marker-end': on ? 'url(#cv-arr-s)' : 'url(#cv-arr)' }));
+    svg.appendChild(hit);
+    if (e.label) {
+      const w = e.label.length * 7 + 14;
+      svg.appendChild(sv('rect', { x: g.mx - w / 2, y: g.my - 11, width: w, height: 22, rx: 11, class: 'elab-bg' }));
+      const t = sv('text', { x: g.mx, y: g.my + 4, 'text-anchor': 'middle', class: 'elab' }); t.textContent = e.label; svg.appendChild(t);
+    }
+  });
+  if (drag && drag.kind === 'link' && drag.cur) {
+    const a = node(drag.from), b = bbox(a), p1 = anchor(b, drag.cur.x, drag.cur.y);
+    svg.appendChild(sv('path', { d: 'M' + p1.x + ' ' + p1.y + 'L' + drag.cur.x + ' ' + drag.cur.y, class: 'edge sel', 'stroke-dasharray': '6 5', 'marker-end': 'url(#cv-arr-s)' }));
+  }
+  if (drag && drag.kind === 'pen' && drag.pts.length > 1) svg.appendChild(sv('path', { d: 'M' + drag.pts.map(p => p[0] + ' ' + p[1]).join('L'), class: 'ink', stroke: inkColor, 'stroke-width': 3 }));
+};
+const draw = () => {
+  if (!root || !db) return;
+  if (!board()) { if (!root.hidden) ui.navigate('#boards'); return; }
+  layerF.textContent = ''; layerN.textContent = '';
+  board().nodes.forEach(n => { if (n.type === 'draw') return; (n.type === 'frame' ? layerF : layerN).appendChild(renderNode(n)); });
+  layerN.querySelectorAll('.cv-task').forEach(el => { const n = node(el.dataset.nid); if (n && el.offsetHeight) n.h = el.offsetHeight; });
+  drawSvg(); applyView(); renderCtx(); renderTop();
+  if (editing) { const t = root.querySelector('[data-nid="' + editing + '"] [contenteditable=true], [data-nid="' + editing + '"][contenteditable=true]'); if (t) { t.focus(); const r = document.createRange(); r.selectNodeContents(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } }
+};
+const moveDom = () => { board().nodes.forEach(n => { if (n.type === 'draw') return; const el = root.querySelector('.cv-n[data-nid="' + n.id + '"]'); if (el) { el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.width = n.w + 'px'; if (n.type !== 'text' && n.type !== 'task') el.style.height = n.h + 'px'; } }); drawSvg(); placeCtx(); };
+const drawMini = () => {
+  if (!miniEl) return; const ns = board().nodes; miniEl.textContent = ''; if (!ns.length) return;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  ns.forEach(n => { const b = bbox(n); x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.w); y2 = Math.max(y2, b.y + b.h); });
+  const r = stage.getBoundingClientRect(), v = V(), vx = -v.x / v.z, vy = -v.y / v.z, vw = r.width / v.z, vh = r.height / v.z;
+  x1 = Math.min(x1, vx); y1 = Math.min(y1, vy); x2 = Math.max(x2, vx + vw); y2 = Math.max(y2, vy + vh);
+  const pad = 40, s = sv('svg', { viewBox: (x1 - pad) + ' ' + (y1 - pad) + ' ' + (x2 - x1 + pad * 2) + ' ' + (y2 - y1 + pad * 2), preserveAspectRatio: 'xMidYMid meet' });
+  ns.forEach(n => { const b = bbox(n); s.appendChild(sv('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, fill: n.type === 'sticky' ? n.color : n.type === 'frame' ? 'none' : n.type === 'task' ? 'var(--accent)' : n.type === 'draw' ? 'none' : (n.color || '#999'), stroke: n.type === 'frame' || n.type === 'draw' ? 'var(--mute)' : 'none', 'stroke-width': 4, opacity: n.type === 'task' ? .45 : .8 })); });
+  s.appendChild(sv('rect', { x: vx, y: vy, width: vw, height: vh, fill: 'none', stroke: 'var(--accent)', 'stroke-width': Math.max(4, (x2 - x1) / 120), rx: 8 }));
+  miniEl.appendChild(s);
+};
+
+/* ---------------- barra contextual ---------------- */
+const placeCtx = () => {
+  if (!ctxEl || ctxEl.hidden) return;
+  const ids = [...sel]; let b = null;
+  if (ids.length) { ids.forEach(id => { const n = node(id); if (!n) return; const x = bbox(n); b = b ? { x: Math.min(b.x, x.x), y: Math.min(b.y, x.y), r: Math.max(b.r, x.x + x.w) } : { x: x.x, y: x.y, r: x.x + x.w }; }); }
+  else if (selEdge) { const e = board().edges.find(x => x.id === selEdge), a = e && node(e.from), c = e && node(e.to); if (a && c) { const g = edgePath(a, c); b = { x: g.mx, y: g.my, r: g.mx }; } }
+  if (!b) { ctxEl.hidden = true; return; }
+  const v = V(), sx = (b.x + b.r) / 2 * v.z + v.x, sy = b.y * v.z + v.y - (ids.length === 1 && node(ids[0]).type === 'frame' ? 34 : 0);
+  const w = ctxEl.offsetWidth, sw = stage.clientWidth;
+  ctxEl.style.left = Math.max(8, Math.min(sw - w - 8, sx - w / 2)) + 'px'; ctxEl.style.top = Math.max(8, sy - ctxEl.offsetHeight - 14) + 'px';
+};
+const cbtn = (label, fn, title) => { const b = mk('button', 'cv-btn', label); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', e => { e.stopPropagation(); fn(); }); return b; };
+const renderCtx = () => {
+  ctxEl.textContent = ''; ctxEl.hidden = true;
+  if (editing || drag) return;
+  const ns = [...sel].map(node).filter(Boolean);
+  if (!ns.length && selEdge) {
+    const e = board().edges.find(x => x.id === selEdge); if (!e) return;
+    ctxEl.append(cbtn(e.label ? 'Editar rótulo' : 'Rótulo', () => editEdge(e)), cbtn('Inverter', () => { snap(); const t = e.from; e.from = e.to; e.to = t; save(); draw(); }), mk('span', 'sep'), cbtn('Excluir', () => { snap(); board().edges = board().edges.filter(x => x !== e); selEdge = null; save(); draw(); }));
+    ctxEl.hidden = false; placeCtx(); return;
+  }
+  if (!ns.length) return;
+  const one = ns.length === 1 ? ns[0] : null, types = new Set(ns.map(n => n.type));
+  const pal = types.size === 1 && (types.has('sticky') ? STICKY : types.has('shape') || types.has('frame') ? SHAPE : types.has('draw') ? INK : null);
+  if (pal) { pal.forEach(c => { const s = mk('button', 'sw'); s.type = 'button'; s.style.background = c; s.setAttribute('aria-label', 'Cor'); s.setAttribute('aria-pressed', String(ns.every(n => n.color === c))); s.addEventListener('click', ev => { ev.stopPropagation(); snap(); ns.forEach(n => { n.color = c; if (n.type === 'frame') n.tint = true; }); save(); draw(); }); ctxEl.appendChild(s); }); ctxEl.appendChild(mk('span', 'sep')); }
+  if (one && one.type === 'shape') { ['rect', 'ellipse', 'diamond'].forEach(k => { const b = cbtn('', () => { snap(); one.shape = k; save(); draw(); }, k === 'rect' ? 'Retângulo' : k === 'ellipse' ? 'Elipse' : 'Losango'); b.innerHTML = icon(k); b.setAttribute('aria-pressed', String(one.shape === k)); ctxEl.appendChild(b); }); ctxEl.appendChild(mk('span', 'sep')); }
+  if (one && ['sticky', 'text', 'shape', 'frame'].includes(one.type)) ctxEl.appendChild(cbtn('Editar', () => startEdit(one)));
+  if (one && ['sticky', 'text', 'shape'].includes(one.type) && (one.text || '').trim()) ctxEl.appendChild(cbtn('Virar tarefa', () => toTask(one), 'Cria a tarefa na Caixa de entrada e troca o post-it pelo cartão ligado'));
+  if (one && one.type === 'task' && S.get(one.ref)) ctxEl.appendChild(cbtn('Abrir', () => ui.openTask(one.ref)));
+  ctxEl.append(cbtn('Duplicar', duplicate), cbtn('Frente', () => { snap(); const b = board(); ns.forEach(n => { b.nodes.splice(b.nodes.indexOf(n), 1); b.nodes.push(n); }); save(); draw(); }, 'Trazer para frente'), mk('span', 'sep'), cbtn('Excluir', del));
+  ctxEl.hidden = false; requestAnimationFrame(placeCtx);
+};
+const toTask = n => {
+  snap();
+  let t = null; try { t = App.tasks.create({ title: n.text.trim().replace(/\s+/g, ' '), listId: 'inbox' }); } catch (e) { /* ignore */ }
+  if (!t) { ui.toast('Não deu para criar a tarefa'); return; }
+  Object.assign(n, { type: 'task', ref: t.id, w: Math.max(240, n.w), h: 86 }); delete n.text; delete n.color; delete n.shape;
+  save(); draw(); ui.toast('Tarefa criada na Caixa de entrada e ligada ao quadro');
+};
+const duplicate = () => {
+  snap(); const ns = [...sel].map(node).filter(Boolean); sel.clear();
+  ns.forEach(n => { const c = JSON.parse(JSON.stringify(n)); c.id = uid('n'); if (c.points) c.points = c.points.map(p => [p[0] + 30, p[1] + 30]); else { c.x += 30; c.y += 30; } board().nodes.push(c); sel.add(c.id); });
+  save(); draw();
+};
+const del = () => {
+  if (!sel.size && !selEdge) return; snap(); const b = board();
+  b.nodes = b.nodes.filter(n => !sel.has(n.id)); b.edges = b.edges.filter(e => e.id !== selEdge && !sel.has(e.from) && !sel.has(e.to));
+  sel.clear(); selEdge = null; save(); draw();
+};
+const startEdit = n => { editing = n.id; sel.clear(); sel.add(n.id); draw(); };
+const commitEdit = () => {
+  if (!editing) return; const n = node(editing), el = root.querySelector('[contenteditable=true]');
+  if (n && el) { const v = el.innerText.replace(/\n+$/, ''); if (n.type === 'text' && !v.trim()) { board().nodes = board().nodes.filter(x => x !== n); editing = null; save(); draw(); return; } if (v !== (n.text || '')) { snap(); n.text = v; } if (n.type === 'text') { const h = el.parentElement.offsetHeight; if (h) n.h = h; } }
+  editing = null; save(); draw();
+};
+const editEdge = e => {
+  const a = node(e.from), b = node(e.to); if (!a || !b) return;
+  const g = edgePath(a, b), v = V(), inp = mk('input', 'cv-einp'); inp.value = e.label || ''; inp.placeholder = 'Rótulo da seta';
+  inp.style.left = (g.mx * v.z + v.x - 80) + 'px'; inp.style.top = (g.my * v.z + v.y - 16) + 'px'; inp.style.width = '160px';
+  stage.appendChild(inp); ctxEl.hidden = true; inp.focus();
+  const done = ok => { if (!inp.isConnected) return; if (ok && inp.value !== (e.label || '')) { snap(); e.label = inp.value.trim(); save(); } inp.remove(); draw(); };
+  inp.addEventListener('keydown', k => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); k.stopPropagation(); });
+  inp.addEventListener('blur', () => done(true));
+};
+
+/* ---------------- ferramentas ---------------- */
+const TOOLS = [['select', 'Selecionar', 'V'], ['hand', 'Mover o quadro', 'H'], '|', ['sticky', 'Post-it', 'N'], ['text', 'Texto', 'T'], ['shape', 'Formas', 'R'], ['connect', 'Seta', 'L'], ['pen', 'Caneta', 'P'], ['frame', 'Frame', 'F'], '|', ['item', 'Inserir tarefa, US ou feature', 'I'], ['tpl', 'Modelos', '']];
+const setTool = t => {
+  if (t === 'item') { openPicker(); return; } if (t === 'tpl') { openTemplates(); return; }
+  if (t === 'shape') t = shapeKind;
+  tool = t; stage.className = 'cv-stage tool-' + t; renderTools();
+  const H = { select: 'Arraste o vazio para mover · roda do mouse para zoom · duplo clique edita', hand: 'Arraste para mover o quadro', sticky: 'Clique para colar um post-it', text: 'Clique para escrever', rect: 'Clique ou arraste para criar a forma', ellipse: 'Clique ou arraste para criar a forma', diamond: 'Clique ou arraste para criar a forma', connect: 'Arraste de um item até outro', pen: 'Desenhe à mão livre', frame: 'Arraste para criar um frame' };
+  if (helpEl) helpEl.textContent = H[t] || '';
+};
+let flyOpen = false;
+const renderTools = () => {
+  toolsEl.textContent = '';
+  TOOLS.forEach(x => {
+    if (x === '|') { toolsEl.appendChild(mk('hr')); return; }
+    const [id, label, k] = x, b = mk('button', 'cv-t'); b.type = 'button'; b.title = label + (k ? ' (' + k + ')' : ''); b.setAttribute('aria-label', label);
+    const isShape = id === 'shape', on = isShape ? ['rect', 'ellipse', 'diamond'].includes(tool) : tool === id;
+    b.innerHTML = icon(isShape && on ? tool : id) + (k ? '<span class="k">' + k + '</span>' : '');
+    if (id !== 'item' && id !== 'tpl') b.setAttribute('aria-pressed', String(on));
+    b.addEventListener('click', () => { if (isShape) { flyOpen = !flyOpen; setTool('shape'); } else { flyOpen = false; setTool(id); } });
+    if (isShape && flyOpen) {
+      const f = mk('div', 'cv-fly');
+      ['rect', 'ellipse', 'diamond'].forEach(s => { const sb = mk('button', 'cv-t'); sb.type = 'button'; sb.innerHTML = icon(s); sb.setAttribute('aria-pressed', String(tool === s)); sb.setAttribute('aria-label', s); sb.addEventListener('click', ev => { ev.stopPropagation(); shapeKind = s; flyOpen = false; setTool(s); }); f.appendChild(sb); });
+      b.appendChild(f);
+    }
+    if (id === 'pen' && tool === 'pen') {
+      const f = mk('div', 'cv-fly');
+      INK.forEach(c => { const sb = mk('button', 'cv-t'); sb.type = 'button'; sb.innerHTML = '<span style="width:18px;height:18px;border-radius:50%;background:' + c + ';display:block;outline:' + (inkColor === c ? '2px solid var(--accent)' : 'none') + ';outline-offset:2px"></span>'; sb.setAttribute('aria-label', 'Cor da caneta'); sb.addEventListener('click', ev => { ev.stopPropagation(); inkColor = c; renderTools(); }); f.appendChild(sb); });
+      b.appendChild(f);
+    }
+    toolsEl.appendChild(b);
+  });
+};
+const syncUndo = () => { const u = root && root.querySelector('[data-a=undo]'), r = root && root.querySelector('[data-a=redo]'); if (u) u.disabled = !hist.length; if (r) r.disabled = !redo.length; };
+const renderTop = () => { renderConn(); syncUndo(); };
+const buildTop = () => {
+  topEl.innerHTML = '';
+  const back = cbtn('', () => ui.navigate('#boards'), 'Todos os quadros'); back.classList.add('cvx-back'); back.innerHTML = '<svg viewBox="0 0 24 24" class="ic"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="hide-m">Quadros</span>';
+  const top = mk('div', 'cvx-top');
+  const u = cbtn('', undo, 'Desfazer (Ctrl+Z)'); u.innerHTML = icon('undo'); u.dataset.a = 'undo';
+  const r = cbtn('', doRedo, 'Refazer (Ctrl+Y)'); r.innerHTML = icon('redo'); r.dataset.a = 'redo';
+  const z = mk('div', 'cv-zoom');
+  const c = () => { const rr = stage.getBoundingClientRect(); return [rr.left + rr.width / 2, rr.top + rr.height / 2]; };
+  z.append(cbtn('−', () => zoomAt(1 / 1.2, ...c()), 'Diminuir zoom'), mk('span', 'cv-zl'), cbtn('+', () => zoomAt(1.2, ...c()), 'Aumentar zoom'));
+  const f = cbtn('', fit, 'Ajustar à tela (Shift+1)'); f.innerHTML = icon('fit');
+  const tp = cbtn('Modelos', openTemplates); tp.insertAdjacentHTML('afterbegin', icon('tpl')); tp.classList.add('hide-m');
+  topEl.append(back, top, u, r, tp, z, f);
+};
+
+/* ---------------- seletor de itens e modelos ---------------- */
+const closeModal = () => { const m = root.querySelector('.cv-pick'); if (m) m.remove(); };
+const modal = () => { closeModal(); const m = mk('div', 'cv-pick'); m.addEventListener('pointerdown', e => { if (e.target === m) closeModal(); }); m.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); e.stopPropagation(); }); const b = mk('div', 'box'); m.appendChild(b); root.appendChild(m); return b; };
+const centerWorld = () => { const r = stage.getBoundingClientRect(); return toWorld(r.left + r.width / 2, r.top + r.height / 2); };
+const openPicker = () => {
+  const box = modal(), hd = mk('div', 'hd'); hd.appendChild(mk('b', '', 'Inserir item do app'));
+  const inp = mk('input'); inp.placeholder = 'Buscar tarefa, US ou feature'; hd.appendChild(inp);
+  const tabs = mk('div', 'tabs'); let kind = 'all';
+  [['all', 'Tudo'], ['task', 'Tarefas'], ['us', 'US'], ['feature', 'Features']].forEach(([k, l]) => { const b = mk('button', '', l); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-pressed', String(k === kind)); b.addEventListener('click', () => { kind = k; tabs.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k))); list(); }); tabs.appendChild(b); });
+  hd.appendChild(tabs); box.appendChild(hd);
+  const ul = mk('ul'); box.appendChild(ul);
+  const onBoard = new Set(board().nodes.filter(n => n.type === 'task').map(n => n.ref));
+  const list = () => {
+    ul.textContent = ''; const q = inp.value.trim().toLowerCase();
+    const items = liveItems().filter(t => !t.done || kind !== 'all').filter(t => kind === 'all' || itemKind(t) === kind).filter(t => !q || (t.title || '').toLowerCase().includes(q) || (t.code || '').toLowerCase().includes(q)).slice(0, 60);
+    if (!items.length) { ul.appendChild(mk('li', '', 'Nada encontrado')).style.padding = '12px'; return; }
+    items.forEach(t => {
+      const li = mk('li'), b = mk('button'); b.type = 'button';
+      const dot = mk('span', 'dot'); try { dot.style.background = App.tasks.listColor(t.listId); } catch (e) { /* ignore */ }
+      const k = itemKind(t);
+      b.append(dot, mk('span', '', (k === 'us' ? (t.code ? t.code + ' · ' : 'US · ') : k === 'feature' ? 'Feature · ' : '') + (t.title || '(sem título)')));
+      if (onBoard.has(t.id)) b.appendChild(mk('span', 'on', 'no quadro'));
+      let ln = ''; try { ln = App.tasks.listName(t.listId); } catch (e) { /* ignore */ } b.appendChild(mk('span', 'm', ln));
+      b.addEventListener('click', () => { snap(); const c = centerWorld(), n = nn('task', c.x - 125, c.y - 45, 250, k === 'task' ? 80 : 96, { ref: t.id }); board().nodes.push(n); sel.clear(); sel.add(n.id); save(); closeModal(); setTool('select'); draw(); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+  };
+  inp.addEventListener('input', list); list(); inp.focus();
+};
+const openTemplates = fresh => {
+  const box = modal(), hd = mk('div', 'hd'); hd.appendChild(mk('b', '', fresh === true ? 'Começar o quadro com um modelo?' : 'Inserir modelo')); box.appendChild(hd);
+  const g = mk('div', 'cv-tpl');
+  TPLS.forEach(t => { const b = mk('button'); b.type = 'button'; b.innerHTML = '<svg viewBox="0 0 200 54">' + t.pv + '</svg>'; b.append(mk('b', '', t.name), mk('span', '', t.desc)); b.addEventListener('click', () => {
+    snap(); const c = centerWorld(), r = t.fn(Math.round(c.x - 400), Math.round(c.y - 200)); board().nodes.push(...r.nodes); board().edges.push(...r.edges); sel.clear(); save(); closeModal(); draw(); fit(); }); g.appendChild(b); });
+  if (fresh === true) { const b = mk('button'); b.type = 'button'; b.append(mk('b', '', 'Quadro em branco'), mk('span', '', 'Começar do zero.')); b.addEventListener('click', closeModal); g.appendChild(b); }
+  box.appendChild(g);
+};
+
+/* ---------------- ponteiro ---------------- */
+const hitNode = el => { const n = el && el.closest && el.closest('[data-nid]'); return n ? node(n.dataset.nid) : null; };
+const framedIn = f => board().nodes.filter(n => n !== f && n.type !== 'frame' && (() => { const b = bbox(n), cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; })());
+let lastTap = null;
+const onDown = e => {
+  if (e.target.closest('.cv-ctx,.cv-tools,.cv-pick,.cv-einp,.cv-mini')) return;
+  if (editing) { if (e.target.closest('[contenteditable=true]')) return; commitEdit(); }
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1 && e.button === 0 && tool === 'select') { const now = Date.now(); if (lastTap && now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 8) { lastTap = null; ptrs.delete(e.pointerId); onDbl(e); return; } lastTap = { t: now, x: e.clientX, y: e.clientY }; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; drag = null; return; }
+  stage.setPointerCapture(e.pointerId);
+  const w = toWorld(e.clientX, e.clientY), ck = e.target.closest('[data-ck]');
+  if (ck) { e.preventDefault(); try { App.tasks.toggle(ck.dataset.ck); } catch (x) { /* ignore */ } draw(); return; }
+  if (tool === 'hand' || spaceDown || e.button === 1) { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: V().x, vy: V().y }; stage.classList.add('panning'); return; }
+  const handle = e.target.closest('[data-handle]'), n = hitNode(e.target), eid = e.target.closest('[data-eid]');
+  if (tool === 'select') {
+    if (handle && n) { snap(); drag = handle.dataset.handle === 'rs' ? { kind: 'resize', n, w0: n.w, h0: n.h, sx: w.x, sy: w.y } : { kind: 'link', from: n.id, cur: w }; ctxEl.hidden = true; return; }
+    if (n) {
+      if (!sel.has(n.id)) { if (!e.shiftKey) sel.clear(); sel.add(n.id); } else if (e.shiftKey) { sel.delete(n.id); }
+      selEdge = null;
+      const moving = new Set(sel); [...sel].forEach(id => { const x = node(id); if (x && x.type === 'frame') framedIn(x).forEach(c => moving.add(c.id)); });
+      drag = { kind: 'move', sx: w.x, sy: w.y, items: [...moving].map(node).filter(Boolean).map(m => ({ m, x: m.x, y: m.y, pts: m.points && m.points.map(p => p.slice()) })), moved: false };
+      draw(); ctxEl.hidden = true; return;
+    }
+    if (eid) { sel.clear(); selEdge = eid.dataset.eid; draw(); return; }
+    sel.clear(); selEdge = null; draw();
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: V().x, vy: V().y }; stage.classList.add('panning'); return;
+  }
+  if (tool === 'connect') { if (n && n.type !== 'frame') drag = { kind: 'link', from: n.id, cur: w }; return; }
+  if (tool === 'pen') { drag = { kind: 'pen', pts: [[w.x, w.y]] }; return; }
+  if (['rect', 'ellipse', 'diamond', 'frame'].includes(tool)) { drag = { kind: 'create', sx: w.x, sy: w.y, cur: w }; return; }
+  if (tool === 'sticky' || tool === 'text') {
+    snap(); const s = tool === 'sticky' ? nn('sticky', w.x - 90, w.y - 75, 180, 150, { text: '', color: STICKY[board().nodes.filter(x => x.type === 'sticky').length % STICKY.length] }) : nn('text', w.x, w.y - 14, 260, 28, { text: '' });
+    board().nodes.push(s); setTool('select'); startEdit(s); e.preventDefault();
+  }
+};
+const onMove = e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; V().x += mx - pinch.mx; V().y += my - pinch.my; zoomAt(d / pinch.d, mx, my); pinch = { d, mx, my }; return; }
+  if (!drag) return; const w = toWorld(e.clientX, e.clientY);
+  if (drag.kind === 'pan') { V().x = drag.vx + e.clientX - drag.sx; V().y = drag.vy + e.clientY - drag.sy; applyView(); return; }
+  if (drag.kind === 'move') { const dx = w.x - drag.sx, dy = w.y - drag.sy; if (!drag.moved && Math.hypot(dx, dy) * V().z < 3) return; if (!drag.moved) { snap(); drag.moved = true; } drag.items.forEach(i => { if (i.pts) i.m.points = i.pts.map(p => [p[0] + dx, p[1] + dy]); else { i.m.x = Math.round(i.x + dx); i.m.y = Math.round(i.y + dy); } }); moveDom(); return; }
+  if (drag.kind === 'resize') { const n = drag.n; n.w = Math.max(n.type === 'frame' ? 160 : 80, Math.round(drag.w0 + w.x - drag.sx)); n.h = Math.max(n.type === 'text' ? 24 : 50, Math.round(drag.h0 + w.y - drag.sy)); moveDom(); return; }
+  if (drag.kind === 'link') { drag.cur = w; drawSvg(); return; }
+  if (drag.kind === 'pen') { drag.pts.push([Math.round(w.x), Math.round(w.y)]); drawSvg(); return; }
+  if (drag.kind === 'create') { drag.cur = w; let g = svg.querySelector('.cv-ghost'); if (!g) { g = sv('rect', { class: 'cv-ghost', fill: 'none', stroke: 'var(--accent)', 'stroke-dasharray': '6 4', 'stroke-width': 1.5 }); svg.appendChild(g); } g.setAttribute('x', Math.min(drag.sx, w.x)); g.setAttribute('y', Math.min(drag.sy, w.y)); g.setAttribute('width', Math.abs(w.x - drag.sx)); g.setAttribute('height', Math.abs(w.y - drag.sy)); }
+};
+const onUp = e => {
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+  stage.classList.remove('panning'); const d = drag; drag = null; if (!d) return;
+  const w = toWorld(e.clientX, e.clientY);
+  if (d.kind === 'move' || d.kind === 'resize') { save(); draw(); return; }
+  if (d.kind === 'link') {
+    const tgtEl = document.elementFromPoint(e.clientX, e.clientY), t = hitNode(tgtEl);
+    if (t && t.id !== d.from && t.type !== 'frame') { if (!board().edges.some(x => x.from === d.from && x.to === t.id)) { if (tool === 'connect') snap(); board().edges.push({ id: uid('e'), from: d.from, to: t.id, label: '' }); } }
+    else if (!t && tool === 'select') { const a = node(d.from); const s = nn('sticky', w.x - 80, w.y - 65, 160, 130, { text: '', color: a.type === 'sticky' ? a.color : STICKY[0] }); board().nodes.push(s); board().edges.push({ id: uid('e'), from: d.from, to: s.id, label: '' }); save(); startEdit(s); return; }
+    save(); draw(); return;
+  }
+  if (d.kind === 'pen') { if (d.pts.length > 1) { snap(); board().nodes.push({ id: uid('n'), type: 'draw', points: d.pts, color: inkColor, size: 3 }); save(); } drawSvg(); drawMini(); return; }
+  if (d.kind === 'create') {
+    snap(); let x = Math.min(d.sx, w.x), y = Math.min(d.sy, w.y), ww = Math.abs(w.x - d.sx), hh = Math.abs(w.y - d.sy);
+    const isF = tool === 'frame';
+    if (ww < 20 || hh < 20) { ww = isF ? 600 : tool === 'diamond' ? 160 : 170; hh = isF ? 400 : tool === 'diamond' ? 110 : 80; x = d.sx - ww / 2; y = d.sy - hh / 2; }
+    const n = isF ? nn('frame', Math.round(x), Math.round(y), Math.round(ww), Math.round(hh), { text: 'Frame ' + (board().nodes.filter(z => z.type === 'frame').length + 1), color: '#8d8f96' }) : nn('shape', Math.round(x), Math.round(y), Math.round(ww), Math.round(hh), { shape: tool, text: '', color: SHAPE[0] });
+    if (isF) board().nodes.unshift(n); else board().nodes.push(n);
+    save(); setTool('select'); if (isF) { sel.clear(); sel.add(n.id); draw(); } else startEdit(n);
+  }
+};
+const onDbl = e => {
+  const tg = document.elementFromPoint(e.clientX, e.clientY) || e.target;
+  const n = hitNode(tg); const eid = tg.closest && tg.closest('[data-eid]');
+  if (n) { if (n.type === 'task') { if (S.get(n.ref)) ui.openTask(n.ref); return; } if (n.type !== 'draw') startEdit(n); return; }
+  if (eid) { const ed = board().edges.find(x => x.id === eid.dataset.eid); if (ed) editEdge(ed); return; }
+  if (tool === 'select' && !tg.closest('.cv-task')) { const w = toWorld(e.clientX, e.clientY); snap(); const s = nn('sticky', w.x - 90, w.y - 75, 180, 150, { text: '', color: STICKY[0] }); board().nodes.push(s); startEdit(s); }
+};
+const onKey = e => {
+  if (!root || root.hidden) return;
+  const inField = e.target.closest && e.target.closest('input,textarea,select,[contenteditable=true]');
+  if (e.key === ' ' && !inField) { spaceDown = e.type === 'keydown'; stage.classList.toggle('pan', spaceDown); e.preventDefault(); return; }
+  if (e.type !== 'keydown') return;
+  if (inField) { if (editing && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); commitEdit(); } return; }
+  if (document.querySelector('#detail:not([hidden])') && document.activeElement && document.activeElement.closest('#detail')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  let used = true;
+  if (mod && k === 'z') { e.shiftKey ? doRedo() : undo(); }
+  else if (mod && k === 'y') doRedo();
+  else if (mod && k === 'd') duplicate();
+  else if (mod && k === 'a') { board().nodes.forEach(n => sel.add(n.id)); draw(); }
+  else if (mod) used = false;
+  else if (k === 'delete' || k === 'backspace') del();
+  else if (k === 'escape') { sel.clear(); selEdge = null; setTool('select'); draw(); }
+  else if (e.key === '!' || (e.shiftKey && e.code === 'Digit1')) fit();
+  else if (k === 'enter' && sel.size === 1) { const n = node([...sel][0]); if (n && n.type !== 'task' && n.type !== 'draw') startEdit(n); else if (n && n.type === 'task') ui.openTask(n.ref); }
+  else { const map = { v: 'select', h: 'hand', n: 'sticky', t: 'text', r: 'rect', o: 'ellipse', d: 'diamond', l: 'connect', p: 'pen', f: 'frame', i: 'item' }; if (map[k] && !e.altKey) setTool(map[k]); else used = false; }
+  if (used) { e.preventDefault(); e.stopPropagation(); }
+};
+
+
+/* ================= v26: tela Quadros (organizar, pastas e conexões) ================= */
+const KIND_LABEL = { us: 'US', feature: 'Feature', task: 'Tarefa', note: 'Nota' };
+const KIND_COLOR = { us: '#4772fa', feature: '#7a5cc0', task: '#2fa86b', note: '#8d8f96' };
+const linkKind = it => it.kind === 'note' ? 'note' : itemKind(it);
+const linkTitle = it => it.kind === 'note' ? (it.title || 'Nota sem título') : ((it.pt === 'us' && it.code ? it.code + ' · ' : '') + (it.title || '(sem título)'));
+const liveLinks = b => (b.links || []).map(l => ({ l, it: S.get(l.id) })).filter(x => x.it && !x.it.deleted);
+const goLink = it => {
+  const k = linkKind(it);
+  if (k === 'note') ui.navigate(ui.hashFor({ noteId: it.id }));
+  else if (k === 'feature' && P() && P().openFeature) P().openFeature(it.id);
+  else if (k === 'us') ui.navigate(ui.hashFor({ view: 'product', usId: it.id }));
+  else ui.openTask(it.id);
+};
+const linkChip = (it, onRemove, onClick) => {
+  const k = linkKind(it), c = mk('span', 'cvx-chip'); c.style.setProperty('--c', k === 'us' && P() ? P().stage(it.stage).color : KIND_COLOR[k]);
+  const b = mk('button', 'cvx-go'); b.type = 'button'; b.title = KIND_LABEL[k] + ': ' + linkTitle(it);
+  b.append(mk('span', 'k', KIND_LABEL[k]), mk('span', 't', linkTitle(it)));
+  b.addEventListener('click', e => { e.stopPropagation(); (onClick || goLink)(it); });
+  c.appendChild(b);
+  if (onRemove) { const x = mk('button', 'cvx-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Desconectar'); x.addEventListener('click', e => { e.stopPropagation(); onRemove(); }); c.appendChild(x); }
+  return c;
+};
+const normDb = () => {
+  const now = Date.now();
+  db.boards.forEach(b => { b.links = b.links || []; b.createdAt = b.createdAt || now; b.updatedAt = b.updatedAt || b.createdAt; if (b.folderId === undefined) b.folderId = null; });
+};
+const ready = () => { if (!db) load(); normDb(); };
+const folderPath = id => { const out = []; let f = db.folders.find(x => x.id === id); while (f) { out.unshift(f); f = db.folders.find(x => x.id === f.parentId); } return out; };
+const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); if (m < 1) return 'agora'; if (m < 60) return 'há ' + m + ' min'; const h = Math.round(m / 60); if (h < 24) return 'há ' + h + ' h'; const d = Math.round(h / 24); return d === 1 ? 'ontem' : 'há ' + d + ' dias'; };
+const thumb = b => {
+  const ns = b.nodes; const s = sv('svg', { class: 'bx-th', preserveAspectRatio: 'xMidYMid meet' });
+  if (!ns.length) { s.setAttribute('viewBox', '0 0 100 60'); return s; }
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  ns.forEach(n => { const q = bbox(n); x1 = Math.min(x1, q.x); y1 = Math.min(y1, q.y); x2 = Math.max(x2, q.x + q.w); y2 = Math.max(y2, q.y + q.h); });
+  const pad = 40; s.setAttribute('viewBox', (x1 - pad) + ' ' + (y1 - pad) + ' ' + (x2 - x1 + pad * 2) + ' ' + (y2 - y1 + pad * 2));
+  const by = {}; ns.forEach(n => { by[n.id] = n; });
+  ns.filter(n => n.type === 'frame').forEach(n => s.appendChild(sv('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 8, fill: n.tint ? n.color + '22' : 'none', stroke: 'var(--mute)', 'stroke-width': 3, opacity: .6 })));
+  b.edges.forEach(e => { const a = by[e.from], c = by[e.to]; if (!a || !c) return; const p = bbox(a), q = bbox(c); s.appendChild(sv('line', { x1: p.x + p.w / 2, y1: p.y + p.h / 2, x2: q.x + q.w / 2, y2: q.y + q.h / 2, stroke: 'var(--mute)', 'stroke-width': 3, opacity: .55 })); });
+  ns.forEach(n => {
+    if (n.type === 'frame' || n.type === 'text') return;
+    if (n.type === 'draw') { s.appendChild(sv('path', { d: 'M' + n.points.map(p => p.join(' ')).join('L'), fill: 'none', stroke: n.color, 'stroke-width': 4 })); return; }
+    const fill = n.type === 'sticky' ? n.color : n.type === 'task' ? 'var(--panel)' : 'color-mix(in srgb,' + (n.color || '#999') + ' 25%,var(--panel))';
+    s.appendChild(sv(n.type === 'shape' && n.shape === 'ellipse' ? 'ellipse' : 'rect', n.type === 'shape' && n.shape === 'ellipse' ? { cx: n.x + n.w / 2, cy: n.y + n.h / 2, rx: n.w / 2, ry: n.h / 2, fill, stroke: n.color } : { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.type === 'task' ? 10 : 3, fill, stroke: n.type === 'task' ? 'var(--accent)' : n.type === 'shape' ? n.color : 'none', 'stroke-width': 3 }));
+  });
+  return s;
+};
+const openBoard = id => { db.cur = id; try { localStorage.setItem(CKEY, id); } catch (e) { /* ignore */ } hist = []; redo = []; sel.clear(); selEdge = null; save(); ui.navigate('#canvas'); };
+
+/* ---- diálogos (prompt, confirmação, conexões) ---- */
+const dlg = (host, title) => { host.querySelectorAll('.cv-pick').forEach(x => x.remove()); const m = mk('div', 'cv-pick'); m.addEventListener('pointerdown', e => { if (e.target === m) m.remove(); }); m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); e.stopPropagation(); }); const b = mk('div', 'box'), hd = mk('div', 'hd'); hd.appendChild(mk('b', '', title)); b.appendChild(hd); m.appendChild(b); host.appendChild(m); return { m, b, hd, close: () => m.remove() }; };
+const askText = (host, title, value, ok, label) => {
+  const d = dlg(host, title), inp = mk('input'); inp.value = value || ''; inp.maxLength = 80; d.hd.appendChild(inp);
+  const ft = mk('div', 'bx-dft'), c = cbtn('Cancelar', d.close), s = cbtn(label || 'Salvar', () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } d.close(); ok(v); }); s.classList.add('pri');
+  ft.append(c, s); d.b.appendChild(ft); inp.addEventListener('keydown', e => { if (e.key === 'Enter') s.click(); }); inp.focus(); inp.select();
+};
+const confirmDlg = (host, title, text, ok, label) => { const d = dlg(host, title); d.hd.appendChild(mk('p', 'bx-p', text)); const ft = mk('div', 'bx-dft'), s = cbtn(label || 'Excluir', () => { d.close(); ok(); }); s.classList.add('danger'); ft.append(cbtn('Cancelar', d.close), s); d.b.appendChild(ft); s.focus(); };
+const linksDlg = (host, b, onChange) => {
+  const d = dlg(host, 'Conexões de “' + b.name + '”');
+  d.hd.appendChild(mk('p', 'bx-p', 'Ligue este quadro a US, features, tarefas ou notas. O quadro aparece no item, e o item aparece aqui.'));
+  const cur = mk('div', 'cvx-row'); d.hd.appendChild(cur);
+  const inp = mk('input'); inp.placeholder = 'Buscar US, feature, tarefa ou nota'; d.hd.appendChild(inp);
+  const tabs = mk('div', 'tabs'); let kind = 'all';
+  [['all', 'Tudo'], ['us', 'US'], ['feature', 'Features'], ['task', 'Tarefas'], ['note', 'Notas']].forEach(([k, l]) => { const t = mk('button', '', l); t.type = 'button'; t.dataset.k = k; t.setAttribute('aria-pressed', String(k === kind)); t.addEventListener('click', () => { kind = k; tabs.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k))); list(); }); tabs.appendChild(t); });
+  d.hd.appendChild(tabs); const ul = mk('ul'); d.b.appendChild(ul);
+  const has = id => b.links.some(l => l.id === id);
+  const toggle = it => { if (has(it.id)) b.links = b.links.filter(l => l.id !== it.id); else b.links.push({ kind: linkKind(it), id: it.id }); b.updatedAt = Date.now(); save(); paint(); list(); if (onChange) onChange(); };
+  const paint = () => { cur.textContent = ''; const ls = liveLinks(b); if (!ls.length) cur.appendChild(mk('span', 'bx-mute', 'Nenhuma conexão ainda')); ls.forEach(({ it }) => cur.appendChild(linkChip(it, () => toggle(it), () => {}))); };
+  const list = () => {
+    ul.textContent = ''; const q = inp.value.trim().toLowerCase();
+    const pool = liveItems().concat(S.notes ? S.notes().filter(n => !n.deleted) : []);
+    const items = pool.filter(it => kind === 'all' || linkKind(it) === kind).filter(it => !q || linkTitle(it).toLowerCase().includes(q))
+      .sort((a, c) => (has(c.id) - has(a.id)) || (({ feature: 0, us: 1, task: 2, note: 3 })[linkKind(a)] - ({ feature: 0, us: 1, task: 2, note: 3 })[linkKind(c)])).slice(0, 80);
+    if (!items.length) { const li = mk('li', 'bx-mute', 'Nada encontrado'); li.style.padding = '12px'; ul.appendChild(li); return; }
+    items.forEach(it => {
+      const li = mk('li'), bt = mk('button'); bt.type = 'button'; const k = linkKind(it);
+      const dot = mk('span', 'dot'); dot.style.background = k === 'us' && P() ? P().stage(it.stage).color : KIND_COLOR[k];
+      bt.append(dot, mk('span', 'bx-k', KIND_LABEL[k]), mk('span', 'bx-t', linkTitle(it)), mk('span', has(it.id) ? 'on' : 'm', has(it.id) ? 'Conectado ✓' : '+ Conectar'));
+      bt.addEventListener('click', () => toggle(it)); li.appendChild(bt); ul.appendChild(li);
+    });
+  };
+  inp.addEventListener('input', list); paint(); list(); inp.focus();
+};
+
+/* ---- menu de um quadro (usa o menu de contexto do app) ---- */
+const boardMenu = (host, b, x, y, rerender) => {
+  const fold = [{ label: 'Sem pasta', icon: 'inbox', checked: !b.folderId, onClick: () => { b.folderId = null; save(); rerender(); } }].concat(
+    db.folders.filter(f => !f.parentId).flatMap(f => [f].concat(db.folders.filter(c => c.parentId === f.id))).map(f => ({ label: (f.parentId ? '   ↳ ' : '') + f.name, icon: 'folder', color: f.color, checked: b.folderId === f.id, onClick: () => { b.folderId = f.id; save(); rerender(); } })));
+  const items = [
+    { label: 'Abrir', icon: 'board', onClick: () => openBoard(b.id) },
+    { label: 'Conexões…', icon: 'link', onClick: () => linksDlg(host, b, rerender) },
+    { label: 'Renomear', icon: 'edit', onClick: () => askText(host, 'Renomear quadro', b.name, v => { b.name = v; save(); rerender(); }) },
+    { label: b.fav ? 'Remover dos favoritos' : 'Favoritar', icon: 'star', onClick: () => { b.fav = !b.fav; save(); rerender(); } },
+    { label: 'Mover para…', icon: 'folder', submenu: fold },
+    { label: 'Duplicar', icon: 'copy', onClick: () => { const c = JSON.parse(JSON.stringify(b)); c.id = uid('b'); c.name = b.name + ' (cópia)'; c.fav = false; c.links = []; c.createdAt = c.updatedAt = Date.now(); db.boards.push(c); save(); rerender(); ui.toast('Quadro duplicado. As conexões não são copiadas'); } },
+    { label: b.archived ? 'Desarquivar' : 'Arquivar', icon: 'archive', onClick: () => { b.archived = !b.archived; save(); rerender(); ui.toast(b.archived ? 'Quadro arquivado' : 'Quadro de volta'); } },
+    { label: 'Excluir', icon: 'trash', danger: true, onClick: () => confirmDlg(host, 'Excluir quadro', 'Excluir “' + b.name + '” de vez? As tarefas ligadas continuam no app. Se quiser só tirar da frente, use Arquivar.', () => { db.boards = db.boards.filter(z => z !== b); dropBoard(b.id); if (db.cur === b.id) db.cur = (db.boards[0] || {}).id; save(); rerender(); }) }
+  ];
+  try { App.ctx.open(x, y, items, { title: b.name }); } catch (e) { console.error(e); }
+};
+
+/* ---- a tela ---- */
+const BXK = 'mt_boards_ui';
+let bv = { f: 'all', q: '', sort: 'updated', mode: 'grid', conn: 'all', open: {} };
+try { Object.assign(bv, JSON.parse(localStorage.getItem(BXK) || '{}')); } catch (e) { /* ignore */ }
+const bvSave = () => { try { localStorage.setItem(BXK, JSON.stringify(bv)); } catch (e) { /* ignore */ } };
+let bxRoot = null, bxTree = null, bxMain = null, dragB = null;
+const inFolder = (b, f) => { if (f === 'all') return !b.archived; if (f === 'fav') return b.fav && !b.archived; if (f === 'none') return !b.folderId && !b.archived; if (f === 'archived') return !!b.archived; if (f === 'linked') return !b.archived && liveLinks(b).length > 0; const kids = db.folders.filter(x => x.parentId === f).map(x => x.id); return !b.archived && (b.folderId === f || kids.includes(b.folderId)); };
+const bxRender = () => { if (!bxRoot || !db) return; renderTree(); renderMain(); };
+const treeRow = (key, label, iconSvg, count, o) => {
+  o = o || {};
+  const r = mk('div', 'bx-tr' + (bv.f === key ? ' on' : '') + (o.child ? ' child' : '')); r.tabIndex = 0; r.setAttribute('role', 'button'); r.dataset.f = key;
+  if (o.toggle) { const t = mk('button', 'bx-tog', bv.open[key] === false ? '▸' : '▾'); t.type = 'button'; t.setAttribute('aria-label', 'Recolher'); t.addEventListener('click', e => { e.stopPropagation(); bv.open[key] = bv.open[key] === false; bvSave(); renderTree(); }); r.appendChild(t); } else r.appendChild(mk('span', 'bx-tog'));
+  const ic = mk('span', 'bx-ic'); ic.innerHTML = iconSvg; if (o.color) ic.style.color = o.color; r.append(ic, mk('span', 'bx-tn', label), mk('span', 'bx-cnt', count ? String(count) : ''));
+  if (o.menu) { const m = mk('button', 'bx-more', '⋯'); m.type = 'button'; m.setAttribute('aria-label', 'Opções da pasta'); m.addEventListener('click', e => { e.stopPropagation(); const rc = m.getBoundingClientRect(); o.menu(rc.left, rc.bottom + 4); }); r.appendChild(m); }
+  const go = () => { bv.f = key; bvSave(); bxRender(); };
+  r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  if (o.drop !== undefined) {
+    r.addEventListener('dragover', e => { if (dragB) { e.preventDefault(); r.classList.add('drop'); } });
+    r.addEventListener('dragleave', () => r.classList.remove('drop'));
+    r.addEventListener('drop', e => { e.preventDefault(); r.classList.remove('drop'); const b = db.boards.find(x => x.id === dragB); if (b) { b.folderId = o.drop; b.archived = false; save(); ui.toast('Movido para ' + (o.drop ? label : 'Sem pasta')); bxRender(); } });
+  }
+  return r;
+};
+const FOLDER_SVG = '<svg viewBox="0 0 24 24" class="ic"><path d="M3 7.5A2.5 2.5 0 015.5 5H10l2 2h6.5A2.5 2.5 0 0121 9.5v8a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z" fill="currentColor" opacity=".9"/></svg>';
+const SVG = n => '<svg viewBox="0 0 24 24" class="ic">' + ({ all: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/>', star: '<path d="M12 3.8l2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>', none: '<path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 9v9.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V9M10 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', link: ICON.link })[n] + '</svg>';
+const folderMenu = (f, x, y) => {
+  const items = [
+    { label: 'Renomear', icon: 'edit', onClick: () => askText(bxRoot, 'Renomear pasta', f.name, v => { f.name = v; save(); bxRender(); }) },
+    { label: 'Cor', icon: 'palette', row: true, cols: 6, options: SHAPE.map(c => ({ color: c, label: c, active: f.color === c, onClick: () => { f.color = c; save(); bxRender(); } })) },
+  ];
+  if (!f.parentId) items.push({ label: 'Nova subpasta', icon: 'folder', onClick: () => askText(bxRoot, 'Nova subpasta em “' + f.name + '”', '', v => { db.folders.push({ id: uid('f'), name: v, parentId: f.id, color: f.color }); bv.open[f.id] = true; save(); bxRender(); }, 'Criar') });
+  items.push({ label: 'Novo quadro aqui', icon: 'plus', onClick: () => newBoardFlow(f.id) });
+  items.push({ label: 'Excluir pasta', icon: 'trash', danger: true, onClick: () => confirmDlg(bxRoot, 'Excluir pasta', 'Excluir “' + f.name + '”' + (f.parentId ? '' : ' e as subpastas') + '? Os quadros dela vão para “Sem pasta”.', () => { const ids = [f.id].concat(db.folders.filter(c => c.parentId === f.id).map(c => c.id)); db.boards.forEach(b => { if (ids.includes(b.folderId)) b.folderId = null; }); ids.forEach(i => gone.add(i)); db.folders = db.folders.filter(z => !ids.includes(z.id)); if (ids.includes(bv.f)) bv.f = 'all'; save(); bvSave(); bxRender(); }) });
+  try { App.ctx.open(x, y, items, { title: f.name }); } catch (e) { console.error(e); }
+};
+const renderTree = () => {
+  bxTree.textContent = ''; const cnt = k => db.boards.filter(b => inFolder(b, k)).length;
+  bxTree.append(treeRow('all', 'Todos os quadros', SVG('all'), cnt('all')), treeRow('fav', 'Favoritos', SVG('star'), cnt('fav')), treeRow('linked', 'Com conexões', SVG('link'), cnt('linked')), treeRow('none', 'Sem pasta', SVG('none'), cnt('none'), { drop: null }));
+  const h = mk('div', 'bx-th3'); h.appendChild(mk('span', '', 'Pastas')); const add = mk('button', 'bx-add', '+'); add.type = 'button'; add.title = 'Nova pasta'; add.setAttribute('aria-label', 'Nova pasta');
+  add.addEventListener('click', () => askText(bxRoot, 'Nova pasta', '', v => { const f = { id: uid('f'), name: v, parentId: null, color: SHAPE[db.folders.length % SHAPE.length] }; db.folders.push(f); bv.f = f.id; save(); bvSave(); bxRender(); }, 'Criar'));
+  h.appendChild(add); bxTree.appendChild(h);
+  db.folders.filter(f => !f.parentId).forEach(f => {
+    const kids = db.folders.filter(c => c.parentId === f.id);
+    bxTree.appendChild(treeRow(f.id, f.name, FOLDER_SVG, cnt(f.id), { color: f.color, toggle: kids.length > 0, menu: (x, y) => folderMenu(f, x, y), drop: f.id }));
+    if (bv.open[f.id] !== false) kids.forEach(c => bxTree.appendChild(treeRow(c.id, c.name, FOLDER_SVG, cnt(c.id), { color: c.color, child: true, menu: (x, y) => folderMenu(c, x, y), drop: c.id })));
+  });
+  if (!db.folders.length) bxTree.appendChild(mk('p', 'bx-mute bx-pad', 'Crie pastas para organizar seus quadros.'));
+  bxTree.appendChild(mk('div', 'bx-sp'));
+  bxTree.appendChild(treeRow('archived', 'Arquivados', SVG('archive'), cnt('archived')));
+};
+const newBoardFlow = folderId => askText(bxRoot, 'Novo quadro', '', v => { const b = newBoard(v); b.folderId = folderId || null; b.createdAt = b.updatedAt = Date.now(); b.links = []; db.boards.push(b); save(); openBoard(b.id); setTimeout(() => { try { openTemplates(true); } catch (e) { /* ignore */ } }, 250); }, 'Criar');
+const fTitle = () => ({ all: 'Todos os quadros', fav: 'Favoritos', none: 'Sem pasta', archived: 'Arquivados', linked: 'Com conexões' })[bv.f] || (folderPath(bv.f).map(f => f.name).join(' / ') || 'Todos os quadros');
+const renderMain = () => {
+  bxMain.textContent = '';
+  const head = mk('div', 'bx-head'), h2 = mk('h2', '', fTitle()); head.appendChild(h2);
+  const nb = cbtn('+ Novo quadro', () => newBoardFlow(db.folders.some(f => f.id === bv.f) ? bv.f : null)); nb.classList.add('pri'); head.appendChild(nb);
+  bxMain.appendChild(head);
+  const bar = mk('div', 'bx-bar');
+  const q = mk('input', 'bx-q'); q.type = 'search'; q.placeholder = 'Buscar quadro, item conectado…'; q.value = bv.q; q.setAttribute('aria-label', 'Buscar quadros');
+  q.addEventListener('input', () => { bv.q = q.value; bvSave(); renderList(); });
+  const conn = mk('select', 'cv-sel'); conn.setAttribute('aria-label', 'Filtrar por conexão');
+  [['all', 'Qualquer conexão'], ['us', 'Ligados a US'], ['feature', 'Ligados a feature'], ['task', 'Ligados a tarefa'], ['note', 'Ligados a nota'], ['none', 'Sem conexão']].forEach(([v, l]) => { const o = mk('option', '', l); o.value = v; o.selected = bv.conn === v; conn.appendChild(o); });
+  conn.addEventListener('change', () => { bv.conn = conn.value; bvSave(); renderList(); });
+  const so = mk('select', 'cv-sel'); so.setAttribute('aria-label', 'Ordenar');
+  [['updated', 'Editados recentemente'], ['name', 'Nome (A–Z)'], ['created', 'Criados recentemente']].forEach(([v, l]) => { const o = mk('option', '', l); o.value = v; o.selected = bv.sort === v; so.appendChild(o); });
+  so.addEventListener('change', () => { bv.sort = so.value; bvSave(); renderList(); });
+  const seg = mk('div', 'bx-seg'); [['grid', 'Grade'], ['list', 'Lista']].forEach(([v, l]) => { const b = mk('button', '', l); b.type = 'button'; b.setAttribute('aria-pressed', String(bv.mode === v)); b.addEventListener('click', () => { bv.mode = v; bvSave(); renderMain(); }); seg.appendChild(b); });
+  bar.append(q, conn, so, seg); bxMain.appendChild(bar);
+  const fsel = db.folders.find(f => f.id === bv.f);
+  if (fsel && !fsel.parentId) { const kids = db.folders.filter(c => c.parentId === fsel.id); if (kids.length) { const fr = mk('div', 'bx-folders'); kids.forEach(c => { const t = mk('button', 'bx-ftile'); t.type = 'button'; t.innerHTML = FOLDER_SVG; t.firstChild.style.color = c.color; t.append(mk('span', '', c.name), mk('span', 'bx-mute', db.boards.filter(b => b.folderId === c.id && !b.archived).length + ' quadros')); t.addEventListener('click', () => { bv.f = c.id; bvSave(); bxRender(); }); fr.appendChild(t); }); bxMain.appendChild(fr); } }
+  const listEl = mk('div', bv.mode === 'grid' ? 'bx-grid' : 'bx-list'); listEl.id = 'bx-items'; bxMain.appendChild(listEl);
+  renderList();
+};
+const renderList = () => {
+  const el = bxMain.querySelector('#bx-items'); if (!el) return; el.textContent = '';
+  const q = bv.q.trim().toLowerCase();
+  let bs = db.boards.filter(b => inFolder(b, bv.f)).filter(b => { const ls = liveLinks(b); if (bv.conn === 'none') return !ls.length; if (bv.conn !== 'all') return ls.some(x => linkKind(x.it) === bv.conn); return true; })
+    .filter(b => !q || b.name.toLowerCase().includes(q) || liveLinks(b).some(x => linkTitle(x.it).toLowerCase().includes(q)));
+  bs.sort((a, b) => bv.sort === 'name' ? a.name.localeCompare(b.name, 'pt') : bv.sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
+  if (bv.f !== 'fav' && bv.sort === 'updated') bs.sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
+  if (!bs.length) { const e = mk('div', 'bx-empty'); e.append(mk('b', '', q || bv.conn !== 'all' ? 'Nenhum quadro encontrado' : 'Nenhum quadro aqui'), mk('span', '', bv.f === 'archived' ? 'Quadros arquivados aparecem aqui.' : 'Crie um quadro ou arraste um para esta pasta.')); el.appendChild(e); return; }
+  if (bv.mode === 'list') { const hr = mk('div', 'bx-lr bx-lh'); ['Quadro', 'Pasta', 'Conexões', 'Editado', ''].forEach(t => hr.appendChild(mk('span', '', t))); el.appendChild(hr); }
+  bs.forEach(b => {
+    const card = mk('div', bv.mode === 'grid' ? 'bx-card' : 'bx-lr'); card.tabIndex = 0; card.draggable = true; card.setAttribute('role', 'link'); card.setAttribute('aria-label', 'Abrir quadro ' + b.name);
+    card.addEventListener('click', () => openBoard(b.id)); card.addEventListener('keydown', e => { if (e.key === 'Enter') openBoard(b.id); });
+    card.addEventListener('dragstart', e => { dragB = b.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', b.id); } catch (x) { /* ignore */ } card.classList.add('dragging'); });
+    card.addEventListener('dragend', () => { dragB = null; card.classList.remove('dragging'); });
+    card.addEventListener('contextmenu', e => { e.preventDefault(); boardMenu(bxRoot, b, e.clientX, e.clientY, bxRender); });
+    const fp = folderPath(b.folderId), fname = fp.length ? fp.map(f => f.name).join(' / ') : 'Sem pasta';
+    const more = mk('button', 'bx-more', '⋯'); more.type = 'button'; more.setAttribute('aria-label', 'Opções do quadro'); more.addEventListener('click', e => { e.stopPropagation(); const r = more.getBoundingClientRect(); boardMenu(bxRoot, b, r.left, r.bottom + 4, bxRender); });
+    const chips = mk('div', 'cvx-row'); const ls = liveLinks(b);
+    ls.slice(0, bv.mode === 'grid' ? 2 : 3).forEach(({ it }) => chips.appendChild(linkChip(it)));
+    if (ls.length > (bv.mode === 'grid' ? 2 : 3)) chips.appendChild(mk('span', 'bx-mute', '+' + (ls.length - (bv.mode === 'grid' ? 2 : 3))));
+    const cb = cbtn(ls.length ? 'Editar' : '+ Conectar', () => linksDlg(bxRoot, b, bxRender), 'Conectar a US, feature, tarefa ou nota'); cb.classList.add('bx-conn'); chips.appendChild(cb);
+    const nm = mk('div', 'bx-nm'); if (b.fav) { const p = mk('span', 'bx-pin'); p.innerHTML = SVG('star'); p.title = 'Favorito'; nm.appendChild(p); } nm.appendChild(mk('span', '', b.name));
+    const tasks = b.nodes.filter(n => n.type === 'task').length;
+    if (bv.mode === 'grid') {
+      const th = mk('div', 'bx-thw'); th.appendChild(thumb(b));
+      const fd = mk('span', 'bx-fd'); const dot = mk('i'); dot.style.background = fp.length ? fp[fp.length - 1].color : 'var(--mute)'; fd.append(dot, mk('span', '', fname));
+      const info = mk('div', 'bx-info'); const top = mk('div', 'bx-top'); top.append(nm, more);
+      info.append(top, mk('div', 'bx-meta', 'Editado ' + ago(b.updatedAt) + ' · ' + b.nodes.length + ' itens' + (tasks ? ' · ' + tasks + ' tarefas' : '')), fd, chips);
+      card.append(th, info);
+    } else {
+      const fd = mk('span', 'bx-fd'); const dot = mk('i'); dot.style.background = fp.length ? fp[fp.length - 1].color : 'var(--mute)'; fd.append(dot, mk('span', '', fname));
+      card.append(nm, fd, chips, mk('span', 'bx-mute', ago(b.updatedAt)), more);
+    }
+    el.appendChild(card);
+  });
+};
+App.ui.registerView('boards', {
+  mount(el) { bxRoot = el; const w = mk('div', 'bx-wrap'); bxTree = mk('nav', 'bx-tree'); bxTree.setAttribute('aria-label', 'Pastas de quadros'); bxMain = mk('div', 'bx-main'); w.append(bxTree, bxMain); el.appendChild(w); },
+  render() { ready(); if (!bxRoot.querySelector('.cv-pick') && !(document.activeElement && document.activeElement.classList.contains('bx-q'))) bxRender(); },
+  title() { return 'Quadros'; }
+});
+
+/* ---- conexões no topo do quadro ---- */
+const renderConn = () => {
+  const c = topEl && topEl.querySelector('.cvx-top'); if (!c) return; c.textContent = '';
+  const fp = folderPath(board().folderId), cr = mk('span', 'cvx-crumb', fp.length ? fp.map(f => f.name).join(' / ') + ' / ' : '');
+  const nm = mk('button', 'cvx-name', board().name); nm.type = 'button'; nm.title = 'Renomear';
+  nm.addEventListener('click', () => askText(root, 'Renomear quadro', board().name, v => { board().name = v; save(); renderTop(); }));
+  const ch = mk('div', 'cvx-row'); liveLinks(board()).forEach(({ it }) => ch.appendChild(linkChip(it)));
+  const cb = cbtn('', () => linksDlg(root, board(), () => renderTop()), 'Conexões do quadro'); const nl = liveLinks(board()).length; cb.innerHTML = icon('link') + '<span>' + (nl ? 'Conexões · ' + nl : 'Conectar') + '</span>';
+  ch.appendChild(cb); c.append(cr, nm, ch);
+};
+
+/* ---- reverso: quadros no painel da tarefa/US/feature e na nota ---- */
+const boardsOf = id => db ? db.boards.filter(b => !b.archived && (b.links || []).some(l => l.id === id)) : [];
+const newBoardFor = it => {
+  const k = linkKind(it), b = newBoard(k === 'note' ? 'Quadro: ' + (it.title || 'nota') : linkTitle(it));
+  b.links = [{ kind: k, id: it.id }]; b.createdAt = b.updatedAt = Date.now();
+  if (k === 'note') b.nodes.push(nn('sticky', 0, 0, 240, 200, { text: (it.title || '') + (it.body ? '\n\n' + String(it.body).slice(0, 200) : ''), color: STICKY[0] }));
+  else {
+    const c = nn('task', 0, 0, 260, 96, { ref: it.id }); b.nodes.push(c);
+    const kids = liveItems().filter(t => k === 'feature' ? (t.pt === 'us' && (t.featId === it.id || t.parentId === it.id)) : t.parentId === it.id).slice(0, 8);
+    const gap = 290; kids.forEach((t, i) => { const n = nn('task', (i - (kids.length - 1) / 2) * gap - 125, 200, 250, 90, { ref: t.id }); b.nodes.push(n); b.edges.push(ee(c, n)); });
+    if (k === 'us') { b.nodes.push(nn('frame', -420, 380, 400, 300, { text: 'Cenários de teste', color: '#2fa86b', tint: true }), nn('frame', 30, 380, 400, 300, { text: 'Dúvidas / Aguardando', color: '#f0a020', tint: true })); }
+  }
+  db.boards.push(b); save(); openBoard(b.id);
+};
+const linkExisting = (host, it) => {
+  const d = dlg(host, 'Conectar quadro existente'); const ul = mk('ul'); d.b.appendChild(ul);
+  db.boards.filter(b => !b.archived).forEach(b => { const li = mk('li'), bt = mk('button'); bt.type = 'button'; const on = b.links.some(l => l.id === it.id); bt.append(mk('span', 'bx-t', b.name), mk('span', on ? 'on' : 'm', on ? 'Conectado ✓' : '+ Conectar')); bt.addEventListener('click', () => { if (on) b.links = b.links.filter(l => l.id !== it.id); else b.links.push({ kind: linkKind(it), id: it.id }); save(); d.close(); ui.render(); }); li.appendChild(bt); ul.appendChild(li); });
+};
+const refBlock = (it, host) => {
+  const blk = mk('div', 'cvx-blk'); const hd = mk('div', 'cvx-bh'); hd.appendChild(mk('b', '', 'Quadros'));
+  const bs = boardsOf(it.id); hd.appendChild(mk('span', 'bx-mute', bs.length ? String(bs.length) : ''));
+  blk.appendChild(hd);
+  const row = mk('div', 'cvx-row');
+  bs.forEach(b => { const c = mk('button', 'cvx-bd'); c.type = 'button'; c.innerHTML = SVG('all'); c.appendChild(mk('span', '', b.name)); c.addEventListener('click', () => openBoard(b.id)); row.appendChild(c); });
+  const nw = cbtn('+ Novo quadro', () => newBoardFor(it)), ex = cbtn('Conectar existente', () => linkExisting(host, it));
+  row.append(nw, ex); blk.appendChild(row); return blk;
+};
+ui.onRender(() => {
+  try {
+    if (!db) { load(); if (!db) return; }
+    const d = document.getElementById('detail');
+    if (d && !d.hidden && ui.selectedTaskId) {
+      const it = S.get(ui.selectedTaskId), pane = d.querySelector('.dt > :nth-child(2)') || d.querySelector('.dt') || d;
+      const old = d.querySelector('.cvx-blk'); const sig = it ? it.id + '|' + boardsOf(it.id).map(b => b.id + b.name).join() : '';
+      if (old && old.dataset.sig === sig && pane.contains(old)) return;
+      if (old) old.remove();
+      if (it && it.kind !== 'note' && pane) { const blk = refBlock(it, document.body.querySelector('#view-' + ui.route.view) || root); blk.dataset.sig = sig; pane.appendChild(blk); }
+    }
+    if (ui.route.noteId) {
+      const cr = document.querySelector('#view-list .np-crumbs'); const it = S.get(ui.route.noteId);
+      if (cr && it) { const old = cr.parentElement.querySelector('.cvx-np'); const sig = it.id + '|' + boardsOf(it.id).map(b => b.id).join(); if (old && old.dataset.sig === sig) return; if (old) old.remove(); const blk = refBlock(it, document.getElementById('view-list')); blk.classList.add('cvx-np'); blk.dataset.sig = sig; cr.insertAdjacentElement('afterend', blk); }
+    }
+  } catch (e) { console.error('quadros ref', e); }
+});
+
+/* ---------------- montagem ---------------- */
+App.ui.registerView('canvas', {
+  mount(el) {
+    root = el;
+    topEl = mk('div', 'cv-top'); stage = mk('div', 'cv-stage'); world = mk('div', 'cv-world');
+    layerF = mk('div'); svg = sv('svg', { class: 'cv-svg' }); layerN = mk('div');
+    world.append(layerF, svg, layerN); stage.appendChild(world);
+    toolsEl = mk('div', 'cv-tools'); toolsEl.setAttribute('role', 'toolbar'); toolsEl.setAttribute('aria-label', 'Ferramentas do quadro');
+    ctxEl = mk('div', 'cv-ctx'); ctxEl.hidden = true;
+    miniEl = mk('div', 'cv-mini'); miniEl.title = 'Mapa do quadro (clique para ir)';
+    helpEl = mk('div', 'cv-help');
+    stage.append(toolsEl, ctxEl, miniEl, helpEl); el.append(topEl, stage);
+    buildTop(); setTool('select');
+    stage.addEventListener('pointerdown', onDown); stage.addEventListener('pointermove', onMove); stage.addEventListener('pointerup', onUp); stage.addEventListener('pointercancel', onUp);
+    stage.addEventListener('wheel', e => { if (e.target.closest('.cv-pick')) return; e.preventDefault(); if (e.ctrlKey || !e.shiftKey) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); else { V().x -= e.deltaY; applyView(); } }, { passive: false });
+    miniEl.addEventListener('pointerdown', e => {
+      e.stopPropagation(); const s = miniEl.querySelector('svg'); if (!s) return; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(s.getScreenCTM().inverse());
+      const r = stage.getBoundingClientRect(), v = V(); v.x = r.width / 2 - p.x * v.z; v.y = r.height / 2 - p.y * v.z; applyView();
+    });
+    window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
+    stage.addEventListener('focusout', e => { if (editing && e.target.closest && e.target.closest('[contenteditable=true]') && !stage.contains(e.relatedTarget)) commitEdit(); });
+    window.addEventListener('resize', () => { if (root && !root.hidden) { placeCtx(); drawMini(); } });
+    S.onChange(() => {
+      if (saveT || drag || editing) return;
+      if (external()) { load(); normDb(); if (bxRoot && !bxRoot.hidden && !bxRoot.querySelector('.cv-pick')) bxRender(); }
+      if (root && !root.hidden && !root.querySelector('.cv-pick')) draw();
+    });
+    let first = true;
+    this._first = () => { if (first) { first = false; ready(); if (ui.isMobile()) setTimeout(fit, 60); } };
+  },
+  render() { if (this._first) this._first(); if (!drag && !editing && !root.querySelector('.cv-pick')) draw(); },
+  title() { return 'Quadro'; }
+});
 }</script>
 
 <script>if (window.App) App.boot();</script>
