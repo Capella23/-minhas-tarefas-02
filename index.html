@@ -382,6 +382,10 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
 <style>
 /* v15 P-02: faixas de sincronização logo abaixo do cabeçalho (.sync-row.rej = erro do servidor, .warn = servidor devolveu menos, .info = pendências) */
 .sync-strip:empty{display:none}
+/* v23: contagem de cobranças do dia na aba Aguardando (celular) */
+.tabbar .tab-cnt{position:absolute;top:6px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700}
+.tabbar .tab-cnt[hidden]{display:none}
+.tabbar a{position:relative}
 .sync-row{display:flex;align-items:center;gap:10px;padding:8px 24px;font-size:14px;border-bottom:1px solid var(--line);color:var(--ink);background:var(--accent-soft)}
 .sync-row .sync-ic{display:flex;flex:none;color:var(--accent)}
 .sync-row .sync-txt{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -399,6 +403,14 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
   .sync-row .sync-txt{flex:1 1 190px}
   .sync-row .sync-act{flex:0 0 auto;margin-left:auto}
 }
+/* v23b: menu do Produto no painel lateral (no lugar das listas, enquanto a rota é Produto) e seta de voltar do celular */
+#side-prod{display:none;flex:1;min-height:0;overflow:auto;padding:4px 8px 12px}
+#side.in-product #side-body{display:none}
+#side.in-product #side-prod{display:block}
+#side.collapsed #side-prod{display:none}
+.sb-item.sb-sub{min-height:36px;font-weight:500;color:var(--mute)}
+#btn-prod-back{display:none;flex:none;margin-left:-8px}
+@media (max-width:759px){#btn-prod-back.on{display:inline-flex}}
 /* v13 3A: barra lateral recolhível (desktop >= 760px). Estado: #app.side-collapsed e #side.collapsed (localStorage mt-side-collapsed). */
 #btn-side-collapse{display:none}
 .side-rail{display:none}
@@ -439,6 +451,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     </div>
     <nav id="side-rail" class="side-rail" aria-label="Listas (barra recolhida)"></nav>
     <div id="side-body"></div>
+    <nav id="side-prod" aria-label="Menu do Produto"></nav>
     <div class="side-foot">
       <div id="side-account" class="side-account" hidden>
         <span id="side-email" class="side-email"></span>
@@ -453,6 +466,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
   <main id="main" class="main">
     <header id="topbar" class="topbar">
       <button id="btn-menu" class="btn icon ghost" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="side"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <button id="btn-prod-back" class="btn icon ghost" type="button" aria-label="Voltar para o início do Produto" title="Início do Produto"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
       <h1 id="view-title"></h1>
       <button id="btn-bell" class="btn icon ghost" type="button" aria-label="Avisos e alertas" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="bell-badge" hidden></span></button>
       <div id="topbar-actions"></div>
@@ -477,9 +491,9 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
   <nav id="tabbar" class="tabbar" aria-label="Navegação">
     <a href="#today" data-nav="list"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Tarefas</span></a>
     <a href="#calendar" data-nav="calendar"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendário</span></a>
-    <a href="#focus" data-nav="pomodoro"><svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg><span>Foco</span></a>
-    <a href="#kanban" data-nav="kanban"><svg class="ic" aria-hidden="true"><use href="#i-kanban"/></svg><span>Kanban</span></a>
-    <button type="button" class="tab-more" data-more data-nav-group="product waiting planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
+    <a href="#product-home" data-nav="product"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>Produto</span></a>
+    <a href="#waiting" data-nav="waiting"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Aguardando</span><b class="tab-cnt" hidden></b></a>
+    <button type="button" class="tab-more" data-more data-nav-group="pomodoro kanban planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
   </nav>
   <nav id="rail" class="rail" aria-label="Navegação principal">
     <a href="#today" data-nav="list" title="Tarefas" aria-label="Tarefas"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></a>
@@ -1128,6 +1142,9 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     },
     rejected: () => rejected.slice(),
     conflicts: () => conflicts.slice(),
+    /** v23: traz de volta a versão substituída (vira uma edição nova e vai para todos os aparelhos) ou só tira da lista */
+    restoreConflict(id, at) { const c = conflicts.find(x => x.id === id && x.at === at); if (!c) return null; conflicts = conflicts.filter(x => x !== c); saveConflicts(); const it = S.put(clone(c.item)); notifyStatus(); return it; },
+    dismissConflict(id, at) { conflicts = conflicts.filter(x => !(x.id === id && x.at === at)); saveConflicts(); notifyStatus(); },
     /** items not yet safely on the server (queued + refused) */
     unsent: () => outbox.size + rejected.length,
     dismissRejected() { rejDismissed = true; notifyStatus(); },
@@ -3500,8 +3517,9 @@ App.parseQuickAdd = function (text, ctx) {
   const $ = id => document.getElementById(id);
   const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting'];
   const VIEW_TITLES = { product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
-  const MORE = [{ view: 'product', label: 'Produto', icon: 'layers', hash: '#product' },
-    { view: 'waiting', label: 'Aguardando', icon: 'chat', hash: '#waiting' },
+  // v23: no celular, Produto e Aguardando são abas; Foco e Kanban ficam aqui (Mais)
+  const MORE = [{ view: 'pomodoro', label: 'Foco', icon: 'timer', hash: '#focus' },
+    { view: 'kanban', label: 'Kanban', icon: 'kanban', hash: '#kanban' },
     { view: 'planner', label: 'Planejador', icon: 'planner', hash: '#planner' },
     { view: 'countdown', label: 'Contagem regressiva', icon: 'hourglass', hash: '#countdown' },
     { view: 'stats', label: 'Estatísticas', icon: 'chart', hash: '#stats' },
@@ -3523,7 +3541,7 @@ App.parseQuickAdd = function (text, ctx) {
   /* ---- routing ---- */
   const hashFor = r => {
     if (r.view === 'kanban') return r.listId ? '#kanban-' + (r.listId === 'inbox' ? 'inbox' : r.listId.replace(/_/g, '-')) : '#kanban';
-    if (r.view === 'product') return r.usId ? '#us-' + r.usId.replace(/_/g, '-') : '#product' + (r.tab && r.tab !== 'backlog' ? '-' + r.tab : '');
+    if (r.view === 'product') return r.usId ? '#us-' + r.usId.replace(/_/g, '-') : r.featId ? '#feat-' + r.featId.replace(/_/g, '-') : '#product' + (r.tab && r.tab !== 'backlog' ? '-' + r.tab : '');
     if (r.view === 'waiting') return '#waiting';
     if (r.view === 'countdown') return '#countdown';
     if (r.view === 'stats') return '#stats';
@@ -3545,7 +3563,9 @@ App.parseQuickAdd = function (text, ctx) {
     try { h = decodeURIComponent(h); } catch (e) { /* keep raw */ }
     if (App.SMART.some(s => s.id === h)) return { view: 'list', smart: h };
     if (h === 'product') return { view: 'product', tab: 'backlog' };
-    if (/^product-(prio|time|pis)$/.test(h)) return { view: 'product', tab: h.slice(8) };
+    if (/^product-(prio|time|pis|refine|home)$/.test(h)) return { view: 'product', tab: h.slice(8) };
+    if (h === 'product-week') return { view: 'product', tab: 'backlog' }; // v23b: o Status saiu; link antigo cai no Backlog
+    if (/^feat-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'feature', featId: h.slice(5).replace(/^t-/, 't_') };
     if (/^us-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'backlog', usId: h.slice(3).replace(/^t-/, 't_') };
     if (h === 'waiting') return { view: 'waiting' };
     if (h === 'calendar') return { view: 'calendar' };
@@ -3568,6 +3588,7 @@ App.parseQuickAdd = function (text, ctx) {
     if (App.store.mode === 'loading') return false;
     if (r.view === 'kanban') return !!r.listId && r.listId !== 'inbox' && (!App.store.get(r.listId) || App.store.get(r.listId).kind !== 'list');
     if (r.usId) { const u = App.store.get(r.usId); if (!u || u.deleted || u.pt !== 'us') return true; }
+    if (r.featId) { const f = App.store.get(r.featId); if (!f || f.deleted || f.pt !== 'feature') return true; }
     if (r.listId && !App.store.get(r.listId)) return true;
     if (r.filterId) { const f = App.store.get(r.filterId); return !f || f.kind !== 'filter'; }
     if (r.noteId) { const n = App.store.get(r.noteId); return !n || n.kind !== 'note' || !!n.deleted; }
@@ -3577,7 +3598,7 @@ App.parseQuickAdd = function (text, ctx) {
     const r = parseRoute(location.hash);
     if (staleRoute(r)) {
       if (r.view === 'kanban') { r.listId = 'inbox'; kbSet('inbox'); try { history.replaceState(null, '', '#kanban-inbox'); } catch (e) { /* ignore */ } }
-      else if (r.view === 'product') { delete r.usId; try { history.replaceState(null, '', '#product'); } catch (e) { /* ignore */ } }
+      else if (r.view === 'product') { delete r.usId; delete r.featId; r.tab = 'backlog'; try { history.replaceState(null, '', '#product'); } catch (e) { /* ignore */ } }
       else { r.smart = 'today'; delete r.listId; delete r.noteId; delete r.filterId; r.unknown = true; }
     }
     if (r.unknown) {
@@ -3625,6 +3646,9 @@ App.parseQuickAdd = function (text, ctx) {
       a.classList.toggle('active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    // v23: cobranças do dia na aba Aguardando (celular), como o sino
+    const wc = document.querySelector('.tab-cnt'), wn = App.waiting ? App.waiting.dueCount() : 0;
+    if (wc) { wc.hidden = !wn; wc.textContent = wn > 99 ? '99+' : String(wn || ''); wc.setAttribute('aria-label', wn + ' cobranças para hoje'); }
   };
   /* v15 (P-06): with nothing selected the detail column and its divider are hidden on desktop and the list takes the full width (capped to a reading width, see .list-solo);
      the column opens only when a task or note is selected */
@@ -3645,7 +3669,7 @@ App.parseQuickAdd = function (text, ctx) {
   const doRender = () => {
     scheduled = false;
     if (!booted) return;
-    if ((ui.route.listId || ui.route.noteId || ui.route.filterId || ui.route.usId) && staleRoute(ui.route)) { applyRoute(); return; } // store finished loading
+    if ((ui.route.listId || ui.route.noteId || ui.route.filterId || ui.route.usId || ui.route.featId) && staleRoute(ui.route)) { applyRoute(); return; } // store finished loading
     if (ui.route.tag !== undefined) ui.route = parseRoute(location.hash); // tag slug may resolve once data loads
     const name = ui.route.view, view = views[name];
     if (lastView !== name) { parkActions(lastView); restoreActions(name); lastView = name; }
@@ -3835,6 +3859,8 @@ App.parseQuickAdd = function (text, ctx) {
     if (I.showRejected) want.push({ key: 'rej', cls: 'rej', text: I.rejected.length === 1 ? '1 alteração não pôde ser salva (erro do servidor)' : I.rejected.length + ' alterações não puderam ser salvas (erro do servidor)',
       acts: [['Tentar de novo', () => App.store.retryRejected()], ['Copiar', () => copySyncError()]], close: () => App.store.dismissRejected() });
     if (I.brake) want.push({ key: 'brake', cls: 'warn', text: 'O servidor devolveu menos itens que este aparelho. Nada foi apagado.', acts: [['Entendi', () => App.store.ackBrake()]] });
+    const nc = App.store.conflicts ? App.store.conflicts().length : 0; // v23: versões substituídas por outro aparelho
+    if (nc) want.push({ key: 'conf', cls: 'info', text: nc === 1 ? '1 alteração sua foi substituída por outro aparelho' : nc + ' alterações suas foram substituídas por outro aparelho', acts: [['Ver', () => App.conflictsUI && App.conflictsUI.open()]] });
     if (I.showPending) want.push({ key: 'pend', cls: 'info', text: I.pending === 1 ? '1 alteração não foi enviada' : I.pending + ' alterações não foram enviadas', acts: [['Tentar de novo', () => { App.store.flushNow(); }]] });
     const sig = JSON.stringify(want.map(w => [w.key, w.text]));
     if (host.dataset.sig === sig) return; // unchanged: do not rebuild (keeps focus)
@@ -4027,31 +4053,44 @@ App.pasteList = {
       if (!title) return;
       while (stack.length && stack[stack.length - 1] >= ind) stack.pop();
       const level = Math.min(stack.length, 9); stack.push(ind);
-      out.push({ title, level });
+      out.push(Object.assign({ level }, App.pasteList.kindOf(title)));
     });
     return out;
+  },
+  /** v23: tipo da linha: "Dúvida: ..." -> doubt; "Cobrar Fiscal: ..." ou "... @Fiscal" -> wait; resto -> task. Devolve {title, kind, who} */
+  kindOf(s) {
+    let m = /^d[uú]vidas?\s*[:\-–]\s*(.+)$/i.exec(s); if (m) return { title: m[1].trim(), kind: 'doubt', who: '' };
+    m = /^(?:cobrar|cobran[cç]a|aguardar|aguardando)\s+(?:d[eoa]\s+)?@?([^:]{1,40}?)\s*:\s*(.+)$/i.exec(s); if (m) return { title: m[2].trim(), kind: 'wait', who: m[1].replace(/[_-]/g, ' ').trim() };
+    m = /(^|\s)@([\p{L}\d_-]{2,40})(?=\s|$|[.,;])/u.exec(s); if (m) { const t = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); if (t) return { title: t, kind: 'wait', who: m[2].replace(/[_-]/g, ' ') }; }
+    return { title: s, kind: 'task', who: '' };
   },
   /** marca dup:true no que já existe aberto/concluído na lista (só itens de nível 0; os filhos seguem o pai) */
   plan(text, o) {
     o = o || {};
     const have = new Set(S.tasks().filter(t => live(t) && t.listId === (o.listId || 'inbox')).map(t => fold(t.title)));
     let skip = false;
-    return App.pasteList.parse(text).map(r => {
+    return App.pasteList.parse(text).map((r, i) => {
+      r = Object.assign({}, r, (o.kinds && o.kinds[i]) || {}); // o.kinds[i] = {kind, who}: escolha feita na prévia
       const lv = o.nest === false ? 0 : r.level;
       if (lv === 0) skip = !!o.skipDup && have.has(fold(r.title));
-      if (lv === 0 && o.skipDup) { const d = skip; have.add(fold(r.title)); return { title: r.title, level: lv, dup: d }; }
-      return { title: r.title, level: lv, dup: skip };
+      if (lv === 0 && o.skipDup) { const d = skip; have.add(fold(r.title)); return Object.assign(r, { level: lv, dup: d && r.kind !== 'doubt' }); }
+      return Object.assign(r, { level: lv, dup: skip });
     });
   },
   create(text, o) {
     o = o || {};
-    const made = [], par = [], base = Date.now();
+    const made = [], par = [], base = Date.now(); made.doubts = 0;
     App.pasteList.plan(text, o).forEach((r, i) => {
       if (r.dup) return;
+      if (r.kind === 'doubt' && o.usId) { // vira dúvida da US escolhida
+        const u = S.get(o.usId); if (P.isUS(u)) { P.setContent(u.id, { doubts: P.content(u).doubts.concat([{ id: U.id('i'), t: r.title, done: false, answer: '' }]) }); made.doubts++; }
+        return;
+      }
       const p = r.level ? par[r.level - 1] : null;
       const t = T.create({ title: r.title, listId: o.listId || 'inbox', sectionId: o.sectionId || null, parentId: p || null, order: base + i });
       if (!t) return;
       par[r.level] = t.id; par.length = r.level + 1; made.push(t.id);
+      if (r.kind === 'wait' && r.who) W.set(t.id, r.who, { fuzzy: true });
     });
     return made;
   }
@@ -4075,7 +4114,7 @@ const CHECKS = [
   { id: 'criterios', label: 'Descrição escrita (regras e critérios)', auto: u => u.us.criteria.length > 0 || !!String(u.t.notes || '').trim() },
   { id: 'feature', label: 'Ligada a uma feature', auto: u => !!P.featureOf(u.t) },
   { id: 'data', label: 'Data de refinamento', auto: u => !!u.t.refineAt },
-  { id: 'duvidas', label: 'Dúvidas respondidas', auto: u => u.us.doubts.every(d => d.done) },
+  { id: 'duvidas', label: 'Dúvidas respondidas', auto: u => u.us.doubts.every(d => d.done), manual: u => !u.us.doubts.length, label0: 'Sem dúvidas em aberto' },
   { id: 'validada', label: 'Regra validada com a área', auto: null }
 ];
 const FIB = [1, 2, 3, 5, 8, 13, 20];
@@ -4179,7 +4218,7 @@ const P = App.product = {
   /** [{id,label,ok,auto}] da lista "Pronta para refinar?" (não trava nada) */
   ready(t) {
     const c = P.cfg(), u = { t, us: P.content(t) }, chk = t.chk || {};
-    return CHECKS.filter(x => c.checks.includes(x.id)).map(x => ({ id: x.id, label: x.label, auto: !!x.auto, ok: x.auto ? !!x.auto(u) : !!chk[x.id] }))
+    return CHECKS.filter(x => c.checks.includes(x.id)).map(x => { const man = !x.auto || !!(x.manual && x.manual(u)); return { id: x.id, label: man && x.label0 ? x.label0 : x.label, auto: !man, ok: man ? !!chk[x.id] : !!x.auto(u) }; })
       .concat((c.extraChecks || []).map(x => ({ id: x.id, label: x.label, auto: false, ok: !!chk[x.id] })));
   },
   setCheck(id, key, on) { const t = S.get(id); return t ? S.patch(id, { chk: Object.assign({}, t.chk || {}, { [key]: !!on }) }) : null; },
@@ -4421,6 +4460,39 @@ const P = App.product = {
       if (sec.name !== want.slice(0, 80) && sec.name === u.usSecName) { L.renameSection(lid, sec.id, want); const ns = L.sections(lid).find(x => x.id === sec.id); if (ns) S.patch(u.id, { usSecName: ns.name }); }
     });
   },
+
+  /* ---- v23: parada, agenda, refinamento e status da semana ---- */
+  isStale(t) { const s = P.stageOf(t); return !t.done && s !== 'pronta' && s !== 'implantado' && P.daysIn(t) > P.cfg().stale; },
+  openDoubts: t => P.content(t).doubts.filter(d => !d.done && String(d.t || '').trim()),
+  /** cobranças abertas da US: nela mesma ou nas tarefas logo abaixo */
+  waitsOf: t => W.list().filter(x => x.id === t.id || x.parentId === t.id),
+  /** datas do Produto em [from, to]: [{date, kind:'refine'|'deploy'|'ready'|'feature'|'mark'|'period', id, title, label, color, done}] (sem feriados). refine/deploy: id da US; ready/feature: id da feature; mark/period: id do marco */
+  agenda(from, to) {
+    const out = [], inW = d => isDay(d) && d >= from && d <= to, put = (date, kind, id, title, label, color, done) => out.push({ date, kind, id, title, label, color, done: !!done });
+    P.stories().forEach(u => {
+      const n = (u.code ? u.code + ' ' : '') + (u.title || 'Sem título');
+      if (inW(u.refineAt)) put(u.refineAt, 'refine', u.id, n, 'Refinar', STAGES[IDX.refinamento].color, !P.isUp(u) || P.stageOf(u) === 'pronta');
+      const d = P.deployOf(u); if (d && inW(d.date)) put(d.date, 'deploy', u.id, n, 'Implantar', STAGES[IDX.implantado].color, d.real);
+    });
+    P.features().forEach(f => {
+      const us = P.storiesOf(f.id), up = us.some(P.isUp), open = us.some(u => !u.done);
+      if (inW(f.readyBy)) put(f.readyBy, 'ready', f.id, f.title, 'Prazo: US prontas', P.featureColor(f), us.length && !up);
+      if (inW(f.deployBy)) put(f.deployBy, 'feature', f.id, f.title, 'Prazo: implantar', P.featureColor(f), us.length && !open);
+    });
+    P.marks().forEach(m => {
+      if (m.type === 'marco' && inW(m.s)) put(m.s, 'mark', m.id, m.title, 'Marco', m.color, false);
+      else if (m.type === 'periodo') for (let d = max(m.s, from); d <= min(m.e, to); d = U.addDays(d, 1)) put(d, 'period', m.id, m.title, 'Período', m.color, false);
+    });
+    return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  },
+  /** refinamento: {dates:[datas de hoje em diante], late:[US em upstream com data vencida], noDate:[US em escrita/refinamento sem data]} */
+  refineInfo(lid) {
+    const today = U.todayStr(), us = P.stories(lid).filter(u => P.isUp(u) && P.stageOf(u) !== 'pronta');
+    return { dates: Array.from(new Set(us.map(u => u.refineAt).filter(d => isDay(d) && d >= today))).sort(), late: us.filter(u => isDay(u.refineAt) && u.refineAt < today).sort((a, b) => (a.refineAt < b.refineAt ? -1 : 1)), noDate: us.filter(u => !isDay(u.refineAt) && ['escrita', 'refinamento'].includes(P.stageOf(u))) };
+  },
+  refineOn: (date, lid) => P.stories(lid).filter(u => u.refineAt === date && P.isUp(u)),
+  /** próximo dia de refinamento do time depois de `d` (Configurações: refineDow) */
+  nextRefine(d) { const dow = P.cfg().refineDow; let x = U.addDays(isDay(d) && d > U.todayStr() ? d : U.todayStr(), 1); while (U.parseDate(x).getDay() !== dow) x = U.addDays(x, 1); return x; },
 
   /* ---- telas (preenchido pelos arquivos 86..89): tabs[id] = {label, order, mount(el), render(el, route)} ---- */
   tabs: {},
@@ -4830,13 +4902,23 @@ App.detailExtras = App.detailExtras || []; App.paletteActions = App.paletteActio
 .rem-note{color:var(--ink);font-size:13px;font-weight:500}
 .banner.task{border-left-color:var(--accent)}.banner.task .b-ic{color:var(--accent)}
 .rem-item.task .r-ic{color:var(--accent)}
+.chase-strip{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);color:var(--ink);font-size:14px}
+.chase-strip[hidden]{display:none}
+.chase-strip .cs-ic{color:#f0a020;display:flex;flex:none}
+.chase-strip .cs-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chase-strip .btn{min-height:32px;padding:0 10px;font-size:14px}
+.banner-more{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:8px;padding:0 2px}
+.banner-more[hidden]{display:none}
+.banner-more button{min-height:32px;padding:0 8px;background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;border-radius:6px}
 .rem-menu{position:fixed;z-index:70;min-width:170px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .rem-menu button{display:block;width:100%;min-height:40px;padding:0 12px;text-align:left;background:none;border:0;border-radius:8px;color:var(--ink);cursor:pointer;font-size:15px}
 .rem-menu button:hover{background:var(--hover)}
 @media (max-width:759px){
   .banners{padding:0 14px}
   .banner{flex-wrap:wrap}
-  .banner .b-act{width:100%;justify-content:flex-end}
+  .banner .b-txt{flex:1 1 0}
+  .banner .b-act{width:100%;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+  .chase-strip{padding-left:10px}
   .rem-panel{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto;max-height:82vh;border-radius:16px 16px 0 0;
     padding-bottom:env(safe-area-inset-bottom);animation:sheet-in .22s ease-out}
 }
@@ -4845,7 +4927,7 @@ App.detailExtras = App.detailExtras || []; App.paletteActions = App.paletteActio
 /* Reminders engine: pending check, bell panel, banners, beep, service worker + Web Push. Never writes to the store except on user actions. */
 const App = window.App = window.App || {};
 const U = App.util, $ = id => document.getElementById(id);
-const NOTIFIED_KEY = 'mt_notified_v1', MAX_BANNERS = 3;
+const NOTIFIED_KEY = 'mt_notified_v1', MAX_BANNERS = 2; // v23: no máximo 2 faixas; o resto fica "mais N no sino"
 const T0 = Date.now();
 
 /* ---- small helpers ---- */
@@ -5108,7 +5190,7 @@ const addBanner = o => {
   act.append(ok, sn, x);
   el.append(ic, txt, act);
   pushHint(el);
-  host.appendChild(el);
+  host.insertBefore(el, moreEl); // antes da linha "mais N no sino"
   banners.set(key, el);
   while (banners.size > MAX_BANNERS) dropBanner(banners.keys().next().value);
 };
@@ -5135,12 +5217,53 @@ const addTaskBanner = r => {
   const ok = btn('Dispensar', 'ghost', () => { dropBanner(key); doDismiss(r); });
   const x = btn('', 'ghost icon', () => dropBanner(key));
   x.classList.add('icon'); x.setAttribute('aria-label', 'Fechar aviso'); x.innerHTML = U.icon('close');
-  if (r.chase) { ic.innerHTML = U.icon('hourglass'); act.append(...chaseBtns(r, () => dropBanner(key)), ok, x); } else act.append(open, ok, x);
+  act.append(open, ok, x); // v23: cobranças não viram faixa (ver chase-strip)
   el.append(ic, txt, act);
   pushHint(el);
-  host.appendChild(el);
+  host.insertBefore(el, moreEl); // antes da linha "mais N no sino"
   banners.set(key, el);
   while (banners.size > MAX_BANNERS) dropBanner(banners.keys().next().value);
+};
+
+/* ---- v23: cobranças em uma faixa fina (não em banner) e "mais N no sino" ---- */
+const CHASE_CLOSED_KEY = 'mt_chase_closed_v1';
+let chaseClosed = null, chaseEl = null, moreEl = null, chaseCount = 0;
+const loadChaseClosed = () => {
+  if (chaseClosed) return chaseClosed;
+  let arr = [];
+  try { arr = JSON.parse(ls.get(CHASE_CLOSED_KEY)) || []; } catch (e) { arr = []; }
+  chaseClosed = new Set(Array.isArray(arr) ? arr : []);
+  return chaseClosed;
+};
+const saveChaseClosed = () => ls.set(CHASE_CLOSED_KEY, JSON.stringify(Array.from(loadChaseClosed()).slice(-300)));
+/** a faixa some em Hoje, Aguardando e Foco (e fica por baixo do sino) */
+const chaseHidden = () => { const r = App.ui && App.ui.route ? App.ui.route : {}; return r.smart === 'today' || r.view === 'waiting' || r.view === 'pomodoro'; };
+const paintChase = (list) => {
+  if (!chaseEl) return;
+  const open = list.filter(r => !loadChaseClosed().has(trKey(r)));
+  chaseCount = list.length;
+  chaseEl.hidden = !open.length || chaseHidden();
+  if (chaseEl.hidden) return;
+  const n = list.length;
+  chaseEl.querySelector('.cs-txt').textContent = n + (n === 1 ? ' cobrança para hoje' : ' cobranças para hoje');
+};
+const buildChase = host => {
+  chaseEl = h('div', 'chase-strip'); chaseEl.hidden = true; chaseEl.setAttribute('role', 'status');
+  const ic = h('span', 'cs-ic'); ic.innerHTML = U.icon('hourglass');
+  const go = btn('Ver', 'ghost', () => { App.ui.navigate('#waiting'); });
+  const x = btn('', 'ghost icon', () => { loadChaseClosed(); lastChase.forEach(r => chaseClosed.add(trKey(r))); saveChaseClosed(); paintChase(lastChase); });
+  x.classList.add('icon'); x.setAttribute('aria-label', 'Fechar aviso de cobranças'); x.innerHTML = U.icon('close');
+  chaseEl.append(ic, h('span', 'cs-txt'), go, x);
+  host.prepend(chaseEl);
+  moreEl = h('div', 'banner-more'); moreEl.hidden = true;
+  moreEl.append(h('span', 'bm-txt'), (() => { const b = h('button', null, 'Ver no sino'); b.type = 'button'; b.addEventListener('click', () => { if (!panel) openPanel(); }); return b; })());
+  host.appendChild(moreEl);
+};
+let lastChase = [];
+const paintMore = extra => {
+  if (!moreEl) return;
+  moreEl.hidden = !(extra > 0);
+  if (extra > 0) moreEl.querySelector('.bm-txt').textContent = 'mais ' + extra + ' no sino';
 };
 
 /* ---- bell + panel ---- */
@@ -5311,9 +5434,14 @@ const check = () => {
   const freshT = tp.filter(r => { const k = 'tr:' + trKey(r); if (seen.has(k)) return false; seen.add(k); return true; });
   if (freshT.length) {
     saveNotified();
-    freshT.slice(-MAX_BANNERS).forEach(addTaskBanner);
+    freshT.filter(r => !r.chase).slice(-MAX_BANNERS).forEach(addTaskBanner); // v23: cobrança só na faixa; o som continua
     beep();
   }
+  // v23: cobranças na faixa fina; com as faixas cheias, o resto diz "mais N no sino"
+  if (!chaseEl && $('banners')) buildChase($('banners'));
+  lastChase = tp.filter(r => r.chase);
+  paintChase(lastChase);
+  paintMore(banners.size >= MAX_BANNERS ? pend.length + tp.length - lastChase.length - banners.size : 0);
   if (panel) renderPanel(false);
 };
 
@@ -5331,6 +5459,7 @@ App.reminders = { check, openPanel, closePanel, permBlock, pushActive, activateP
   setInterval(check, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   setTimeout(() => { check(); }, 0);
+  window.addEventListener('hashchange', () => { setTimeout(() => { if (chaseEl) paintChase(lastChase); }, 0); }); // depois do applyRoute // a faixa some em Hoje, Aguardando e Foco
   registerSW();
   if (App.auth && App.auth.onChange) App.auth.onChange(st => { if (st === 'in') { syncedUid = null; readPush().then(syncSubscription); } });
 }
@@ -5462,7 +5591,7 @@ const taskItems = (id, panel) => {
   ].concat(T.parentOf(t) ? [{ label: 'Desvincular', icon: 'chevron-left', onClick() { if (ui.unlinkTask) ui.unlinkTask(id); else T.unlink(id); } }] : [],
     (t.subtasks || []).length ? [{ label: 'Converter itens de verificação em subtarefas', icon: 'list', onClick() { if (ui.convertChecklist) ui.convertChecklist(id); else T.convertChecklist(id); } }] : [],
     secItems, [
-    t.pt ? { label: t.pt === 'us' ? 'Abrir no Produto' : 'Abrir feature no Produto', icon: 'layers', onClick() { ui.navigate(t.pt === 'us' ? ui.hashFor({ view: 'product', usId: id }) : '#product'); if (t.pt === 'feature' && App.product.openFeature) App.product.openFeature(id); } }
+    t.pt ? { label: t.pt === 'us' ? 'Abrir no Produto' : 'Abrir feature no Produto', icon: 'layers', onClick() { if (t.pt === 'feature' && App.product.openFeature) App.product.openFeature(id); else ui.navigate(t.pt === 'us' ? ui.hashFor({ view: 'product', usId: id }) : '#product'); } }
       : { label: 'Transformar em', icon: 'layers', submenu: [{ label: 'US (user story)', icon: 'file-text', onClick() { App.product.convert(id, 'us'); ui.toast('Agora é uma US do Produto'); } }, { label: 'Feature', icon: 'layers', onClick() { App.product.convert(id, 'feature'); ui.toast('Agora é uma feature do Produto'); } }] }, // v21
     { label: t.waiting ? 'Editar aguardando…' : 'Aguardando alguém…', icon: 'hourglass', onClick() { if (App.waitingUI) App.waitingUI.edit(id); } },
     { label: 'Salvar como modelo…', icon: 'copy', onClick() { if (App.templates) App.templates.openSave('task', id); } },
@@ -8162,7 +8291,11 @@ const VIEW_TARGETS = [
   { label: 'Próximos 7 dias', icon: 'week', route: { smart: 'next7' }, key: 'u' },
   { label: 'Todas', icon: 'all', route: { smart: 'all' } },
   { label: 'Calendário', icon: 'calendar', route: { view: 'calendar' }, key: 'c' },
-  { label: 'Produto', icon: 'layers', route: { view: 'product' } },
+  { label: 'Produto: Backlog', icon: 'layers', route: { view: 'product', tab: 'backlog' } },
+  { label: 'Produto: Refinamento', icon: 'layers', route: { view: 'product', tab: 'refine' } },
+  { label: 'Produto: Priorização', icon: 'layers', route: { view: 'product', tab: 'prio' } },
+  { label: 'Produto: Linha do tempo', icon: 'timeline', route: { view: 'product', tab: 'time' } },
+  { label: 'Produto: PIs', icon: 'calendar', route: { view: 'product', tab: 'pis' } },
   { label: 'Aguardando', icon: 'chat', route: { view: 'waiting' } },
   { label: 'Planejador', icon: 'planner', route: { view: 'planner' }, key: 'p' },
   { label: 'Kanban', icon: 'kanban', route: { view: 'kanban' } },
@@ -8183,6 +8316,7 @@ function goItems() {
     if (x.deleted) return;
     if (x.kind === 'list') items.push({ group: 'go', label: x.name, icon: 'list', run: () => App.ui.navigate(App.ui.hashFor({ listId: x.id })) });
     else if (x.kind === 'filter') items.push({ group: 'go', label: x.name, icon: 'filter', run: () => App.ui.navigate(App.ui.hashFor({ filterId: x.id })) });
+    else if (x.kind === 'task' && x.pt === 'feature') items.push({ group: 'go', label: 'Feature: ' + (x.title || 'Sem título'), icon: 'layers', run: () => App.product.openFeature(x.id) }); // v23b
   });
   return items;
 }
@@ -8200,15 +8334,35 @@ function actionItems() {
   return items;
 }
 
+/* v23: onde a busca achou o texto: {label, text} com um trecho ao redor. Cobre dúvida e resposta, comentário/evento da US, problema, resultado e fora do escopo, quem aguarda e descrição. Usado pela busca da lista (30-tasks) e pela paleta */
+App.searchHit = (t, q) => {
+  const f = normTxt(q).replace(/^#/, ''); if (!t || !f) return null;
+  const foldMap = s => { let F = '', M = []; for (let k = 0; k < s.length; k++) { const p = s[k].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); for (const ch of p) { F += ch; M.push(k); } } return { F, M }; };
+  const snip = v => {
+    const x = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); if (!x) return null;
+    const { F, M } = foldMap(x), i = F.indexOf(f); if (i < 0) return null;
+    const a = Math.max(0, M[i] - 24), b = Math.min(x.length, M[i + f.length - 1] + 1 + 40);
+    return (a ? '…' : '') + x.slice(a, b).trim() + (b < x.length ? '…' : '');
+  };
+  const u = t.us || {}, cands = [];
+  (Array.isArray(u.doubts) ? u.doubts : []).forEach(d => cands.push(['Dúvida', d.t], ['Resposta', d.answer]));
+  (Array.isArray(t.events) ? t.events : []).forEach(e => cands.push([e.type === 'evento' ? 'Evento' : 'Comentário', e.text]));
+  cands.push(['Problema', t.problem], ['Resultado', t.outcome], ['Fora do escopo', t.scopeOut], ['Fora do escopo', u.out], ['Descrição', t.notes]);
+  if (t.waiting) cands.push(['Aguardando', App.waiting ? App.waiting.name(t) : t.waiting.whoName]);
+  for (const [label, v] of cands) { const text = snip(v); if (text) return { label, text }; }
+  return null;
+};
 function taskItems(q) {
   if (!q) return [];
   const out = [];
   App.store.all().forEach(t => {
-    if (t.kind !== 'task' || t.deleted || !normTxt(t.title).includes(q)) return;
+    if (t.kind !== 'task' || t.deleted) return;
+    const hit = normTxt(t.title).includes(q) ? null : App.searchHit(t, q);
+    if (!normTxt(t.title).includes(q) && !hit) return;
     const l = t.listId && t.listId !== 'inbox' ? App.store.get(t.listId) : null;
     const listName = l && l.kind === 'list' ? l.name : 'Caixa de entrada';
     const due = t.due ? App.util.dueLabel(t.due, t.time) : '';
-    out.push({ group: 'task', label: t.title || 'Sem título', sub: [listName, due].filter(Boolean).join(' · '), icon: t.done ? 'check' : 'dot', run: () => App.ui.openTask(t.id) });
+    out.push({ group: 'task', label: t.title || 'Sem título', sub: [listName, due, hit ? hit.label + ': ' + hit.text : ''].filter(Boolean).join(' · '), icon: t.done ? 'check' : 'dot', run: () => App.ui.openTask(t.id) });
   });
   return out.sort((a, b) => startsWithQ(q)(b) - startsWithQ(q)(a)).slice(0, 8);
 }
@@ -8568,6 +8722,7 @@ input.qa-in{flex:1;min-width:0}
 .trow.ind{padding-left:calc(var(--d,0)*20px)}
 .trow.hasnote{flex-wrap:wrap}
 .trow.hasnote .tmain{flex:1 1 calc(100% - 64px);min-width:0}
+.m-hit{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
 .tbadge{flex:0 1 auto;display:inline-flex;align-items:center;gap:4px;max-width:calc(100% - 52px);min-height:32px;margin:-4px 0 8px 40px;padding:0 10px;
   border:0;border-radius:999px;background:var(--hover);color:var(--mute);font-size:13px;font-weight:600}
 .tbadge .ic{flex:none;width:14px;height:14px}
@@ -9834,20 +9989,43 @@ function startSbDrag(root, row, x, y, pointerId) {
   update();
 }
 
+/** v23b: peças da barra lateral que o menu do Produto reaproveita (mesma linha, mesmo grupo recolhível, mesmo ícone da barra recolhida) */
+const sbLink = (hash, icon, name, count, active, extraCls) => {
+  const el = h('a', 'sb-item' + (active ? ' active' : '') + (extraCls || ''), [icon, h('span', 'nm', name), count > 0 ? h('span', 'sb-cnt', count) : null], { href: hash });
+  if (active) el.setAttribute('aria-current', 'page');
+  el.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault(); ui.navigate(hash);
+  });
+  return el;
+};
+const sbHead = (label, exp, onToggle, addLabel, onAdd) => {
+  const tg = h('button', 'sb-toggle', [ico('chevron-down'), label], { type: 'button', 'aria-expanded': String(exp) });
+  tg.addEventListener('click', onToggle);
+  const kids = [tg];
+  if (onAdd) {
+    const add = h('button', 'sb-addbtn', ico('plus'), { type: 'button', 'aria-label': addLabel, title: addLabel });
+    add.addEventListener('click', onAdd);
+    kids.push(add);
+  }
+  return h('div', 'sb-head', kids);
+};
+const sbRailItem = (hash, icon, name, count, active) => {
+  const el = h('a', 'side-rail-item' + (active ? ' active' : ''), icon, { href: hash, 'aria-label': name, title: count > 0 ? name + ' · ' + count : name });
+  if (active) el.setAttribute('aria-current', 'page');
+  el.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault(); ui.navigate(hash);
+  });
+  return el;
+};
+ui.sbLink = sbLink; ui.sbHead = sbHead; ui.sbRailItem = sbRailItem;
 /** v13 3A: the collapsed bar (#side-rail): one icon per smart list, per list (folders flattened), per filter, plus tags; hidden by CSS while expanded */
 function railRender(c, lists, filters, fcnt, tags, cur) {
   const rail = document.getElementById('side-rail');
   if (!rail) return;
   rail.textContent = '';
-  const item = (hash, icon, name, count) => {
-    const el = h('a', 'side-rail-item' + (hash === cur ? ' active' : ''), icon, { href: hash, 'aria-label': name, title: count > 0 ? name + ' · ' + count : name });
-    if (hash === cur) el.setAttribute('aria-current', 'page');
-    el.addEventListener('click', e => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-      e.preventDefault(); ui.navigate(hash);
-    });
-    return el;
-  };
+  const item = (hash, icon, name, count) => sbRailItem(hash, icon, name, count, hash === cur);
   const sep = () => h('div', 'side-rail-sep', null, { role: 'separator' });
   App.SMART.forEach(sm => rail.append(item(ui.hashFor({ smart: sm.id }), ico(sm.icon), sm.name, c[sm.id] || 0)));
   const ordered = [];
@@ -9863,8 +10041,23 @@ function railRender(c, lists, filters, fcnt, tags, cur) {
     rail.append(tb);
   }
 }
+let sbInProd = false, sbRestore = null, sbProdRestore = null;
+const sbScroll = { lists: 0, prod: 0 };
+/** v23b: dentro do Produto, o painel mostra o menu do Produto (#side-prod) no lugar das listas; cada um guarda a própria rolagem */
+function sbSwitch(root, inProd) {
+  const prod = document.getElementById('side-prod'), side = sideEl(), brand = side && side.querySelector('.brand');
+  if (inProd === sbInProd) return;
+  if (inProd) sbScroll.lists = root.scrollTop; else if (prod) sbScroll.prod = prod.scrollTop;
+  sbInProd = inProd;
+  if (side) side.classList.toggle('in-product', inProd);
+  if (brand) brand.textContent = inProd ? 'Produto' : 'Minhas Tarefas';
+  if (inProd) sbProdRestore = sbScroll.prod; else { sbForce = true; sbRestore = sbScroll.lists; }
+}
 function sidebarRender(root) {
   if (sbDrag) return; // never rebuild the rows under a drag in progress
+  const P_ = App.product, prodEl = document.getElementById('side-prod'), inProd = !!(prodEl && P_ && P_.sideRender && ui.route.view === 'product');
+  sbSwitch(root, inProd);
+  if (inProd) { P_.sideRender(prodEl); if (sbProdRestore != null) { prodEl.scrollTop = sbProdRestore; sbProdRestore = null; } return; }
   bindSidebar(root);
   const a = document.activeElement;
   if (!sbForce && root.firstChild && a && root.contains(a) && a.classList.contains('sb-input')) return; // don't kill inline input
@@ -9883,30 +10076,11 @@ function sidebarRender(root) {
   const sig = JSON.stringify([nWait, c, lists.map(l => [l.id, l.name, l.color, l.icon || '', l.folderId || '']), L.folders().map(f => [f.id, f.name, !!f.collapsed]), filters.map(f => [f.id, f.name, f.color, fcnt[f.id]]), tags, cur, SB]);
   if (!sbForce && root.firstChild && sig === sbSig) return;
   sbSig = sig; sbForce = false;
-  const top = root.scrollTop;
+  const top = sbRestore != null ? sbRestore : root.scrollTop; sbRestore = null;
   root.textContent = '';
 
-  const link = (hash, icon, name, count, extraCls) => {
-    const el = h('a', 'sb-item' + (hash === cur ? ' active' : '') + (extraCls || ''), [icon, h('span', 'nm', name), count > 0 ? h('span', 'sb-cnt', count) : null], { href: hash });
-    if (hash === cur) el.setAttribute('aria-current', 'page');
-    el.addEventListener('click', e => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-      e.preventDefault(); ui.navigate(hash);
-    });
-    return el;
-  };
-  const head = (key, label, addLabel, onAdd) => {
-    const exp = !SB.coll[key];
-    const tg = h('button', 'sb-toggle', [ico('chevron-down'), label], { type: 'button', 'aria-expanded': String(exp) });
-    tg.addEventListener('click', () => { SB.coll[key] = !SB.coll[key]; sbRedraw(); });
-    const kids = [tg];
-    if (onAdd) {
-      const add = h('button', 'sb-addbtn', ico('plus'), { type: 'button', 'aria-label': addLabel, title: addLabel });
-      add.addEventListener('click', onAdd);
-      kids.push(add);
-    }
-    return h('div', 'sb-head', kids);
-  };
+  const link = (hash, icon, name, count, extraCls) => sbLink(hash, icon, name, count, hash === cur, extraCls);
+  const head = (key, label, addLabel, onAdd) => sbHead(label, !SB.coll[key], () => { SB.coll[key] = !SB.coll[key]; sbRedraw(); }, addLabel, onAdd);
 
   // smart lists
   const smart = h('div', 'sb-group');
@@ -10234,7 +10408,8 @@ function syncQaSub() { if (qaForm) qaForm.classList.toggle('qa-sub', !!qaAsSub &
 const searchScope = () => curListId(); // a list is its own space: searching inside it only finds its items
 const searchTasks = q => {
   const f = fold(q).replace(/^#/, ''), sc = searchScope();
-  return T.filter({}).filter(t => (!sc || t.listId === sc) && (fold(t.title).includes(f) || fold(t.notes).includes(f) || t.tags.some(g => fold(g).includes(f))));
+  // v23: também acha dúvida, resposta, comentário, problema, resultado, fora do escopo, quem aguarda e descrição (App.searchHit)
+  return T.filter({}).filter(t => (!sc || t.listId === sc) && (fold(t.title).includes(f) || fold(t.notes).includes(f) || t.tags.some(g => fold(g).includes(f)) || !!App.searchHit(t, f)));
 };
 const searchNotes = q => {
   if (/^#/.test(q)) return [];
@@ -10330,6 +10505,7 @@ function rowFor(t, depth, opts) {
   const mkMeta = skipNote => {
     const meta = [];
     const m = (cls, kids, title) => meta.push(h('span', 'm ' + cls, kids, title ? { title } : null));
+    if (q) { const hit = App.searchHit(t, q); if (hit && !fold(t.title).includes(fold(q).replace(/^#/, ''))) m('m-hit', hit.label + ': ' + hit.text, hit.label + ': ' + hit.text); } // v23: trecho de onde a busca achou
     if (t.due || t.time) {
       const state = !t.done && T.overdue(t) ? ' over' : (!t.done && t.due === today ? ' today' : '');
       m('m-due' + state, U.dueLabel(t.due, t.time));
@@ -12011,7 +12187,9 @@ const view = {
     if (rk !== routeKey) { routeKey = rk; msel.clear(); msAnchor = null; inl = null; inlFocus = false; lastQaId = null; qaAsSub = false; syncQaSub(); } // chain / inline inputs belong to one screen
     if (dragging) return; // never rebuild rows under a drag in progress
     const fl = !q && r.filterId ? S.get(r.filterId) : null;
-    const tasks = q ? searchTasks(q) : r.filterId ? (fl && fl.kind === 'filter' ? T.applyFilter(fl) : []) : T.filter(r);
+    let tasks = q ? searchTasks(q) : r.filterId ? (fl && fl.kind === 'filter' ? T.applyFilter(fl) : []) : T.filter(r);
+    // v23: em Hoje, a cobrança devida aparece no bloco "No dia" (47-dayplan), não repetida na lista
+    if (r.smart === 'today' && !q && App.dayplan && App.waiting) tasks = tasks.filter(t => !App.waiting.isDue(t, U.todayStr()));
     const lists = S.lists().map(l => [l.id, l.name, l.color, l.icon || '']);
     const sorter = r.listId || r.smart === 'inbox' ? sortModeOf(r.listId || 'inbox') : '';
     if (ed && (!S.get(ed.id) || S.get(ed.id).deleted)) ed = null;
@@ -13516,6 +13694,16 @@ MOBILE.addEventListener ? MOBILE.addEventListener('change', sync) : MOBILE.addLi
 .cal-chip.done{opacity:.55}
 .cal-chip.late{box-shadow:inset 0 0 0 1.5px var(--danger)}
 .cal-wt .cal-ei,.cal-wt .ic{color:#f0a020}.cal-wt .cal-chk{display:grid;place-items:center;color:#f0a020;width:24px}.cal-wt .cal-chk .ic{width:16px;height:16px}
+/* v23: itens do Produto (refinamento, implantação, prazo, marco): só leitura, cor própria, não arrastam nem concluem */
+.cal-chip.cal-pr{border-left-style:dashed;background:color-mix(in srgb,var(--pc) 10%,transparent)}
+.cal-pr .cal-ei,.cal-pr .ic,.cal-row.cal-pr .cal-evi{color:var(--pc)}
+.cal-row.cal-pr{border-left:3px dashed var(--pc);padding-left:8px}
+.cal-prod-t[aria-pressed="false"]{opacity:.6}
+.cal-prod-t .ic{width:16px;height:16px;color:var(--accent)}
+@media (max-width:759px){#topbar-actions .cal-prod-t{display:none}}
+@media (min-width:760px){.cal-mbar .cal-prod-t{display:none}}
+@media (max-width:1500px){#topbar-actions .cal-pt-l{display:none}#topbar-actions .cal-prod-t{padding:0 10px}}
+@media (max-width:759px){.cal-mbar .cal-pt-l{display:none}}
 .cal-chip.done .cal-ct{text-decoration:line-through}
 .cal-chip.dragging{opacity:.35}
 .cal-ghost{position:fixed;left:0;top:0;z-index:95;pointer-events:none;box-shadow:var(--shadow);background:var(--panel)}
@@ -13992,9 +14180,37 @@ const dayMap = (from, to) => {
       x.t.push(Object.assign({}, t, { _chase: true, due: w.chase, time: null, done: false, title: 'Cobrar ' + App.waiting.name(t) + ': ' + (t.title || '') }));
     });
   }
+  if (App.product && App.product.agenda && prodOn()) { // v23: datas do Produto (item virtual, como a cobrança); período só aparece no primeiro dia
+    const seenP = new Set();
+    App.product.agenda(from, to).forEach(a => {
+      if (a.kind === 'period') { if (seenP.has(a.id)) return; seenP.add(a.id); }
+      let x = m.get(a.date); if (!x) { x = { t: [], e: [] }; m.set(a.date, x); }
+      x.t.push(prodItem(a));
+    });
+  }
   m.forEach(x => { x.t.sort(cmp); x.e.sort(ecmp); });
   return m;
 };
+/* v23: interruptor "Produto" (lembrado neste aparelho, ligado por padrão) */
+const PROD_KEY = 'mt-cal-prod';
+const prodOn = () => { try { return window.localStorage.getItem(PROD_KEY) !== '0'; } catch (e) { return true; } };
+const setProd = on => { try { window.localStorage.setItem(PROD_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } };
+const PROD_ICON = { refine: 'file-text', deploy: 'check', ready: 'flag', feature: 'flag', mark: 'calendar', period: 'calendar' };
+/** item do Produto -> linha da agenda: {_prod, pk, pid, title, color, date} */
+function prodItem(a) {
+  const n = a.title || 'Sem título';
+  const title = a.kind === 'refine' || a.kind === 'deploy' ? a.label + ' ' + n : a.kind === 'ready' || a.kind === 'feature' ? a.label + ': ' + n : a.kind === 'mark' ? 'Marco: ' + n : 'Período: ' + n;
+  return { _prod: true, pk: a.kind, pid: a.id, id: 'prod-' + a.kind + '-' + a.id + '-' + a.date, due: a.date, date: a.date, time: null, done: false, priority: 0, order: 0, title, color: a.color || '' };
+}
+const prodColor = t => hex(t.color) || 'var(--accent)';
+/** abre o item do Produto: US (refinamento, implantação), feature (prazo) ou linha do tempo (marco, período) */
+function agendaGo(kind, id) {
+  if (kind === 'refine' || kind === 'deploy') { App.ui.navigate(App.ui.hashFor({ view: 'product', usId: id })); return; }
+  if (kind === 'mark' || kind === 'period') { App.ui.navigate('#product-time'); return; }
+  if (App.product && App.product.openFeature) App.product.openFeature(id); else App.ui.navigate('#product');
+}
+App.agendaGo = agendaGo;
+App.prodItem = prodItem;
 const EMPTY = { t: [], e: [] };
 const pcol = p => (App.PRIORITIES.find(x => x.v === (p || 0)) || { color: 'var(--p-none)' }).color;
 const hex = c => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '');
@@ -14007,6 +14223,8 @@ const isDone = o => !!(o.event.acks && o.event.acks[o.date] && o.event.acks[o.da
 
 /* ---------------- markup ---------------- */
 function chip(t) {
+  if (t._prod) return '<button type="button" class="cal-chip cal-pr" data-pk="' + esc(t.pk) + '" data-pid="' + esc(t.pid) + '" style="--pc:' + prodColor(t) + '" title="' + esc(t.title) + '">' +
+    U.icon(PROD_ICON[t.pk] || 'flag', 'cal-ei') + '<span class="cal-ct">' + esc(t.title) + '</span></button>';
   if (t._chase) return '<button type="button" class="cal-chip cal-wt' + (isLate(t) ? ' late' : '') + '" data-wid="' + esc(t.id) + '" data-ctx-kind="pwait" data-ctx-id="' + esc(t.id) + '" style="--pc:var(--k-warn,#f0a020)" title="' + esc(t.title) + '">' +
     U.icon('hourglass', 'cal-ei') + '<span class="cal-ct">' + esc(t.title) + '</span></button>';
   const lc = t.listId && t.listId !== 'inbox' ? hex(App.tasks.listColor(t.listId)) : '';
@@ -14058,6 +14276,8 @@ function weekHTML(map) { // 7 columns on desktop; CSS turns it into a vertical a
 }
 
 function agendaRow(t) {
+  if (t._prod) return '<div class="cal-row cal-pr" style="--pc:' + prodColor(t) + '"><span class="cal-evi">' + U.icon(PROD_ICON[t.pk] || 'flag') + '</span>' +
+    '<button type="button" class="cal-rt" data-pk="' + esc(t.pk) + '" data-pid="' + esc(t.pid) + '">' + esc(t.title) + '</button></div>';
   if (t._chase) return '<div class="cal-row cal-wt" data-ctx-kind="pwait" data-ctx-id="' + esc(t.id) + '" style="--pc:var(--k-warn,#f0a020)"><span class="cal-chk" aria-hidden="true">' + U.icon('hourglass') + '</span>' +
     '<button type="button" class="cal-rt" data-wid="' + esc(t.id) + '">' + esc(t.title) + '</button></div>';
   return '<div class="cal-row' + (t.done ? ' done' : '') + '" data-ctx-kind="task" data-ctx-id="' + esc(t.id) + '" style="--pc:' + pcol(t.priority) + '">' +
@@ -14089,7 +14309,7 @@ function mobileMonthHTML(map) {
   days.forEach(d => {
     const dt = U.parseDate(d), x = map.get(d) || EMPTY, n = x.e.length + x.t.length;
     const dots = x.e.map(o => '<i class="ring" style="--pc:' + (o.event.type === 'alert' ? 'var(--danger)' : o.event.type === 'notice' ? '#f0a020' : o.event.type === 'event' ? 'var(--accent)' : 'var(--mute)') + '"></i>')
-      .concat(x.t.map(t => '<i class="' + (t.done ? 'done' : '') + '" style="--pc:' + pcol(t.priority) + '"></i>')).slice(0, 3);
+      .concat(x.t.map(t => '<i class="' + (t.done ? 'done' : '') + '" style="--pc:' + (t._prod ? prodColor(t) : pcol(t.priority)) + '"></i>')).slice(0, 3);
     h += '<button type="button" class="cal-mday' + (dt.getMonth() !== mi ? ' out' : '') + (d === today ? ' today' : '') + (d === sel ? ' sel' : '') +
       '" data-sel="' + d + '" aria-pressed="' + (d === sel) + '" aria-label="' + esc(dayLabel(d)) + ', ' + n + ' ' + U.pluralize(n, 'item', 'itens') + '">' +
       '<span class="cal-mn">' + dt.getDate() + '</span><span class="cal-dots">' + dots.join('') + '</span></button>';
@@ -14147,7 +14367,9 @@ function jumpHour(h) {
 
 const mbarHTML = () => '<div class="cal-mbar"><button type="button" class="btn icon ghost" data-nav="-1" aria-label="Anterior">' + U.icon('chevron-left') +
   '</button><button type="button" class="btn" data-nav="0">Hoje</button><button type="button" class="btn icon ghost" data-nav="1" aria-label="Próximo">' +
-  U.icon('chevron-right') + '</button>' + (App.icsBtn ? App.icsBtn() : '') + '</div>';
+  U.icon('chevron-right') + '</button>' + prodToggleHTML() + (App.icsBtn ? App.icsBtn() : '') + '</div>';
+/* v23: botão Produto: no celular fica nesta barra (a barra do topo fica apertada) */
+const prodToggleHTML = () => '<button type="button" class="btn ghost cal-prod-t" data-prodt aria-pressed="' + prodOn() + '" aria-label="Mostrar datas do Produto no calendário" title="Mostrar datas do Produto no calendário">' + U.icon('flag') + '<span class="cal-pt-l">Produto</span></button>';
 
 /* ---- hour grid (Dia, and Semana on desktop) ---- */
 const r2 = n => Math.round(n * 100) / 100;
@@ -14654,8 +14876,10 @@ function onClick(e) {
   if (!t.closest) return;
   let b;
   if ((b = t.closest('[data-close]'))) { closePop(); return; }
+  if ((b = t.closest('[data-prodt]'))) { setProd(!prodOn()); redrawCal(); return; }
   if ((b = t.closest('[data-eid]'))) { closePop(); App.ui.openEvent(b.dataset.eid, { occDate: b.dataset.edate }); return; }
   if ((b = t.closest('[data-wid]'))) { closePop(); const k = App.ctx.kinds.pwait(b.dataset.wid), r = b.getBoundingClientRect(); if (k) App.ctx.open(r.left, r.bottom + 4, k.items, { title: k.title }); return; }
+  if ((b = t.closest('[data-pk]'))) { closePop(); agendaGo(b.dataset.pk, b.dataset.pid); return; } // v23: item do Produto
   if ((b = t.closest('[data-id]'))) { closePop(); App.ui.openTask(b.dataset.id); return; }
   if ((b = t.closest('[data-tog]'))) { App.tasks.toggle(b.dataset.tog); return; }
   if ((b = t.closest('[data-more]'))) { openPop(b.dataset.more, b); return; }
@@ -15031,9 +15255,11 @@ function buildControls() {
     '<button type="button" class="btn icon ghost" data-nav="1" aria-label="Próximo">' + U.icon('chevron-right') + '</button>' +
     '<button type="button" class="btn" data-nav="0">Hoje</button></div>' +
     (App.icsBtn ? App.icsBtn() : '') +
+    prodToggleHTML() +
     '<button type="button" class="btn primary cal-new" data-new aria-label="Novo evento">' + U.icon('plus') + '<span>Novo</span></button>';
   ctl.addEventListener('click', e => {
-    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]'), w = e.target.closest('[data-new]'), z = e.target.closest('[data-zoom]'), zl = e.target.closest('[data-zoomlv]'), zc = e.target.closest('[data-zoomcur]');
+    const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]'), w = e.target.closest('[data-new]'), z = e.target.closest('[data-zoom]'), zl = e.target.closest('[data-zoomlv]'), zc = e.target.closest('[data-zoomcur]'), pt = e.target.closest('[data-prodt]');
+    if (pt) { setProd(!prodOn()); pt.setAttribute('aria-pressed', String(prodOn())); redrawCal(); return; }
     if (m) setMode(m.dataset.mode); else if (n) step(+n.dataset.nav); else if (w) App.ui.openEvent(null, { date: U.todayStr() });
     else if (z) zoomBy(+z.dataset.zoom, el, redrawCal); else if (zl) setZoom(zl.dataset.zoomlv, el, redrawCal); else if (zc) zoomCycle(el, redrawCal);
   });
@@ -16848,11 +17074,25 @@ document.addEventListener('pointerdown', e => { if (pop && !pop.contains(e.targe
 .dp-note{width:100%;min-height:72px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;background:var(--panel);color:var(--ink);resize:vertical;box-sizing:border-box}
 .dp-label{display:block;font-weight:600;font-size:14px;margin-top:16px}
 .dp-label span{font-weight:400;color:var(--mute)}
+/* v23: bloco "No dia" e "Próximos dias" (abaixo do cartão do dia) */
+.dp-day{margin:0 0 12px;padding:4px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.dp-day .dp-h{margin:10px 0 2px}
+.dp-dr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.dp-dr:last-child{border-bottom:0}
+.dp-dr-main{flex:1 1 200px;min-width:0}
+.dp-dtitle{display:block;max-width:100%;text-align:left;font:inherit;font-weight:600;font-size:15px;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;overflow-wrap:anywhere}
+.dp-dtitle:hover{text-decoration:underline}
+.dp-dr-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dp-sm{min-height:36px;padding:0 10px;font-size:14px}
+.dp-next{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:10px 0;font-size:13px;color:var(--mute)}
+.dp-next .dp-link{min-height:36px;padding:4px 6px;color:var(--ink)}
 @media (max-width:759px){
   .dp-dlg{align-items:stretch;justify-content:stretch;padding:0}
   .dp-card{width:100%;max-width:none;height:100%;max-height:none;border-radius:0}
   .dp-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   .dp-banner{padding:12px}
+  .dp-day{padding:2px 12px}
+  .dp-dr-act{width:100%}
 }
 </style>
 <script>'use strict';{
@@ -16907,7 +17147,7 @@ function autoCarry() {
 let bannerHost = null;
 function paintBanner(host) {
   const td = today(), r = rec(td), c = cap(), mins = nowMin(), end = A.sched.workHours().end;
-  const n = openOn(td).length, late = overdue().length;
+  const total = T.counts().today, cob = chaseDue(), late = overdue().length;
   const planned = !!(r && r.plannedAt), closed = !!(r && r.closedAt), after = mins >= end;
   host.textContent = '';
   const box = el('section', 'dp-banner');
@@ -16916,7 +17156,14 @@ function paintBanner(host) {
   const nm = userName();
   txt.append(el('p', 'dp-hi', greeting() + (nm ? ', ' + nm : '')));
   const sum = el('p', 'dp-sum');
-  sum.append(el('b', '', String(n)), ' ' + dayWord(n) + ' para hoje');
+  // v23: a frase conta o mesmo que a barra lateral (T.counts().today): tarefas + cobranças
+  if (!total) sum.append('Nada para hoje');
+  else {
+    const tk = total - cob.length, parts = [];
+    if (tk > 0) parts.push(tk + (tk === 1 ? ' tarefa' : ' tarefas'));
+    if (cob.length) parts.push(cob.length + (cob.length === 1 ? ' cobrança' : ' cobranças'));
+    sum.append(el('b', '', String(total)), ' para hoje' + (parts.length ? ': ' + parts.join(', ') : ''));
+  }
   if (late) sum.append(' · ' + late + (late === 1 ? ' atrasada' : ' atrasadas'));
   if (c.available > 0) sum.append(' · ', el('b', '', fmt(c.planned)), ' planejadas de ' + fmt(c.available) + ' livres');
   else sum.append(' · ', el('b', '', fmt(c.planned)), ' planejadas (fora do expediente)');
@@ -16939,6 +17186,60 @@ function paintBanner(host) {
   } else act.append(goBtn('Planejar meu dia', () => openDialog('plan')));
   box.append(txt, act);
   host.append(box);
+  paintDay(host);
+}
+/* ---- v23: "No dia" = cobranças vencidas ou de hoje + datas do Produto de hoje; "Próximos dias" = até 3 datas dos 7 dias seguintes ---- */
+const chaseDue = () => { const td = today(); return A.waiting ? S.tasks().filter(t => !t.deleted && !t.done && A.waiting.isDue(t, td)).sort((a, b) => (A.waiting.of(a).chase < A.waiting.of(b).chase ? -1 : A.waiting.of(a).chase > A.waiting.of(b).chase ? 1 : 0)) : []; };
+// refinamento, implantação, prazo e marco; período não (uma faixa de dias lotaria o bloco)
+const prodList = (from, to) => (A.product && A.product.agenda ? A.product.agenda(from, to).filter(a => !a.done && a.kind !== 'period') : []);
+const dmOf = d => d.slice(8) + '/' + d.slice(5, 7);
+function dpBtn(label, cls, fn) { const b = el('button', 'btn dp-sm ' + cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; }
+function paintDay(host) {
+  const td = today(), cob = chaseDue(), now = prodList(td, td), next = prodList(U.addDays(td, 1), U.addDays(td, 7)).slice(0, 3);
+  if (!cob.length && !now.length && !next.length) return;
+  const sec = el('section', 'dp-day');
+  sec.setAttribute('aria-label', 'Itens de hoje');
+  if (cob.length || now.length) {
+    sec.append(el('h3', 'dp-h', 'No dia'));
+    cob.forEach(t => {
+      const w = A.waiting.of(t), tt = el('button', 'dp-dtitle', 'Cobrar ' + A.waiting.name(t) + ': ' + (t.title || 'Sem título'));
+      tt.type = 'button';
+      tt.addEventListener('click', () => ui.openTask(t.id));
+      const main = el('div', 'dp-dr-main');
+      main.append(tt, el('div', 'dp-rm', (w.chase < td ? 'Vencida em ' + dmOf(w.chase) : 'Cobrança de hoje') + (w.time ? ' · ' + w.time : '')));
+      const acts = el('div', 'dp-dr-act');
+      const W2 = A.waitingUI && A.waitingUI.act;
+      if (W2) acts.append(dpBtn('Respondeu', 'primary', () => W2.answer(t.id)));
+      acts.append(dpBtn('Mais', 'ghost', ev => {
+        const k = A.ctx && A.ctx.kinds && A.ctx.kinds.pwait(t.id); if (!k) return;
+        const r = ev.currentTarget.getBoundingClientRect(); A.ctx.open(r.left, r.bottom + 4, k.items, { title: k.title });
+      }));
+      const row = el('div', 'dp-dr');
+      row.append(main, acts);
+      sec.append(row);
+    });
+    now.forEach(a => sec.append(prodRow(a, 'Produto · hoje')));
+  }
+  if (next.length) {
+    const line = el('div', 'dp-next');
+    line.append(el('span', '', 'Próximos dias'));
+    next.forEach(a => {
+      const b = el('button', 'dp-link', dmOf(a.date) + ' · ' + A.prodItem(a).title);
+      b.type = 'button';
+      b.addEventListener('click', () => A.agendaGo(a.kind, a.id));
+      line.append(b);
+    });
+    sec.append(line);
+  }
+  host.append(sec);
+}
+function prodRow(a, meta) {
+  const row = el('div', 'dp-dr'), main = el('div', 'dp-dr-main'), b = el('button', 'dp-dtitle', A.prodItem(a).title);
+  b.type = 'button';
+  b.addEventListener('click', () => A.agendaGo(a.kind, a.id));
+  main.append(b, el('div', 'dp-rm', meta));
+  row.append(main);
+  return row;
 }
 function goBtn(label, fn) {
   const b = el('button', 'btn primary dp-go', label);
@@ -17960,6 +18261,13 @@ App.ui.registerView('templates', {
 .pa-meta,.pa-sws{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .pa-sec{display:block;min-width:0}
 .pa-sec select{width:100%}
+.pa-help{margin:-4px 0 0;font-size:13px}
+.pa-row{flex-wrap:wrap;row-gap:6px;min-height:44px;padding-top:6px;padding-bottom:6px}
+.pa-row .pa-t{flex:1 1 0}
+.pa-kind{flex:none;width:128px;min-height:32px;padding:0 6px;font-size:13.5px}
+.pa-who{flex:0 1 220px;min-width:0;min-height:32px;margin-left:24px;padding:0 8px;font-size:13.5px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-family:inherit}
+.pa-row small{flex-basis:100%;padding-left:24px}
+.pa-us{width:100%;min-height:40px}
 .gl-form{display:flex;flex-direction:column;gap:14px}
 .gl-band{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center;padding:10px 14px;margin:0 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .gl-main{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -17980,13 +18288,16 @@ App.ui.registerView('templates', {
 .gl-mini i{display:block;height:100%;border-radius:999px;background:var(--c,var(--accent))}
 @media (max-width:759px){
   .pa-cols,.pa-meta,.pa-sws{grid-template-columns:minmax(0,1fr)}
-  .pa-area{min-height:140px}
+  #app ~ .dialog .pa-area,.pa-dlg .pa-area{min-height:120px;height:150px}
   .pa-prev{max-height:none;min-height:120px}
   .gl-band{grid-template-columns:minmax(0,1fr);gap:8px;padding:10px 12px}
   .gl-side{justify-content:space-between;flex-wrap:nowrap}
   .gl-st{text-align:left}
   .gl-st b{font-size:13.5px}
   .gl-band .k-link{min-height:44px}
+  .pa-row .pa-kind{width:132px;min-height:44px;font-size:16px}
+  .pa-row .pa-who{flex:1 1 200px;min-height:44px;font-size:16px}
+  .pa-us{font-size:16px;min-height:44px}
 }
 </style>
 <script>'use strict';{
@@ -18001,11 +18312,26 @@ const fld = (label, ctl, hint) => h('div', 'k-fld', [h('span', 'k-lab', label), 
 
 /* ================================================================ colar lista como tarefas */
 const MAXL = () => App.pasteList.MAX;
+const KIND_OPTS = [['task', 'Tarefa'], ['wait', 'Cobrança'], ['doubt', 'Dúvida de US']];
+const titlesOf = text => App.pasteList.parse(text).map(r => r.title);
+/* v23: escolhas manuais seguem a linha pelo texto: quando o texto muda, cada escolha vai para a linha de mesmo título */
+const remapKinds = (oldT, oldK, newT) => { const q = new Map(); oldT.forEach((t, i) => { if (oldK[i]) q.set(t, (q.get(t) || []).concat([oldK[i]])); }); return newT.map(t => { const a = q.get(t); return a && a.length ? a.shift() : undefined; }); };
+const joinPt = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1]);
+/* US em upstream, agrupadas por feature (a dúvida vai para a US escolhida) */
+const usSelect = () => {
+  const P = App.product, byF = new Map();
+  P.stories().filter(u => P.isUp(u)).forEach(u => { const f = P.featureOf(u), k = f ? f.id : ''; if (!byF.has(k)) byF.set(k, { label: f ? f.title : 'Sem feature', us: [] }); byF.get(k).us.push(u); });
+  const kids = [h('option', '', 'Escolha a US', { value: '' })];
+  byF.forEach(g => kids.push(h('optgroup', '', g.us.map(u => h('option', '', (u.code ? u.code + ' ' : '') + (u.title || 'Sem título'), { value: u.id })), { label: g.label })));
+  return h('select', 'pa-us', kids, { 'aria-label': 'Em qual US?' });
+};
+/* ================================================================ colar lista como tarefas */
 App.pasteUI = {
   open(o) {
     o = o || {};
-    const st = { listId: listOk(o.listId) ? o.listId : 'inbox', sectionId: null, text: String(o.text || ''), nest: true, skipDup: true };
+    const st = { listId: listOk(o.listId) ? o.listId : 'inbox', sectionId: null, text: String(o.text || ''), nest: true, skipDup: true, kinds: [], usId: null };
     if (o.sectionId && sectionsOf(st.listId).some(s => s.id === o.sectionId)) st.sectionId = o.sectionId;
+    const P = App.product;
     const planRows = () => App.pasteList.plan(st.text, st);
     const nonEmpty = () => st.text.split(/\r?\n/).filter(l => l.trim()).length;
     const area = K.area(st.text, { 'aria-label': 'Cole aqui a lista', rows: '12' });
@@ -18014,7 +18340,45 @@ App.pasteUI = {
     const warn = h('p', 'pa-warn', null, { role: 'status' });
     const secHold = h('span', 'pa-sec');
     const listSel = K.listSelect(st.listId, {});
+    const usSel = usSelect();
+    const usField = K.field('Em qual US?', usSel, 'As dúvidas entram na US escolhida.');
+    usField.style.display = 'none';
+    const contacts = h('datalist', '', App.contacts.list().map(c => h('option', '', null, { value: c.name })), { id: 'pa-contacts' });
     let dlg = null, createBtn = null;
+    const counts = rows => { const c = { task: 0, wait: 0, doubt: 0 }; rows.forEach(r => { if (!r.dup) c[r.kind] = (c[r.kind] || 0) + 1; }); return c; };
+    const footer = () => {
+      const rows = planRows(), c = counts(rows), total = c.task + c.wait + c.doubt;
+      const noWho = rows.filter(r => !r.dup && r.kind === 'wait' && !String(r.who || '').trim()).length;
+      usField.style.display = c.doubt ? '' : 'none';
+      const parts = [];
+      if (c.task) parts.push(plural(c.task, 'tarefa', 'tarefas'));
+      if (c.wait) parts.push(plural(c.wait, 'cobrança', 'cobranças'));
+      if (c.doubt) parts.push(plural(c.doubt, 'dúvida', 'dúvidas'));
+      createBtn.textContent = parts.length ? 'Criar ' + joinPt(parts) : 'Criar tarefas';
+      createBtn.disabled = !total || (c.doubt > 0 && !st.usId) || noWho > 0;
+      warn.textContent = c.doubt && !st.usId ? 'Escolha em qual US ficam as dúvidas.' : noWho ? 'Falta dizer de quem é a cobrança.' : nonEmpty() > MAXL() ? 'Limite de ' + MAXL() + ' linhas: as linhas além disso ficam de fora.' : '';
+    };
+    const setRow = (i, kind, who) => { const k = st.kinds.slice(); k[i] = { kind, who: kind === 'wait' ? String(who || '') : '' }; st.kinds = k; };
+    const rowEl = (r, i) => {
+      const kind = K.select(KIND_OPTS, r.kind, { 'aria-label': 'Tipo da linha ' + (i + 1), 'data-fk': 'pk-' + i });
+      kind.classList.add('pa-kind');
+      kind.addEventListener('change', () => { setRow(i, kind.value, r.who); drawPrev(); });
+      const kids = [h('span', 'pa-bx'), h('span', 'pa-t', r.title), kind];
+      if (r.kind === 'wait') {
+        const who = h('input', 'pa-who', null, { type: 'text', list: 'pa-contacts', value: r.who || '', placeholder: 'de quem', 'aria-label': 'De quem é a cobrança, linha ' + (i + 1), 'data-fk': 'pw-' + i, autocomplete: 'off' });
+        who.addEventListener('input', () => { setRow(i, 'wait', who.value); footer(); });
+        kids.push(who);
+      }
+      if (r.dup) kids.push(h('small', '', 'já existe, será ignorada'));
+      const row = h('div', 'pa-row' + (r.dup ? ' pa-dup' : ''), kids, { role: 'listitem' });
+      row.style.paddingLeft = (12 + Math.min(r.level, 5) * 18) + 'px';
+      return row;
+    };
+    const drawPrev = () => {
+      const rows = planRows();
+      K.redraw(prevBox, () => (rows.length ? rows.map(rowEl) : [h('p', 'pa-empty', 'Cole o texto ao lado para ver a prévia.')]), true);
+      footer();
+    };
     const drawSections = () => {
       const secs = sectionsOf(st.listId);
       if (st.sectionId && !secs.some(s => s.id === st.sectionId)) st.sectionId = null;
@@ -18022,41 +18386,38 @@ App.pasteUI = {
       sel.addEventListener('change', () => { st.sectionId = sel.value || null; });
       secHold.replaceChildren(sel);
     };
-    const drawPrev = () => {
-      const rows = planRows(), n = rows.filter(r => !r.dup).length;
-      prevBox.textContent = '';
-      if (!rows.length) prevBox.append(h('p', 'pa-empty', 'Cole o texto ao lado para ver a prévia.'));
-      rows.forEach(r => {
-        const row = h('div', 'pa-row' + (r.dup ? ' pa-dup' : ''), [h('span', 'pa-bx'), h('span', 'pa-t', r.title), r.dup ? h('small', '', 'já existe, será ignorada') : null], { role: 'listitem' });
-        row.style.paddingLeft = (12 + Math.min(r.level, 5) * 18) + 'px';
-        prevBox.append(row);
-      });
-      createBtn.textContent = n ? 'Criar ' + plural(n, 'tarefa', 'tarefas') : 'Criar tarefas';
-      createBtn.disabled = !n;
-      warn.textContent = nonEmpty() > MAXL() ? 'Limite de ' + MAXL() + ' linhas: as linhas além disso ficam de fora.' : '';
-    };
-    area.addEventListener('input', () => { st.text = area.value; drawPrev(); });
+    area.addEventListener('input', () => { const oldT = titlesOf(st.text); st.text = area.value; st.kinds = remapKinds(oldT, st.kinds, titlesOf(st.text)); drawPrev(); });
     listSel.addEventListener('change', () => { st.listId = listSel.value; st.sectionId = null; drawSections(); drawPrev(); });
+    usSel.addEventListener('change', () => { st.usId = usSel.value || null; footer(); });
     const doCreate = () => {
+      const rows = planRows(), c = counts(rows), usId = st.usId, us = usId ? S.get(usId) : null;
+      const before = P.isUS(us) ? P.content(us).doubts.slice() : null; // para o Desfazer tirar as dúvidas criadas
       const made = App.pasteList.create(st.text, st);
-      if (!made.length) return;
+      if (!made.length && !made.doubts) return;
       const ids = new Set(made), roots = made.filter(id => { const t = S.get(id); return !(t && t.parentId && ids.has(t.parentId)); });
+      const parts = [];
+      if (c.task) parts.push(plural(c.task, 'tarefa', 'tarefas'));
+      if (c.wait) parts.push(plural(c.wait, 'cobrança', 'cobranças'));
+      if (c.doubt) parts.push(plural(c.doubt, 'dúvida', 'dúvidas'));
       dlg.close();
-      ui.toast(made.length + ' ' + U.pluralize(made.length, 'tarefa criada', 'tarefas criadas'), { actionLabel: 'Desfazer', action: () => roots.forEach(id => T.trash(id)) });
+      ui.toast('Criado: ' + joinPt(parts), { actionLabel: 'Desfazer', action: () => { roots.forEach(id => T.trash(id)); if (before && made.doubts) P.setContent(usId, { doubts: before }); } });
     };
     createBtn = K.btn('Criar tarefas', { kind: 'primary', onClick: doCreate });
     const cancel = K.btn('Cancelar', { onClick: () => dlg.close() });
     drawSections(); drawPrev();
     dlg = K.dialog({
-      title: 'Colar lista como tarefas', width: 800,
+      title: 'Colar lista ou anotações de reunião', width: 800,
       body: [
         h('div', 'pa-cols', [K.field('Cole aqui (planilha, Teams, e-mail): uma tarefa por linha', area), h('div', 'k-fld', [h('span', 'k-lab', 'Como vai ficar'), prevBox])]),
+        h('p', 'pa-help k-mute', 'Comece a linha com "Cobrar Nome:" ou "Dúvida:" para separar sozinho. Você também escolhe o tipo em cada linha.'),
         warn,
         h('div', 'pa-meta', [K.field('Lista', listSel), K.field('Seção', secHold)]),
+        usField,
         h('div', 'pa-sws', [
           K.sw('Linha com recuo vira subtarefa', st.nest, v => { st.nest = v; drawPrev(); }, 'Uma linha mais recuada entra dentro da linha de cima'),
           K.sw('Ignorar o que já existe na lista', st.skipDup, v => { st.skipDup = v; drawPrev(); }, 'Não cria de novo o que já está nesta lista')
-        ])
+        ]),
+        contacts
       ],
       actions: [cancel, createBtn]
     });
@@ -19596,7 +19957,7 @@ function panelOf(t) {
     wrap.appendChild(q);
   }
   if (t.pt === 'us' || t.pt === 'feature') {
-    wrap.appendChild(K.link('Abrir no Produto', 'layers', () => ui.navigate(t.pt === 'us' ? ui.hashFor({ view: 'product', usId: t.id }) : ui.hashFor({ view: 'product', tab: 'backlog' }))));
+    wrap.appendChild(K.link('Abrir no Produto', 'layers', () => { if (t.pt !== 'us' && App.product && App.product.openFeature) App.product.openFeature(t.id); else ui.navigate(t.pt === 'us' ? ui.hashFor({ view: 'product', usId: t.id }) : ui.hashFor({ view: 'product', tab: 'backlog' })); }));
   }
   return wrap;
 }
@@ -19778,6 +20139,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ro
 .stg-card .pomo-wk:first-child{margin-top:0;padding-top:0;border-top:0}
 @media (max-width:759px){.stg-card{padding:16px}}
 @media (max-width:420px){.stg-card{padding:14px}.stg-card h2{font-size:16px}}
+/* v23: versões substituídas por outro aparelho (.cf-) */
+.cf-list{display:flex;flex-direction:column;gap:12px;min-width:0}
+.cf-row{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cf-top{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cf-t{font-size:15px;overflow-wrap:anywhere}
+.cf-ch{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+.cf-acts{display:flex;flex-wrap:wrap;gap:8px}
+.cf-acts .btn{min-height:44px}
+@media (max-width:759px){.cf-acts .btn{flex:1 1 140px}}
 </style>
 <script>'use strict';{
 /* Minhas Tarefas - Configurações. Foco: lê e grava App.store settings (S.settings / S.patch), como a view Foco.
@@ -19979,13 +20349,74 @@ const remindersCard = () => {
   return c;
 };
 
+/* ---- v23: Estatísticas: "Mostrar pontuação" (settings.showScore, padrão desligado; lido por 82-score) ---- */
+let scoreEl = null;
+const paintScore = () => { if (scoreEl && document.activeElement !== scoreEl) scoreEl.checked = S.settings().showScore === true; };
+const scoreCard = () => {
+  const c = card('pontuacao', 'Estatísticas');
+  scoreEl = mk('input', null, null, { type: 'checkbox', id: 'stg-score' });
+  scoreEl.addEventListener('change', () => { S.patch('settings', { showScore: !!scoreEl.checked }); });
+  const lb = mk('label', 'stg-check');
+  lb.append(scoreEl, 'Mostrar pontuação');
+  c.append(lb, mk('p', 'stg-empty', 'Pontos, sequência, nível, mapa de pontos e como ganhar pontos. Desligado, a Estatísticas mostra as conclusões e a meta diária. Nenhum dado é apagado.'));
+  return c;
+};
+
+/* ---- v23: versões substituídas por outro aparelho (S.conflicts): "Usar a minha" (S.restoreConflict) ou "Manter a atual" (S.dismissConflict) ---- */
+const cfWhen = at => { const d = new Date(at), p = n => String(n).padStart(2, '0'); return App.kit.day(U.dateStr(d)) + ' às ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const cfVal = (k, v) => (k === 'due' ? (v ? App.kit.day(v) : 'sem data') : String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 80) || '(vazio)');
+const cfChanges = c => {
+  const now = S.get(c.id), mine = c.item || {};
+  if (!now || now.deleted) return ['A tarefa não existe mais no outro aparelho.'];
+  const out = [];
+  [['title', 'Título'], ['notes', 'Descrição'], ['due', 'Data']].forEach(([k, l]) => {
+    if (String(mine[k] == null ? '' : mine[k]) !== String(now[k] == null ? '' : now[k])) out.push(l + ': sua versão "' + cfVal(k, mine[k]) + '", atual "' + cfVal(k, now[k]) + '"');
+  });
+  return out.length ? out : ['Nenhum campo principal mudou.'];
+};
+App.conflictsUI = {
+  open() {
+    const host = mk('div', 'cf-list');
+    const draw = () => {
+      const list = S.conflicts();
+      host.replaceChildren();
+      if (!list.length) { host.append(mk('p', 'stg-empty', 'Nenhuma alteração substituída.')); return; }
+      list.forEach(c => {
+        const row = mk('div', 'cf-row'), top = mk('div', 'cf-top');
+        top.append(mk('b', 'cf-t', (c.item && c.item.title) || 'Sem título'), mk('span', 'stg-empty', 'Substituída em ' + cfWhen(c.at)));
+        const ul = mk('ul', 'cf-ch');
+        cfChanges(c).forEach(x => ul.appendChild(mk('li', null, x)));
+        const acts = mk('div', 'cf-acts');
+        const use = mk('button', 'btn primary', 'Usar a minha', { type: 'button' });
+        use.addEventListener('click', () => { S.restoreConflict(c.id, c.at); App.ui.toast('Sua versão voltou e foi enviada aos outros aparelhos'); draw(); });
+        const keep = mk('button', 'btn', 'Manter a atual', { type: 'button' });
+        keep.addEventListener('click', () => { S.dismissConflict(c.id, c.at); App.ui.toast('Mantida a versão atual'); draw(); });
+        acts.append(use, keep);
+        row.append(top, ul, acts);
+        host.appendChild(row);
+      });
+    };
+    draw();
+    const dlg = App.kit.dialog({
+      title: 'Alterações substituídas', width: 620,
+      body: [mk('p', 'stg-empty', 'Outro aparelho salvou uma versão mais nova destas tarefas e a sua alteração foi substituída. Escolha qual fica.'), host],
+      actions: [App.kit.btn('Fechar', { kind: 'primary', onClick: () => dlg.close() })]
+    });
+  }
+};
+let cfBtn = null;
+const paintConflicts = () => { if (!cfBtn) return; const n = S.conflicts().length; cfBtn.style.display = n ? '' : 'none'; cfBtn.textContent = 'Ver alterações substituídas (' + n + ')'; };
+
 /* ---- Conta: e-mail + Sair (reuses the sign-out button wired in src/22-auth.html) ---- */
 const accountCard = () => {
   const c = card('conta', 'Conta');
   mailEl = mk('div', 'stg-acc-mail');
   const out = mk('button', 'btn', 'Sair', { type: 'button' });
   out.addEventListener('click', () => { const b = document.getElementById('btn-signout'); if (b) b.click(); });
-  c.append(mk('div', 'stg-acc-label', 'E-mail'), mailEl, out);
+  cfBtn = mk('button', 'btn', 'Ver alterações substituídas', { type: 'button' });
+  cfBtn.addEventListener('click', () => App.conflictsUI.open());
+  c.append(mk('div', 'stg-acc-label', 'E-mail'), mailEl, cfBtn, out);
+  paintConflicts();
   return c;
 };
 
@@ -19997,6 +20428,8 @@ function render() {
   paintAutoColor();
   paintSound();
   paintWeekStart();
+  paintScore();
+  paintConflicts();
   const u = App.auth && App.auth.user;
   if (mailEl) mailEl.textContent = u && u.email ? u.email : '';
 }
@@ -20004,7 +20437,7 @@ function render() {
 App.ui.registerView('settings', {
   mount(el) {
     wrap = mk('div', 'stg-wrap');
-    wrap.append(appearanceCard(), calendarCard(), focusCard(), plannerCard(), remindersCard(), accountCard());
+    wrap.append(appearanceCard(), calendarCard(), focusCard(), plannerCard(), remindersCard(), scoreCard(), accountCard());
     paintTheme();
     paintWeekStart();
     el.appendChild(wrap);
@@ -20185,7 +20618,7 @@ function render() {
   const bits = [];
   bits.push('taxa de conclusão de ' + pct(sum.completionRate || 0) + '%');
   if (sum.overdue) bits.push(n1(sum.overdue, 'tarefa atrasada', 'tarefas atrasadas'));
-  if (sum.streakDays) bits.push('sequência de ' + n1(sum.streakDays, 'dia', 'dias'));
+  if (sum.streakDays && App.store.settings().showScore === true) bits.push('sequência de ' + n1(sum.streakDays, 'dia', 'dias'));
   head.append(mk('p', null, bits[0].charAt(0).toUpperCase() + bits[0].slice(1) + (bits.length > 1 ? ' · ' + bits.slice(1).join(' · ') : '')));
   const seg = mk('div', 'st-range', null, { role: 'group', 'aria-label': 'Período' });
   RANGES.forEach(r => {
@@ -20203,7 +20636,7 @@ function render() {
   tile(pct(sum.completionRate || 0) + '%', 'Taxa de conclusão', 'concluídas ÷ criadas');
   tile(String(sum.overdue || 0), U.pluralize(sum.overdue, 'Atrasada', 'Atrasadas'), 'agora', sum.overdue ? 'st-bad' : '');
   tile(U.fmtMinutes(sum.focusMin || 0), 'Foco', n1(sum.pomos || 0, 'pomodoro', 'pomodoros'));
-  tile(String(sum.streakDays || 0), U.pluralize(sum.streakDays, 'Dia seguido', 'Dias seguidos'), 'com tarefas concluídas');
+  if (App.store.settings().showScore === true) tile(String(sum.streakDays || 0), U.pluralize(sum.streakDays, 'Dia seguido', 'Dias seguidos'), 'com tarefas concluídas');
   wrap.appendChild(tiles);
   // completed chart
   const cd = cbd.map(d => ({ date: d.date, v: d.count }));
@@ -20306,6 +20739,7 @@ App.ui.registerView('stats', {
 .sc-vac-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sc-fl{color:#e8772e}
 @media (max-width:1099px){.sc-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sc-row.sc-row-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:759px){.sc-grid2{grid-template-columns:minmax(0,1fr)}.sc-form{grid-template-columns:minmax(0,1fr)}.sc-big{font-size:30px}}
 @media (max-width:420px){.sc-heat{gap:3px}.sc-heat .sc-hl{font-size:10px}}
 </style>
@@ -20331,7 +20765,7 @@ function cfg() {
   const g = Math.round(+s.scoreGoal);
   const from = RE_DAY.test(s.vacationFrom || '') ? s.vacationFrom : null;
   const until = RE_DAY.test(s.vacationUntil || '') ? s.vacationUntil : null;
-  return { goal: g >= 1 && g <= MAX_GOAL ? g : DEF_GOAL, skipWeekends: s.scoreSkipWeekends !== false,
+  return { show: s.showScore === true, goal: g >= 1 && g <= MAX_GOAL ? g : DEF_GOAL, skipWeekends: s.scoreSkipWeekends !== false,
     vacFrom: from && until && from <= until ? from : null, vacUntil: from && until && from <= until ? until : null };
 }
 
@@ -20402,6 +20836,8 @@ const SC = App.score = {
   week() { const today = U.todayStr(), map = agg(), c = cfg(); let p = 0; for (let i = 0; i < 7; i++) p += dayInfo(U.addDays(today, -i), map, c).points; return p; },
   streak() { return streakOf(agg(), cfg(), U.todayStr()); },
   total() { let t = 0; agg().forEach(r => { t += dayPts(r); }); return t; },
+  /** v23: tarefas concluídas nos últimos 7 dias (sem pontos) */
+  tasksWeek() { const today = U.todayStr(), map = agg(); let n = 0; for (let i = 0; i < 7; i++) { const r = map.get(U.addDays(today, -i)); if (r) n += r.tasks; } return n; },
   level(points) { return levelOf(points == null ? SC.total() : points); },
   /** 12 semanas (colunas), seg..dom (linhas), até hoje; futuro = f */
   heat(weeks) {
@@ -20494,7 +20930,19 @@ function buildBlock() {
   const bar = mk('div', 'sc-bar', null, { role: 'progressbar', 'aria-label': 'Progresso do nível', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(lv.pct * 100)) });
   const fill = mk('i'); fill.style.width = (lv.pct * 100).toFixed(1) + '%'; bar.appendChild(fill);
   c4.append(bar, mk('p', 'sc-note', lv.next ? nf(lv.points) + ' / ' + nf(lv.next.min) + ' pts · próximo: ' + lv.next.name : nf(lv.points) + ' pts · nível máximo'));
-  row.append(c1, c2, c3, c4);
+  if (c.show) row.append(c1, c2, c3, c4);
+  else { // v23: pontuação desligada: só a meta diária e as conclusões
+    const k = card();
+    k.append(mk('h3', null, null));
+    k.firstChild.append(icon('check'), mk('span', null, 'Concluídas'));
+    const kp = mk('div', 'sc-pair');
+    kp.append(mk('div', null), mk('div', null));
+    kp.children[0].append(mk('b', null, nf(today.tasks)), mk('span', null, 'Hoje'));
+    kp.children[1].append(mk('b', null, nf(SC.tasksWeek())), mk('span', null, 'Últimos 7 dias'));
+    k.append(kp);
+    row.classList.add('sc-row-2');
+    row.append(c3, k);
+  }
   block.appendChild(row);
 
   // mapa de calor + como ganhar pontos
@@ -20529,7 +20977,7 @@ function buildBlock() {
     .forEach(([ic, label, val]) => { const li = mk('li'); li.append(icon(ic), mk('span', null, label), mk('b', null, val)); list.appendChild(li); });
   pc.append(list, mk('p', 'sc-note', 'Sem penalidade por atraso. Fim de semana e férias não somam nem quebram a sequência.'));
   grid.append(hc, pc);
-  block.appendChild(grid);
+  if (c.show) block.appendChild(grid); // v23: mapa de pontos e "Como ganhar pontos" só com a pontuação ligada
 
   // meta, fim de semana, férias
   block.appendChild(settingsCard(c));
@@ -20538,7 +20986,7 @@ function buildBlock() {
 
 function settingsCard(c) {
   const sc = card();
-  sc.append(mk('h4', null, 'Meta e sequência'), mk('p', 'sc-sub', 'A meta define o que conta como dia batido.'));
+  sc.append(mk('h4', null, c.show ? 'Meta e sequência' : 'Meta diária'), mk('p', 'sc-sub', 'A meta define o que conta como dia batido.'));
   const form = mk('div', 'sc-form');
   // meta
   const f1 = mk('label', 'sc-field', 'Tarefas por dia para bater a meta');
@@ -20575,7 +21023,7 @@ function settingsCard(c) {
     row.append(d, on);
   }
   f3.appendChild(row);
-  form.append(f1, f2, f3);
+  form.append(f1); if (c.show) form.append(f2, f3);
   sc.appendChild(form);
   return sc;
 }
@@ -20955,23 +21403,195 @@ App.ui.registerView('timeline', {
 App.timeline = { model, rangeOf, dwOf, leftW };
 }</script>
 <style>
-/* v21 86-product: moldura do Produto (cabeçalho, abas, lista) e aba Backlog. Prefixo .pr- ; cores só pelos tokens */
+/* v23 84-product-refine: tela Refinamento (pauta) do Produto. Prefixo .rf- ; cores só pelos tokens */
+.rf-wrap{container-type:inline-size;container-name:rf;max-width:1280px;min-width:0}
+.rf-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:2px 0 14px;min-width:0}
+.rf-sum{flex:1 1 320px;min-width:0;margin:0;font-size:17px;font-weight:700;line-height:1.35;letter-spacing:-.01em}
+.rf-sum small{display:block;margin-top:2px;font-size:13px;font-weight:500;color:var(--mute);letter-spacing:0}
+.rf-act{display:flex;align-items:center;gap:8px;flex:none}
+.rf-dates{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.rf-dates button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:50px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;text-align:left}
+.rf-dates button b{font-size:14.5px;font-weight:700;white-space:nowrap}.rf-dates button span{font-size:12.5px;color:var(--mute)}
+.rf-dates button:hover{border-color:var(--mute)}
+.rf-dates button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.rf-dates button[aria-pressed=true] b{color:var(--k-acc)}
+.rf-list{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rf-card{padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rf-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.rf-code{font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}
+.rf-t{flex:1 1 240px;min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:17px;font-weight:700;text-align:left;cursor:pointer;overflow-wrap:anywhere;line-height:1.3}
+.rf-t:hover{text-decoration:underline}
+.rf-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;min-width:0}
+.rf-sec{min-width:0;display:flex;flex-direction:column;gap:6px}
+.rf-sec>h4{margin:0;font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.01em}
+.rf-miss{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.rf-miss li{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;line-height:1.3}
+.rf-miss label{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}
+.rf-miss .ic{width:16px;height:16px;color:var(--k-warn);flex:none}
+.rf-miss small{color:var(--mute);font-size:12.5px}
+.rf-d{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.rf-d p{margin:0;font-size:14px;font-weight:600;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.rf-d textarea{width:100%;min-height:40px;field-sizing:content;max-height:160px;resize:none;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:14px;line-height:1.4}
+.rf-d textarea:focus{border-color:var(--accent);outline:none}
+.rf-d .row{display:flex;justify-content:flex-end}
+.rf-wait{display:flex;flex-wrap:wrap;gap:6px}
+.rf-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.rf-foot .k-mute{margin-right:auto}
+.rf-more{margin-top:18px;display:flex;flex-direction:column;gap:8px}
+.rf-tg{display:flex;align-items:center;gap:6px;min-height:40px;padding:0;border:0;background:none;color:var(--ink);font-size:14.5px;font-weight:700;text-align:left}
+.rf-tg .ic{width:18px;height:18px;color:var(--mute);transition:transform .15s}.rf-tg[aria-expanded=true] .ic{transform:rotate(180deg)}
+.rf-tg span{font-weight:500;color:var(--mute)}
+.rf-r{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:46px;padding:6px 14px;border-top:1px solid var(--line);font-size:14px}
+.rf-r:first-child{border-top:0}
+.rf-r .t{flex:1 1 220px;min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}.rf-r .t:hover{text-decoration:underline}
+.rf-r .m{color:var(--mute);font-size:13px;white-space:nowrap}
+.rf-box{padding:2px 0}
+@container rf (max-width:900px){
+  .rf-cols{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:759px){
+  .rf-sum{font-size:16px}
+  .rf-act{flex:1 1 100%}
+  .rf-act .btn:not(.icon){flex:1 1 auto}
+  .rf-act .btn,.rf-foot .btn{min-height:44px}
+  .rf-d textarea{font-size:16px}
+  .rf-card{padding:14px}
+  .rf-dates{flex-wrap:nowrap;overflow-x:auto;margin:0 -2px 14px;padding:0 2px 2px;scrollbar-width:none}.rf-dates button{flex:none;min-height:54px}
+  .rf-foot .btn{flex:1 1 auto}
+  .rf-miss li,.rf-miss label{min-height:44px}
+  .rf-tg{min-height:44px}
+  .rf-r{padding:8px 12px}.rf-r .btn{min-height:44px}
+}
+</style>
+<script>'use strict';{
+/* Produto: tela Refinamento (pauta). Só lê por P.* e grava por P.setWeek, P.setCheck, P.setContent, P.setStage e S.patch. Textos sempre por textContent (K.h) */
+const App = window.App, U = App.util, S = App.store, ui = App.ui, P = App.product, K = App.kit, W = App.waiting, h = K.h, ico = K.ico;
+const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+const p2 = n => String(n).padStart(2, '0');
+const dm = s => { if (!P.isDay(s)) return ''; const d = U.parseDate(s); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1); };
+const wdShort = s => { const w = U.weekdayShort(U.parseDate(s).getDay()); return String(w).replace(/\.$/, '').toLowerCase(); };
+const usName = u => ((u.code ? u.code + ' ' : '') + (u.title || 'Sem título')).trim();
+const openUS = id => ui.navigate(ui.hashFor({ view: 'product', usId: id }));
+const openFeat = id => P.openFeature(id);
+const openAgenda = a => { if (a.kind === 'refine' || a.kind === 'deploy') openUS(a.id); else if (a.kind === 'ready' || a.kind === 'feature') openFeat(a.id); else ui.navigate(ui.hashFor({ view: 'product', tab: 'time' })); };
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function textDialog(title, text) {
+  const ta = h('textarea', '', null, { readonly: true, rows: '10', 'aria-label': 'Texto para copiar' }); ta.value = text; ta.style.cssText = 'width:100%;min-height:220px;font:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)';
+  const d = K.dialog({ title, width: 640, body: [h('p', 'k-mute', 'Não consegui copiar sozinho. Selecione o texto e copie (Ctrl+C).'), ta], actions: [K.btn('Fechar', { kind: 'primary', onClick: () => d.close() })] });
+  setTimeout(() => { ta.focus(); ta.select(); }, 30);
+}
+/* ================================================================ Refinamento */
+let selDate = null, showLate = false, showNo = false;
+const missing = u => P.ready(u).filter(x => !x.ok);
+function pautaText(date, us) {
+  const L = ['Pauta do refinamento, ' + wdShort(date) + ' ' + dm(date), ''];
+  us.forEach((u, i) => {
+    const f = P.featureOf(u), mi = missing(u), dq = P.openDoubts(u);
+    L.push((i + 1) + '. ' + usName(u) + (f ? ' (' + f.title + ')' : '') + ' [' + P.stage(P.stageOf(u)).label + ']');
+    L.push('   Falta: ' + (mi.length ? mi.map(x => x.label).join('; ') : 'nada, pronta para refinar'));
+    if (dq.length) { L.push('   Dúvidas:'); dq.forEach(d => L.push('   - ' + String(d.t).trim())); }
+    L.push('');
+  });
+  return L.join('\n').trim();
+}
+function postpone(u, date) {
+  const before = u.refineAt || null; S.patch(u.id, { refineAt: date });
+  ui.toast('Adiada para ' + wdShort(date) + ' ' + dm(date), { actionLabel: 'Desfazer', action: () => S.patch(u.id, { refineAt: before }) });
+}
+function dateDialog(u) {
+  const inp = K.input('', { type: 'date', 'aria-label': 'Nova data de refinamento' }); inp.value = P.nextRefine(u.refineAt);
+  const d = K.dialog({ title: 'Adiar ' + (u.code || 'a US'), width: 420, body: [K.field('Nova data do refinamento', inp)], actions: [K.btn('Cancelar', { cls: 'ghost', onClick: () => d.close() }), K.btn('Adiar', { kind: 'primary', onClick: () => { if (!P.isDay(inp.value)) { d.err('Escolha uma data.'); return; } d.close(); postpone(u, inp.value); } })] });
+}
+function doubtBox(u, dd) {
+  const ta = h('textarea', '', null, { rows: '2', 'aria-label': 'Resposta: ' + dd.t, placeholder: 'Resposta combinada no refinamento', 'data-fk': 'ra-' + u.id + '-' + dd.id }); ta.value = dd.answer || '';
+  const ok = K.btn('Respondida', { icon: 'check', fk: 'rd-' + u.id + '-' + dd.id, onClick: () => {
+    const cur = P.content(S.get(u.id)).doubts, old = cur.find(x => x.id === dd.id); if (!old) return;
+    const ans = ta.value.trim(), prev = { done: !!old.done, answer: old.answer || '' };
+    P.setContent(u.id, { doubts: cur.map(x => (x.id === dd.id ? Object.assign({}, x, { done: true, answer: ans }) : x)) });
+    ui.toast('Dúvida respondida', { actionLabel: 'Desfazer', action: () => P.setContent(u.id, { doubts: P.content(S.get(u.id)).doubts.map(x => (x.id === dd.id ? Object.assign({}, x, prev) : x)) }) });
+  } });
+  return h('div', 'rf-d', [h('p', '', dd.t), ta, h('div', 'row', ok)]);
+}
+function usCard(u, date) {
+  const f = P.featureOf(u), mi = missing(u), dq = P.openDoubts(u), ws = P.waitsOf(u), pronta = P.stageOf(u) === 'pronta', today = U.todayStr();
+  const t = h('button', 'rf-t', u.title || 'Sem título', { type: 'button', 'data-fk': 'rt-' + u.id }); t.addEventListener('click', () => openUS(u.id));
+  const head = h('div', 'rf-h', [h('span', 'rf-code', u.code || '—'), t, f ? K.featChip(f) : null, K.stageChip(P.stageOf(u))]);
+  const miss = h('ul', 'rf-miss', mi.map(x => {
+    if (x.auto) return h('li', '', [ico('dot'), h('span', '', [x.label, h('small', '', x.id === 'duvidas' ? ' (responda aqui mesmo)' : ' (preencha na US)')])]);
+    const cb = h('input', '', null, { type: 'checkbox', 'aria-label': 'Marcar: ' + x.label, 'data-fk': 'rc-' + u.id + '-' + x.id }); cb.addEventListener('change', () => P.setCheck(u.id, x.id, cb.checked));
+    return h('li', '', h('label', '', [cb, x.label]));
+  }), { role: 'list' });
+  const left = h('div', 'rf-sec', [h('h4', '', 'Falta no checklist'), mi.length ? miss : h('span', 'k-chip ok', 'Checklist completo')]);
+  const right = h('div', 'rf-sec', [h('h4', '', dq.length ? pl(dq.length, 'dúvida aberta', 'dúvidas abertas') : 'Dúvidas abertas')].concat(dq.length ? dq.map(d => doubtBox(u, d)) : [h('span', 'k-mute', 'Nenhuma dúvida aberta.')]));
+  const wt = ws.length ? h('div', 'rf-sec', [h('h4', '', 'Aguardando'), h('div', 'rf-wait', ws.map(x => { const w = W.of(x), due = W.isDue(x, today); return K.chip(W.name(x) + (w && w.since ? ' desde ' + dm(w.since) : '') + (due ? ', cobrar hoje' : ''), due ? 'bad' : 'warn', 'hourglass'); }))]) : null;
+  const done = K.btn('Marcar como Pronta', { kind: 'primary', icon: 'check', fk: 'rp-' + u.id, onClick: () => {
+    const t0 = S.get(u.id), before = { stage: t0.stage, log: (t0.log || []).slice(), done: !!t0.done };
+    P.setStage(u.id, 'pronta'); ui.toast((u.code || 'US') + ' marcada como Pronta', { actionLabel: 'Desfazer', action: () => S.patch(u.id, before) });
+  } });
+  const later = K.btn('Adiar', { icon: 'calendar', cls: 'ghost', fk: 'rl-' + u.id, attrs: { 'aria-haspopup': 'menu' } });
+  later.addEventListener('click', () => { const nx = P.nextRefine(u.refineAt); K.menu(later, [{ label: 'Próximo refinamento, ' + wdShort(nx) + ' ' + dm(nx), onClick: () => postpone(u, nx) }, { label: 'Escolher data…', onClick: () => dateDialog(u) }], 'Adiar ' + (u.code || '')); });
+  return h('article', 'k-card rf-card', [head, h('div', 'rf-cols', [left, right]), wt, h('div', 'rf-foot', pronta ? [h('span', 'k-chip ok', 'Já está Pronta'), later] : [done, later])], { 'aria-label': usName(u) });
+}
+function moreBlock(title, list, open, onToggle, target, lateTxt) {
+  if (!list.length) return null;
+  const tg = h('button', 'rf-tg', [ico('chevron-down'), title, h('span', '', ' (' + list.length + ')')], { type: 'button', 'aria-expanded': String(open), 'data-fk': 'rg-' + title });
+  tg.addEventListener('click', onToggle);
+  const body = open ? h('div', 'k-card rf-box', list.map(u => {
+    const t = h('button', 't', usName(u), { type: 'button' }); t.addEventListener('click', () => openUS(u.id));
+    const b = K.btn(target.sel ? 'Colocar neste refinamento' : 'Colocar em ' + dm(target.date), { cls: 'ghost', onClick: () => { const before = u.refineAt || null; S.patch(u.id, { refineAt: target.date }); selDate = target.date; ui.toast('Agora em ' + wdShort(target.date) + ' ' + dm(target.date), { actionLabel: 'Desfazer', action: () => S.patch(u.id, { refineAt: before }) }); } });
+    return h('div', 'rf-r', [t, h('span', 'm', lateTxt ? 'era ' + dm(u.refineAt) : 'sem data'), b]);
+  })) : null;
+  return h('section', 'rf-more', [tg, body]);
+}
+const refine = {
+  label: 'Refinamento', order: 2,
+  mount(el) { el.classList.add('rf-wrap'); },
+  render(el) {
+    const lid = P.listId();
+    K.redraw(el, () => {
+      const info = P.refineInfo(lid), cur = info.dates.includes(selDate) ? selDate : info.dates[0] || null;
+      const us = cur ? P.refineOn(cur, lid) : [], nDub = us.reduce((n, u) => n + P.openDoubts(u).length, 0), nRdy = us.filter(u => !missing(u).length).length;
+      const target = { date: cur || P.nextRefine(U.todayStr()), sel: !!cur };
+      const late = moreBlock('Data já passou', info.late, showLate, () => { showLate = !showLate; ui.render(); }, target, true), nod = moreBlock('Sem data', info.noDate, showNo, () => { showNo = !showNo; ui.render(); }, target, false);
+      if (!cur && !info.late.length && !info.noDate.length) return [h('div', 'k-empty', [h('h2', '', 'Nenhum refinamento marcado'), h('p', '', 'Abra uma US em Escrita ou Refinamento e escolha a data em “Refinar em”. As US do mesmo dia aparecem aqui como pauta, com o que falta e as dúvidas.'), K.btn('Abrir o Backlog', { kind: 'primary', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })) })])];
+      const out = [];
+      if (cur) {
+        const dates = h('div', 'rf-dates', info.dates.map(d => { const n = P.refineOn(d, lid).length; return h('button', '', [h('b', '', wdShort(d) + ' ' + dm(d)), h('span', '', d === U.todayStr() ? 'hoje, ' + pl(n, 'US', 'US') : pl(n, 'US', 'US'))], { type: 'button', 'aria-pressed': String(d === cur), 'data-fk': 'rd-' + d, onclick: () => { selDate = d; ui.render(); } }); }), { role: 'group', 'aria-label': 'Dia do refinamento' });
+        const copy = K.btn('Copiar pauta', { kind: 'primary', icon: 'copy', fk: 'rcopy', onClick: () => K.copy(pautaText(cur, us)).then(ok => { if (!ok) textDialog('Pauta do refinamento', pautaText(cur, us)); }) });
+        out.push(dates, h('div', 'rf-top', [h('p', 'rf-sum', [pl(us.length, 'US', 'US') + ', ' + (nRdy === 1 ? '1 pronta' : nRdy + ' prontas') + ' para refinar, ' + (nDub ? pl(nDub, 'dúvida aberta', 'dúvidas abertas') : 'nenhuma dúvida aberta'), h('small', '', 'Refinamento de ' + wdShort(cur) + ', ' + dm(cur))]), h('div', 'rf-act', copy)]), h('div', 'rf-list', us.map(u => usCard(u, cur))));
+      } else out.push(h('div', 'rf-top', [h('p', 'rf-sum', ['Nenhum refinamento marcado daqui para frente', h('small', '', 'Marque a data nas US abaixo ou na página da US.')])]));
+      return out.concat([late, nod]);
+    });
+  }
+};
+P.registerTab('refine', refine);
+}</script>
+<style>
+/* v21 86-product: moldura do Produto (cabeçalho com filtros e lista) e tela Backlog. Prefixo .pr- ; v23b: sem abas, cada tela é independente. Cores só pelos tokens */
 .pr-root{display:flex;flex-direction:column;gap:14px;padding-top:4px;min-width:0;max-width:100%}
 .pr-root [hidden]{display:none!important}
 .pr-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;min-width:0}
-.pr-tabs{min-width:0;max-width:100%}
 .pr-tools>.btn{flex:none;white-space:nowrap}
 .pr-scope{flex:none}.pr-scope button{white-space:nowrap;padding:0 9px}
 .pr-scope-empty{padding:24px}
-.pr-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex:0 0 auto;flex-wrap:nowrap}
-.pr-list{flex:none;width:170px;min-height:40px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:600}
+.pr-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex:0 1 auto;flex-wrap:nowrap}
+.pr-head>.pr-scope{margin-right:auto}
+.pr-head[hidden]{display:none!important}
+.pr-bell{display:none}
+.pr-list{flex:none;width:170px;min-height:36px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--mute);font:inherit;font-size:13.5px;font-weight:600}
+.pr-list:hover,.pr-list:focus-visible{color:var(--ink);border-color:var(--mute)}
 .pr-panes{min-width:0}
+.pr-root.pr-full{height:100%}
+.pr-root.pr-full .pr-panes{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.pr-root.pr-full .pr-pane:not([hidden]){flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.pr-root.pr-full .pt-root{flex:1 1 0}
+.pr-root.pr-full .pt-box{height:auto;flex:1 1 0;min-height:440px}
 .pr-pane{min-width:0}
 .pr-soon{max-width:440px;margin:56px auto 0;text-align:center;color:var(--mute)}
 .pr-soon p{margin:0 0 14px;font-size:15px}
 
 /* backlog */
-.pr-split{display:flex;align-items:flex-start;min-width:0}
+.pr-split{display:block;min-width:0}
 .pr-main{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:12px;container:prmain / inline-size}
 .pr-qa{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 6px 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
 .pr-qa:focus-within{border-color:var(--accent)}
@@ -20996,6 +21616,7 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-tc{min-width:0;display:flex;flex-direction:column;gap:2px}
 .pr-ttl{min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-ttl:hover{text-decoration:underline}
+.pr-tl{display:flex;align-items:center;gap:8px;min-width:0}.pr-tl .pr-ttl{flex:0 1 auto}.pr-stx{display:none;color:var(--k-bad);font-weight:700}
 .pr-sub{display:none;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pr-refine{font-size:13px;color:var(--ink);white-space:nowrap}
 .pr-refine.pr-nodate,.pr-ck{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -21048,40 +21669,6 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 .pr-cfeat span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-cfoot{display:flex;min-width:0}
 
-/* painel da feature */
-.pr-side{flex:0 0 390px;width:390px;max-width:100%;position:sticky;top:0;max-height:calc(100dvh - 130px);overflow-y:auto;overscroll-behavior:contain;margin-left:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.pr-sh{display:flex;align-items:center;gap:8px;padding:8px 8px 0 14px;position:sticky;top:0;background:var(--panel);z-index:1}
-.pr-shc{flex:1 1 auto;min-width:0}
-.pr-b-m{display:none}
-.pr-sb{padding:0 18px 18px}
-.pr-st{margin:8px 0 14px;font-size:19px;font-weight:800;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
-.pr-pf{margin:0 0 14px}
-.pr-pl{display:block;margin-bottom:4px;font-size:12.5px;font-weight:700;color:var(--mute)}
-.pr-pv{margin:0;font-size:14.5px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
-.pr-dl{margin:0 0 14px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.pr-drow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:6px 12px;border-top:1px solid var(--line);font-size:14px}
-.pr-drow:first-child{border-top:0}
-.pr-drow dt{flex:none;color:var(--mute)}
-.pr-drow dd{margin:0;min-width:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
-.pr-alert{margin:0 0 14px;padding:12px 14px;border:1px solid var(--k-bad);border-radius:10px;background:color-mix(in srgb,var(--k-bad) 9%,transparent)}
-.pr-alert.warn{border-color:var(--k-warn);background:color-mix(in srgb,var(--k-warn) 9%,transparent)}
-.pr-alert b{display:block;margin-bottom:4px;font-size:14.5px;color:var(--k-bad)}
-.pr-alert.warn b{color:var(--k-warn)}
-.pr-alert p{margin:0;font-size:14px;color:var(--ink)}
-.pr-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:18px}
-.pr-tn{min-width:0}
-.pr-tnh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 8px;margin-bottom:6px}
-.pr-tnh h3{margin:0;font-size:15px;font-weight:700}
-.pr-tnl{display:flex;gap:4px;flex-wrap:wrap}
-.pr-tk{display:flex;align-items:center;gap:6px;min-height:44px;min-width:0;border-top:1px solid var(--line)}
-.pr-cbw{flex:none;width:44px;height:44px;display:grid;place-items:center}
-.pr-cbw input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
-.pr-nic{flex:none;width:44px;display:grid;place-items:center;color:var(--mute)}
-.pr-nic .ic{width:16px;height:16px}
-.pr-tt{min-width:0;padding:8px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:14.5px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.pr-tt:hover{text-decoration:underline}
-.pr-tt.pr-done{color:var(--mute);text-decoration:line-through}
-
 /* caixa de cor da feature */
 .pr-own{flex:none;width:44px!important;height:44px;min-height:44px!important;padding:10px!important;border:0!important;background:none!important;cursor:pointer}
 .pr-own::-webkit-color-swatch-wrapper{padding:0}.pr-own::-webkit-color-swatch{border:1px dashed var(--mute);border-radius:50%}.pr-own.on::-webkit-color-swatch{border:2px solid var(--ink)}
@@ -21103,7 +21690,7 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 @container prmain (max-width:700px){
   .pr-colh,.pr-code,.pr-refine,.pr-ck,.pr-gcount,.pr-gday,.pr-gpi{display:none!important}
   .pr-ctop .pr-code{display:inline!important}
-  .pr-sub{display:block}
+  .pr-sub{display:block}.pr-stl{display:none!important}.pr-stx{display:inline}
   .pr-gtxt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:1 1 0;min-width:0}
   .pr-gsub{display:block;max-width:100%;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pr-row{grid-template-columns:24px minmax(0,1fr) auto auto 36px;column-gap:8px}
@@ -21111,14 +21698,11 @@ App.timeline = { model, rangeOf, dwOf, leftW };
 }
 @media (max-width:759px){
   .pr-head{flex-direction:column;align-items:stretch}
-  .pr-tabs{width:100%}
-  .pr-tabs .k-seg{display:flex;width:100%}
-  .pr-tabs .k-seg button{flex:1 0 auto;padding:0 9px}
+  .pr-head>.pr-scope{margin-right:0}
   .pr-tools{margin-left:0;flex:1 1 auto;flex-wrap:wrap}
   .pr-scope{flex:1 1 100%;display:flex}.pr-scope button{flex:1 1 auto;padding:0 8px}
-  .pr-list{flex:1 1 auto;min-width:0;max-width:none}
+  .pr-list{flex:1 1 auto;min-width:0;max-width:none;width:auto;min-height:44px}
   .pr-tools>.btn{flex:none;min-height:40px;padding:0 12px}
-  .pr-list{width:0}
   .pr-irow{flex-wrap:wrap}.pr-irow input{flex-basis:calc(100% - 48px)}.pr-irow .btn{flex:1 1 100%}
   .pr-qa{flex-wrap:wrap;row-gap:6px;padding:6px 6px 6px 14px}
   #view-product .pr-qa input{flex:1 1 180px;font-size:16px}
@@ -21130,24 +21714,17 @@ App.timeline = { model, rangeOf, dwOf, leftW };
   .pr-colh,.pr-d{display:none!important}
   .pr-row{grid-template-columns:24px minmax(0,1fr) auto auto 44px;column-gap:6px;min-height:60px;padding:4px 2px 4px 0}
   .pr-code{display:none}
-  .pr-sub{display:block}
+  .pr-sub{display:block}.pr-stl{display:none!important}.pr-stx{display:inline}
   .pr-grip{width:32px;height:48px}
   .pr-more{width:44px;height:44px;min-height:44px}
   .pr-gh{min-height:58px;gap:6px}
   .pr-gph{width:32px}
   .pr-chev{width:40px;height:44px}
   .pr-add{width:44px;height:44px;min-height:44px}
-  .pr-split.pr-open .pr-main{display:none}
-  .pr-split.pr-open .pr-side{flex:1 1 auto;width:auto;margin:0;border:0;border-radius:0;max-height:none;position:static}
-  .pr-b-m{display:inline-grid}
-  .pr-b-d{display:none!important}
   .pr-board{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;overscroll-behavior-x:contain}
   .pr-col{flex:0 0 80%;min-width:240px;max-height:calc(100dvh - 300px);scroll-snap-align:start}
   .pr-card{padding:12px}
   .pr-cm{width:44px;height:44px;min-height:44px}
-  .pr-cbw{width:44px;height:44px}
-  .pr-tk{min-height:48px}
-  .pr-side{border-radius:0}
 }
 @media (max-width:759px){.pr-sw{width:44px;height:44px}}
 </style>
@@ -21165,15 +21742,24 @@ let mode = MODES.includes(lsGet(LSK.mode)) ? lsGet(LSK.mode) : 'up';
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(lsGet(LSK.coll) || '[]')); } catch (e) { collapsed = new Set(); }
 const saveColl = () => lsSet(LSK.coll, JSON.stringify(Array.from(collapsed)));
-let openFid = null, dragSt = null, justDragged = false;
+let dragSt = null, justDragged = false;
 let inl = null, inlVal = ''; // v22: feature com a linha "Nova US" aberta dentro do grupo
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 /* ================================================================ moldura */
-let root = null, head = null, tabBox = null, tabSeg = null, tabSig = '', listSel = null, box = null, soon = null, scopeSeg = null;
+let newFeat = null, root = null, head = null, listSel = null, box = null, soon = null, scopeSeg = null, scopeBox = null;
 const panes = {};
-const tabOpts = () => Object.keys(P.tabs).filter(id => id !== 'us' && P.tabs[id] && P.tabs[id].label)
-  .map(id => ({ id, label: P.tabs[id].label, order: P.tabs[id].order || 0 })).sort((a, b) => a.order - b.order).map(o => ({ id: o.id, label: o.label }));
+/** v23b: nome de cada tela (título da página e menu lateral) */
+const SCREENS = { backlog: 'Backlog', refine: 'Refinamento', prio: 'Priorização', time: 'Linha do tempo', pis: 'PIs' };
+/** tela efetiva da rota: no PC a tela inicial do celular (#product-home) mostra o Backlog */
+P.screen = () => {
+  const r = ui.route || {};
+  if (r.view !== 'product') return null;
+  if (r.usId) return 'us';
+  const t = r.tab || 'backlog';
+  return t === 'home' && !ui.isMobile() ? 'backlog' : t;
+};
+P.SCREENS = SCREENS;
 /** segmentos (k-seg) com estado atualizável sem recriar os botões */
 function mkSeg(opts, label, onPick) {
   const el = h('div', 'k-seg', opts.map(o => h('button', '', o.label, { type: 'button', 'data-v': o.id, 'aria-pressed': 'false', onclick: () => onPick(o.id) })), { role: 'group', 'aria-label': label });
@@ -21191,14 +21777,6 @@ function syncListSel() {
   if (listSel && listSel.isConnected) listSel.replaceWith(next);
   listSel = next;
 }
-function syncTabs(cur) {
-  const opts = tabOpts(), sig = opts.map(o => o.id + '|' + o.label).join(',');
-  if (!tabSeg || sig !== tabSig) {
-    tabSeg = mkSeg(opts, 'Abas do Produto', id => ui.navigate(ui.hashFor({ view: 'product', tab: id })));
-    tabBox.replaceChildren(tabSeg.el); tabSig = sig;
-  }
-  tabSeg.set(cur);
-}
 function paneFor(id) {
   if (!panes[id]) {
     const d = h('div', 'pr-pane', null, { 'data-tab': id }); d.hidden = true; box.append(d); panes[id] = d;
@@ -21211,21 +21789,26 @@ App.ui.registerView('product', {
   mount(el) {
     listSel = K.listSelect(P.listId(), { all: true }); listSel.classList.add('pr-list');
     listSel.addEventListener('change', () => P.setListId(listSel.value));
-    tabBox = h('div', 'pr-tabs');
-    scopeSeg = mkSeg([{ id: 'sc-all', label: 'Tudo' }, { id: 'sc-backlog', label: 'Backlog' }, { id: 'sc-pi', label: 'Em PI' }, { id: 'sc-sprint', label: 'Em sprint' }], 'Filtrar por planejamento', id => P.setScope(id.slice(3)));
+    scopeSeg = mkSeg([{ id: 'sc-all', label: 'Tudo' }, { id: 'sc-backlog', label: 'Sem PI' }, { id: 'sc-pi', label: 'Em PI' }, { id: 'sc-sprint', label: 'Em sprint' }], 'Filtrar por planejamento', id => P.setScope(id.slice(3)));
     scopeSeg.el.classList.add('pr-scope');
-    head = h('div', 'pr-head', [tabBox, h('div', 'pr-tools', [scopeSeg.el, listSel, K.btn('Nova feature', { icon: 'layers', onClick: () => featureDialog(null) })])]);
+    newFeat = K.btn('Nova feature', { icon: 'layers', onClick: () => featureDialog(null) });
+    head = h('div', 'pr-head', [scopeSeg.el, h('div', 'pr-tools', [newFeat, listSel])]);
     box = h('div', 'pr-panes');
-    soon = h('div', 'pr-soon', [h('p', '', 'Em construção'), K.btn('Voltar ao backlog', { onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })) })]);
+    soon = h('div', 'pr-soon', [h('p', '', 'Tela não encontrada'), K.btn('Ir para o Backlog', { onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })) })]);
     soon.hidden = true;
     root = h('div', 'pr-root', [head, box, soon]);
     el.replaceChildren(root);
   },
   render() {
     if (!root) return;
-    const r = ui.route || {}, us = !!r.usId, tab = us ? 'us' : (r.tab || 'backlog');
-    head.hidden = us;
-    if (!us) { syncTabs(tab); scopeSeg.set('sc-' + P.scope()); }
+    const r = ui.route || {}, tab = P.screen() || 'backlog', own = tab === 'us' || tab === 'feature';
+    head.hidden = own;
+    if (!own) {
+      scopeSeg.set('sc-' + P.scope());
+      const withScope = tab === 'backlog' || tab === 'time';
+      scopeSeg.el.hidden = !withScope; newFeat.hidden = tab !== 'backlog';
+    }
+    root.classList.toggle('pr-full', tab === 'time' && !ui.isMobile());
     syncListSel();
     if (document.activeElement !== listSel && listSel.value !== P.listId()) listSel.value = P.listId();
     Object.keys(panes).forEach(k => { panes[k].hidden = true; });
@@ -21233,7 +21816,13 @@ App.ui.registerView('product', {
     soon.hidden = !!def;
     if (def) { const p = paneFor(tab); p.hidden = false; safe(() => def.render(p, r), 'produto ' + tab); }
   },
-  title() { return 'Produto'; }
+  /** v23b: o título da página é o nome da tela (ou da feature, ou o código da US) */
+  title() {
+    const r = ui.route || {}, tab = P.screen();
+    if (tab === 'us') { const u = S.get(r.usId); return u ? (u.code || u.title || 'US') : 'US'; }
+    if (tab === 'feature') return 'Feature'; // o nome grande fica na página
+    return SCREENS[tab] || 'Produto';
+  }
 });
 
 /* ================================================================ helpers da aba Backlog */
@@ -21366,8 +21955,9 @@ function delFeature(f) {
   const n = P.storiesOf(f.id).length;
   ui.confirm({ title: 'Excluir a feature?', message: n ? (n === 1 ? '1 US vai junto' : n + ' US vão junto') + ' para a lixeira.' : 'A feature vai para a lixeira.', okLabel: 'Excluir', danger: true }).then(ok => {
     if (!ok) return;
-    if (openFid === f.id) openFid = null;
+    const here = ui.route && ui.route.featId === f.id;
     T.trash(f.id);
+    if (here) ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' }));
     ui.toast('Feature movida para a lixeira', { actionLabel: 'Desfazer', action: () => T.restore(f.id) });
   });
 }
@@ -21458,7 +22048,7 @@ function featureDialog(f) {
     } else {
       const nf = P.createFeature(fields);
       if (!nf) { d.err('Não foi possível criar a feature.'); return; }
-      openFid = nf.id;
+      d.close(); P.openFeature(nf.id); return;
     }
     d.close();
   };
@@ -21483,11 +22073,12 @@ function featureDialog(f) {
 function qaFocus(fid) {
   const f = fid ? S.get(fid) : null;
   if (P.isFeature(f)) { // v22: a nova US nasce embaixo da feature, como as tarefas numa seção
+    if (ui.route.featId === f.id && P.focusFeatNew) { P.focusFeatNew(); return; } // v23b: na própria página da feature, foca a criação rápida
     inl = f.id; inlVal = ''; collapsed.delete(f.id);
-    if (ui.route.usId || (ui.route.tab || 'backlog') !== 'backlog') ui.navigate('#product'); else if (BL) backlog.render();
+    if (P.screen() !== 'backlog') ui.navigate('#product'); else if (BL) backlog.render();
     return;
   }
-  if (ui.route.usId || (ui.route.tab || 'backlog') !== 'backlog') ui.navigate('#product');
+  if (P.screen() !== 'backlog') ui.navigate('#product');
   const apply = () => { if (!BL) return false; syncFeat(); BL.featSel.value = f ? f.id : ''; syncPlace(true); BL.qaIn.focus(); return true; };
   if (!apply()) setTimeout(apply, 80);
 }
@@ -21534,44 +22125,6 @@ function syncFeat() {
   syncPlace();
 }
 
-function addTask(f) { /* a tarefa da feature mora na lista da feature */ const t = T.create({ title: 'Nova tarefa', parentId: f.id }); if (t) ui.openTask(t.id); }
-function addNote(f) { const n = P.addNote(f.id, 'Anotação'); if (n) ui.openNote(n.id); }
-function closeSide() { openFid = null; ui.render(); }
-
-/* ================================================================ painel da feature */
-function sideNodes(f) {
-  const us = P.storiesOf(f.id), dn = us.filter(u => !P.isUp(u)).length, hl = P.health(f), ch = P.childrenOf(f.id);
-  const field = (label, text) => (text ? h('div', 'pr-pf', [h('span', 'pr-pl', label), h('p', 'pr-pv', text)]) : null);
-  const drow = (label, val) => h('div', 'pr-drow', [h('dt', '', label), h('dd', '', val)]);
-  let alert = null;
-  if (hl.status === 'late') alert = h('div', 'pr-alert', [h('b', '', 'Passa do prazo em ' + plural(hl.days, 'dia', 'dias')), h('p', '', 'A última US fica pronta em ' + K.day(hl.last) + '.')], { role: 'status' });
-  else if (hl.status === 'nodate') alert = h('div', 'pr-alert warn', [h('b', '', plural(hl.undated, 'US sem data', 'US sem data')), h('p', '', 'Sem data de refinamento, o prazo não pode ser conferido.')], { role: 'status' });
-  const rows = ch.tasks.map(t => {
-    const cb = h('input', '', null, { type: 'checkbox', 'aria-label': 'Concluir ' + (t.title || 'tarefa'), 'data-fk': 'ck-' + t.id });
-    cb.checked = !!t.done;
-    cb.addEventListener('change', () => T.toggle(t.id));
-    return h('div', 'pr-tk', [h('span', 'pr-cbw', [cb]), h('button', 'pr-tt' + (t.done ? ' pr-done' : ''), t.title || 'Sem título', { type: 'button', 'data-fk': 'tt-' + t.id, onclick: () => { if (!justDragged) ui.openTask(t.id); } })]);
-  }).concat(ch.notes.map(n => h('div', 'pr-tk', [h('span', 'pr-nic', [ico('note')]), h('button', 'pr-tt', n.title || 'Anotação', { type: 'button', 'data-fk': 'nt-' + n.id, onclick: () => ui.openNote(n.id) })])));
-  return [
-    h('div', 'pr-sh', [
-      h('button', 'btn icon ghost pr-b-m', ico('chevron-left'), { type: 'button', 'aria-label': 'Voltar à lista', 'data-fk': 'pr-back', onclick: closeSide }),
-      h('div', 'pr-shc', [K.chip('Feature', 'acc', 'layers')]),
-      h('button', 'btn icon ghost pr-b-d', ico('close'), { type: 'button', 'aria-label': 'Fechar painel', 'data-fk': 'pr-close', onclick: closeSide })
-    ]),
-    h('div', 'pr-sb', [
-      h('h2', 'pr-st', [K.featMark(f, 'lg'), ' ', f.title || 'Sem título']),
-      field('Problema', f.problem), field('Resultado esperado', f.outcome), field('Fora do escopo', f.scopeOut),
-      h('dl', 'pr-dl', [drow('Pronta até', dayOrNone(f.readyBy)), drow('Implantar até', dayOrNone(f.deployBy)), drow('PI', P.piLabel(f)), drow('US', us.length + ' ligadas, ' + dn + ' ' + (dn === 1 ? 'pronta' : 'prontas'))]),
-      alert,
-      h('div', 'pr-acts', [K.btn('Editar', { icon: 'edit', fk: 'pr-edit', onClick: () => featureDialog(f) }), K.link('Nova US nesta feature', 'plus', () => qaFocus(f.id), { 'data-fk': 'pr-newus' })]),
-      h('section', 'pr-tn', [
-        h('div', 'pr-tnh', [h('h3', '', 'Tarefas e notas'), h('div', 'pr-tnl', [K.link('+ Tarefa', null, () => addTask(f), { 'data-fk': 'pr-task' }), K.link('+ Nota', null, () => addNote(f), { 'data-fk': 'pr-note' })])]),
-        rows.length ? h('div', 'pr-tlist', rows) : h('p', 'k-mute', 'Nada ainda. Use “+ Tarefa” ou “+ Nota”.')
-      ])
-    ])
-  ];
-}
-
 /* ================================================================ aba Backlog */
 let BL = null;
 
@@ -21590,10 +22143,14 @@ function inlineRow(f) {
 }
 function usRow(u, ctx) {
   const wt = ctx.wait.get(u.id), rd = P.ready(u), ok = rd.filter(x => x.ok).length;
-  const refine = u.refineAt ? K.day(u.refineAt) : '';
+  const dep = !P.isUp(u) ? P.deployOf(u) : null;
+  // v23b: a data que vale para a etapa: refinar (upstream) ou implantar/implantada (downstream); "sem data" só sem nenhuma
+  const when = u.refineAt ? { t: 'refinar ' + K.day(u.refineAt), c: K.day(u.refineAt) } : dep && dep.date ? { t: (dep.real ? 'implantada ' : 'implantar ') + K.day(dep.date), c: K.day(dep.date) } : null;
+  const refine = when ? when.c : '';
   const grip = h('button', 'pr-grip', ico('drag'), { type: 'button', 'aria-label': 'Arrastar ' + (u.code || 'US') + ': ' + (u.title || ''), title: 'Arrastar', 'data-fk': 'g-' + u.id, onpointerdown: e => startDrag(e, 'us', u.id) });
   const ttl = h('button', 'pr-ttl', u.title || 'Sem título', { type: 'button', 'data-fk': 't-' + u.id, onclick: () => { if (!justDragged) openUS(u.id); } });
-  const tc = h('div', 'pr-tc', [ttl, h('span', 'pr-sub', (u.code || '') + ' · ' + (u.refineAt ? 'refinar ' + refine : 'sem data'))]);
+  const stale = P.isStale(u), sd = P.daysIn(u), stx = 'parada há ' + plural(sd, 'dia', 'dias');
+  const tc = h('div', 'pr-tc', [h('div', 'pr-tl', [ttl, stale ? K.chip(stx, 'bad pr-stl', 'clock') : null]), h('span', 'pr-sub', [u.code || '', stale ? h('b', 'pr-stx', ' · ' + stx) : null, when || !stale ? ' · ' + (when ? when.t : 'sem data') : ''])]);
   const wait = wt ? K.chip(W.name(wt) || 'Aguardando', 'bad', 'hourglass') : h('span', 'pr-w');
   const more = h('button', 'btn icon ghost pr-more', ico('more'), { type: 'button', 'aria-label': 'Ações da ' + (u.code || 'US'), 'data-fk': 'm-' + u.id, onclick: e => usMenu(u, e.currentTarget) });
   return h('div', 'pr-row', [
@@ -21601,7 +22158,7 @@ function usRow(u, ctx) {
     h('span', 'pr-code pr-d', u.code || '—'),
     tc,
     wait,
-    h('span', 'pr-refine pr-d' + (u.refineAt ? '' : ' pr-nodate'), refine || 'Sem data'),
+    h('span', 'pr-refine pr-d' + (when ? '' : ' pr-nodate'), when ? (u.refineAt ? refine : when.t) : 'Sem data'),
     h('span', 'pr-ck pr-d', ok + '/' + rd.length, { title: 'Checklist: ' + ok + ' de ' + rd.length }),
     K.stageChip(P.stageOf(u)),
     more
@@ -21653,7 +22210,7 @@ function cardNode(u, s, ctx) {
     h('div', 'pr-ctop', [h('span', 'pr-code', u.code || '—'), h('button', 'btn icon ghost pr-cm', ico('more'), { type: 'button', 'aria-label': 'Ações da ' + (u.code || 'US'), 'data-fk': 'm-' + u.id, onclick: e => cardMenu(u, e.currentTarget) })]),
     h('button', 'pr-ctitle', u.title || 'Sem título', { type: 'button', 'data-fk': 't-' + u.id, onclick: () => { if (!justDragged) openUS(u.id); } }),
     h('div', 'pr-cfeat', [K.featMark(f), h('span', '', f ? (f.title || 'Sem título') : 'Sem feature')]),
-    h('div', 'pr-cfoot', [K.chip(when, stale ? 'bad' : '', 'clock'), wt ? K.chip(W.name(wt) || 'Aguardando', 'warn', 'hourglass') : null])
+    h('div', 'pr-cfoot', [K.chip(stale ? 'parada há ' + plural(days, 'dia', 'dias') : when, stale ? 'bad' : '', 'clock'), wt ? K.chip(W.name(wt) || 'Aguardando', 'warn', 'hourglass') : null])
   ], { 'data-us': u.id, 'data-cstage': s.id, 'data-ctx-kind': 'pcard', 'data-ctx-id': u.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
   card.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.target.closest('.pr-cm')) startDrag(e, 'card', u.id); });
   return card;
@@ -21702,21 +22259,14 @@ const backlog = {
     const list = h('div', 'pr-glist'), board = h('div', 'pr-board');
     board.hidden = true;
     const main = h('div', 'pr-main', [qa, bar, list, board]);
-    const side = h('aside', 'pr-side'); side.hidden = true; side.setAttribute('aria-label', 'Painel da feature');
-    const split = h('div', 'pr-split', [main, side]);
-    el.append(h('div', 'pr-bl', [split]));
-    BL = { qaIn, featSel, placeBox, place: null, placeSig: null, placeTouched: false, featSig: null, seg, hint, list, board, split, side };
+    el.append(h('div', 'pr-bl', [h('div', 'pr-split', [main])]));
+    BL = { qaIn, featSel, placeBox, place: null, placeSig: null, placeTouched: false, featSig: null, seg, hint, list, board };
   },
   render() {
     if (!BL) return;
     const lid = P.listId();
-    if (openFid && !P.isFeature(S.get(openFid))) openFid = null;
-    const open = !!openFid;
     BL.seg.set(mode);
     BL.hint.textContent = mode === 'down' ? 'Quando a US fica Pronta, ela passa para este quadro. Arraste o cartão quando a US mudar de etapa.' : 'Arraste a alça para reordenar ou levar a US para outra feature.';
-    BL.split.classList.toggle('pr-open', open);
-    BL.side.hidden = !open;
-    if (open) K.redraw(BL.side, () => sideNodes(S.get(openFid)), true);
     if (dragSt) return;
     syncFeat();
     const empty = !P.features(lid).length && !P.stories(lid).length;
@@ -21724,13 +22274,387 @@ const backlog = {
     if (showBoard) K.redraw(BL.board, () => boardNodes(lid), true); else K.redraw(BL.list, () => (empty ? [emptyBlock()] : listNodes(lid)), true);
     BL.board.hidden = !showBoard;
     BL.list.hidden = showBoard;
+    if (pendingOrph) { pendingOrph = false; const g = BL.list.querySelector('[data-grp=""]'); if (g) requestAnimationFrame(() => g.scrollIntoView({ block: 'start' })); }
   }
 };
 P.registerTab('backlog', backlog);
 
-/** abre o painel de uma feature (usado pelo menu de contexto e pela lista) */
-P.openFeature = id => { openFid = id || null; ui.render(); };
+/** v23b: "Sem feature" do menu lateral abre o Backlog já rolado até as US órfãs */
+let pendingOrph = false;
+P.gotoOrphans = () => {
+  pendingOrph = true; if (mode === 'down') { mode = 'up'; lsSet(LSK.mode, mode); } collapsed.delete('_'); saveColl();
+  if (P.screen() === 'backlog') ui.render(); else ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' }));
+};
 P.newFeature = () => featureDialog(null);
+/** pedaços da tela Backlog que a página da feature reaproveita (linha da US, arrastar, menus) */
+P.shared = { usRow, startDrag, waitMap, featItems, featMenu, featureDialog, qaFocus, delFeature, usMenu, openUS, dragging: () => !!dragSt, justDragged: () => justDragged, plural };
+}</script>
+<style>
+/* v23b 85b-product-feature: página própria da feature (rota #feat-t-xxxx). Prefixo .fp- ; reaproveita as linhas de US do Backlog (.pr-row); cores só pelos tokens */
+.fp-wrap{max-width:1240px;margin:0 auto;padding:4px 0 40px;min-width:0}
+.fp-top{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--mute)}
+.fp-back{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 8px 0 2px;border:0;background:none;color:var(--mute);font-size:14px;font-weight:600}
+.fp-back .ic{width:18px;height:18px}.fp-back:hover{color:var(--ink)}
+.fp-head{display:flex;align-items:center;gap:12px;margin:8px 0 12px;min-width:0}
+.fp-mark{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.fp-mark .k-fm{width:26px;height:26px;font-size:23px}.fp-mark .k-dot{width:16px;height:16px;border-radius:5px}
+.fp-name{flex:1 1 0;min-width:0;margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
+.fp-acts{flex:none;display:flex;align-items:center;gap:8px}
+.fp-sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 14px;min-width:0}
+.fp-meta{display:flex;flex-direction:column;gap:1px;min-width:0}
+.fp-meta span{font-size:12px;font-weight:600;color:var(--mute)}
+.fp-meta b{font-size:14.5px;font-weight:700;overflow-wrap:anywhere}
+.fp-stages{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.fp-stages .k-chip{height:26px;padding:0 10px;font-size:12.5px}
+.fp-stages .k-chip b{font-weight:800}
+.fp-alert{margin:0 0 14px;padding:12px 14px;border:1px solid var(--k-bad);border-radius:10px;background:color-mix(in srgb,var(--k-bad) 9%,transparent)}
+.fp-alert.warn{border-color:var(--k-warn);background:color-mix(in srgb,var(--k-warn) 9%,transparent)}
+.fp-alert b{display:block;margin-bottom:2px;font-size:14.5px;color:var(--k-bad)}.fp-alert.warn b{color:var(--k-warn)}
+.fp-alert p{margin:0;font-size:14px;color:var(--ink)}
+.fp-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start;min-width:0}
+.fp-main{min-width:0;display:flex;flex-direction:column;gap:12px;container:prmain / inline-size}
+.fp-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.fp-bar h2{margin:0;font-size:16px;font-weight:700;flex:1 1 auto}
+.fp-new{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 6px 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
+.fp-new:focus-within{border-color:var(--accent)}
+.fp-new>.ic{flex:none;color:var(--mute);width:18px;height:18px}
+#view-product .fp-new input{flex:1 1 auto;width:auto;min-width:0;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:15px;outline:none}
+.fp-new .btn{flex:none;min-height:34px;padding:0 12px}
+.fp-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.fp-card{padding:14px 16px;min-width:0}
+.fp-card h3{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--mute);letter-spacing:.01em}
+.fp-txt{display:block;width:100%;min-height:44px;margin:0;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.5;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.fp-txt:hover{border-color:var(--line)}
+.fp-txt.empty{color:var(--mute);font-style:normal}
+#view-product .fp-area{display:block;width:100%;min-height:90px;field-sizing:content;max-height:260px;padding:8px;border:1px solid var(--accent);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:14.5px;line-height:1.5;resize:none;outline:none}
+.fp-dates{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.fp-dates li+li{border-top:1px solid var(--line)}
+.fp-dt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;text-align:left}
+.fp-dt:hover .fp-dl{text-decoration:underline}
+.fp-dd{flex:none;width:58px;font-size:12.5px;font-weight:700;color:var(--mute);font-variant-numeric:tabular-nums}
+.fp-dl{min-width:0;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.fp-dl small{font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp-dt.done .fp-dl{text-decoration:line-through;color:var(--mute)}
+.fp-tnh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin-bottom:4px}
+.fp-tnh h3{margin:0}
+.fp-tnl{display:flex;gap:4px;flex-wrap:wrap}
+.fp-tk{display:flex;align-items:center;gap:6px;min-height:44px;min-width:0;border-top:1px solid var(--line)}
+.fp-cbw{flex:none;width:44px;height:44px;display:grid;place-items:center}
+.fp-nic{flex:none;width:44px;display:grid;place-items:center;color:var(--mute)}.fp-nic .ic{width:16px;height:16px}
+.fp-tt{min-width:0;padding:8px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:14.5px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.fp-tt:hover{text-decoration:underline}.fp-tt.done{color:var(--mute);text-decoration:line-through}
+@container prmain (max-width:700px){.fp-bar h2{flex-basis:100%}}
+@media (max-width:1060px){.fp-cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:759px){
+  .fp-head{align-items:flex-start;flex-wrap:wrap}
+  .fp-name{font-size:22px;flex-basis:calc(100% - 56px)}
+  .fp-acts{flex:1 1 100%}.fp-acts .btn:not(.icon){flex:1 1 auto}
+  .fp-acts .btn{min-height:44px}.fp-acts .btn.icon{width:44px}
+  #view-product .fp-new input{font-size:16px}
+  #view-product .fp-area{font-size:16px}
+}
+</style>
+<script>'use strict';{
+/* Produto: página da feature. Uma página só, sem abas. Lê por P.* e grava por P.createUS, T.update e os mesmos menus do Backlog (P.shared). Textos sempre por textContent (K.h) */
+const App = window.App, U = App.util, S = App.store, T = App.tasks, ui = App.ui, P = App.product, K = App.kit, W = App.waiting, h = K.h, ico = K.ico;
+const lsGet = k => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { window.localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } };
+const MKEY = 'mt-feat-mode', MODES = ['up', 'down', 'both'];
+let mode = MODES.includes(lsGet(MKEY)) ? lsGet(MKEY) : 'both';
+const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+const dm = s => (P.isDay(s) ? K.day(s) : 'Sem data');
+const SH = () => P.shared || {};
+const backlogHash = ui.hashFor({ view: 'product', tab: 'backlog' });
+
+/** v23b: abre a página da feature (calendário, Hoje, menu de contexto, linha do tempo, página da US) */
+P.openFeature = id => { if (id) ui.navigate(ui.hashFor({ view: 'product', tab: 'feature', featId: id })); };
+P.focusFeatNew = () => { const i = document.querySelector('#view-product [data-fk="fp-newus"]'); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } };
+
+/* ---- campos de texto: clique edita na hora, salva ao sair ---- */
+function textBlock(f, key, label, invite) {
+  const val = String(f[key] || '');
+  const box = h('div', 'fp-card k-card', null, { 'data-fp': key });
+  const show = () => {
+    const b = h('button', 'fp-txt' + (val ? '' : ' empty'), val || invite, { type: 'button', 'aria-label': (val ? 'Editar: ' : 'Escrever: ') + label, 'data-fk': 'fp-' + key });
+    b.addEventListener('click', edit);
+    box.replaceChildren(h('h3', '', label), b);
+  };
+  function edit() {
+    const ta = h('textarea', 'fp-area', null, { rows: '3', maxlength: '1000', 'aria-label': label, 'data-fk': 'fp-' + key });
+    ta.value = val;
+    let done = false;
+    const fin = save => {
+      if (done) return; done = true;
+      const v = ta.value.trim();
+      if (save && v !== val.trim()) T.update(f.id, { [key]: v });
+      else show();
+    };
+    ta.addEventListener('blur', () => fin(true));
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ta.value = val; fin(false); } });
+    box.replaceChildren(h('h3', '', label), ta);
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  show();
+  return box;
+}
+
+/* ---- próximas datas ---- */
+function datesBlock(f, us) {
+  const today = U.todayStr(), ids = new Set([f.id].concat(us.map(u => u.id)));
+  const rows = P.agenda(today, U.addDays(today, 60)).filter(a => ids.has(a.id) && a.kind !== 'mark' && a.kind !== 'period');
+  const go = a => { if (a.kind === 'refine' || a.kind === 'deploy') SH().openUS(a.id); else ui.navigate(ui.hashFor({ view: 'product', tab: 'time' })); };
+  const list = rows.length ? h('ul', 'fp-dates', rows.slice(0, 8).map(a => {
+    const d = U.parseDate(a.date), wd = String(U.weekdayShort(d.getDay())).replace(/\.$/, '').toLowerCase();
+    const b = h('button', 'fp-dt' + (a.done ? ' done' : ''), [h('span', 'fp-dd', wd + ' ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0')), h('span', 'fp-dl', [a.label, a.id === f.id ? null : h('small', '', a.title)])], { type: 'button' });
+    b.addEventListener('click', () => go(a));
+    return h('li', '', b);
+  })) : h('p', 'k-mute', 'Nenhuma data nos próximos 60 dias. Marque o refinamento nas US ou o prazo da feature.');
+  return h('section', 'fp-card k-card', [h('h3', '', 'Próximas datas'), list], { 'data-fp': 'dates' });
+}
+
+/* ---- tarefas e notas (como no antigo painel) ---- */
+function tasksBlock(f) {
+  const ch = P.childrenOf(f.id);
+  const addTask = () => { const t = T.create({ title: 'Nova tarefa', parentId: f.id }); if (t) ui.openTask(t.id); };
+  const addNote = () => { const n = P.addNote(f.id, 'Anotação'); if (n) ui.openNote(n.id); };
+  const rows = ch.tasks.map(t => {
+    const cb = h('input', '', null, { type: 'checkbox', 'aria-label': 'Concluir ' + (t.title || 'tarefa'), 'data-fk': 'ck-' + t.id });
+    cb.checked = !!t.done; cb.addEventListener('change', () => T.toggle(t.id));
+    return h('div', 'fp-tk', [h('span', 'fp-cbw', [cb]), h('button', 'fp-tt' + (t.done ? ' done' : ''), t.title || 'Sem título', { type: 'button', 'data-fk': 'tt-' + t.id, onclick: () => ui.openTask(t.id) })]);
+  }).concat(ch.notes.map(n => h('div', 'fp-tk', [h('span', 'fp-nic', [ico('note')]), h('button', 'fp-tt', n.title || 'Anotação', { type: 'button', 'data-fk': 'nt-' + n.id, onclick: () => ui.openNote(n.id) })])));
+  return h('section', 'fp-card k-card', [
+    h('div', 'fp-tnh', [h('h3', '', 'Tarefas e notas'), h('div', 'fp-tnl', [K.link('+ Tarefa', null, addTask, { 'data-fk': 'pr-task' }), K.link('+ Nota', null, addNote, { 'data-fk': 'pr-note' })])]),
+    rows.length ? h('div', '', rows) : h('p', 'k-mute', 'Nada ainda. Use “+ Tarefa” ou “+ Nota”.')
+  ], { 'data-fp': 'tasks' });
+}
+
+/* ---- US da feature ---- */
+function usBlock(f, all) {
+  const shown = mode === 'up' ? all.filter(P.isUp) : mode === 'down' ? all.filter(u => !P.isUp(u)) : all;
+  const seg = K.seg([{ id: 'up', label: 'Upstream' }, { id: 'down', label: 'Downstream' }, { id: 'both', label: 'Todas' }], mode, v => { mode = v; lsSet(MKEY, v); ui.render(); }, 'Mostrar US');
+  const inp = h('input', '', null, { type: 'text', 'aria-label': 'Título da nova US em ' + (f.title || 'esta feature'), placeholder: 'Nova US nesta feature: escreva e tecle Enter', autocomplete: 'off', maxlength: '300', 'data-fk': 'fp-newus' });
+  const add = () => { const t = inp.value.trim(); if (!t) { inp.focus(); return; } inp.value = ''; P.createUS({ title: t, featureId: f.id }); setTimeout(P.focusFeatNew, 30); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  const quick = h('div', 'fp-new', [ico('plus'), inp, K.btn('Criar', { kind: 'primary', fk: 'fp-newok', onClick: add })]);
+  const ctx = { wait: SH().waitMap() };
+  const colh = h('div', 'pr-colh', [h('span'), h('span', '', 'Código'), h('span', '', 'Título'), h('span'), h('span', '', 'Refinamento'), h('span', '', 'Checklist'), h('span', '', 'Etapa'), h('span')]);
+  const rows = shown.length ? [colh].concat(shown.map(u => SH().usRow(u, ctx))) : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda. Escreva o título acima para criar a primeira.')];
+  const grp = h('section', 'pr-grp', [h('div', 'pr-gb', rows)], { 'data-grp': f.id });
+  return h('div', 'fp-main', [h('div', 'fp-bar', [h('h2', '', 'US da feature'), seg]), quick, grp]);
+}
+
+function build(f) {
+  const us = P.storiesOf(f.id), hl = P.health(f), sh = SH();
+  const back = h('button', 'fp-back', [ico('chevron-left'), 'Backlog'], { type: 'button', 'aria-label': 'Voltar para o Backlog' });
+  back.addEventListener('click', () => ui.navigate(backlogHash));
+  const more = K.btn('', { icon: 'more', cls: 'icon ghost', attrs: { 'aria-label': 'Mais ações da feature', 'aria-haspopup': 'menu' }, fk: 'fp-more' });
+  more.addEventListener('click', () => sh.featMenu(f, more));
+  const head = h('div', 'fp-head', [
+    h('span', 'fp-mark', K.featMark(f, 'lg')),
+    h('h2', 'fp-name', f.title || 'Sem título'),
+    h('div', 'fp-acts', [K.btn('Editar', { icon: 'edit', fk: 'fp-edit', onClick: () => sh.featureDialog(f) }), more])
+  ], { 'data-ctx-kind': 'pfeat', 'data-ctx-id': f.id });
+  const meta = (l, v) => h('div', 'fp-meta', [h('span', '', l), h('b', '', v)]);
+  const sub = h('div', 'fp-sub', [App.ui.listMark ? K.listTag(f, { section: false }) : null, meta('Pronta até', dm(f.readyBy)), meta('Implantar até', dm(f.deployBy)), meta('PI', P.piLabel(f)), meta('US', us.length ? pl(us.length, 'ligada', 'ligadas') : 'Nenhuma')]);
+  const stages = h('div', 'fp-stages', P.STAGES.map(s => ({ s, n: us.filter(u => P.stageOf(u) === s.id).length })).filter(x => x.n).map(x => { const c = K.stageChip(x.s.id); c.append(' ', h('b', '', String(x.n))); c.setAttribute('aria-label', x.s.label + ': ' + pl(x.n, 'US', 'US')); return c; }), { 'aria-label': 'US por etapa' });
+  let alert = null;
+  if (hl.status === 'late') alert = h('div', 'fp-alert', [h('b', '', 'Passa do prazo em ' + pl(hl.days, 'dia', 'dias')), h('p', '', 'A última US fica pronta em ' + K.day(hl.last) + '.')], { role: 'status' });
+  else if (hl.status === 'nodate') alert = h('div', 'fp-alert warn', [h('b', '', pl(hl.undated, 'US sem data', 'US sem data')), h('p', '', 'Sem data de refinamento, o prazo não pode ser conferido.')], { role: 'status' });
+  return h('div', 'fp-wrap', [
+    h('div', 'fp-top', [back]), head, sub, us.length ? stages : null, alert,
+    h('div', 'fp-cols', [
+      usBlock(f, us),
+      h('aside', 'fp-side', [textBlock(f, 'problem', 'Problema', 'Qual problema esta feature resolve? Clique para escrever.'), textBlock(f, 'outcome', 'Resultado esperado', 'O que muda quando ficar pronta? Clique para escrever.'), textBlock(f, 'scopeOut', 'Fora do escopo', 'O que ficou de fora de propósito? Clique para escrever.'), datesBlock(f, us), tasksBlock(f)], { 'aria-label': 'Detalhes da feature' })
+    ])
+  ]);
+}
+
+let curFid = null;
+P.registerTab('feature', {
+  label: 'Feature', order: 98,
+  render(el, route) {
+    const f = route && route.featId ? S.get(route.featId) : null;
+    if (!P.isFeature(f)) { el.textContent = ''; el.append(h('div', 'k-empty', [h('h2', '', 'Feature não encontrada'), h('p', '', 'Ela pode ter sido excluída.'), K.btn('Voltar para o Backlog', { kind: 'primary', onClick: () => ui.navigate(backlogHash) })])); return; }
+    if (SH().dragging && SH().dragging()) return;
+    const same = curFid === f.id; curFid = f.id;
+    const a = document.activeElement, q = '[data-fk="fp-newus"]';
+    // enquanto a pessoa escreve num dos campos de texto da feature, não redesenha; a caixa "Nova US" guarda o que foi digitado
+    if (same && a && el.contains(a) && a.tagName === 'TEXTAREA') return;
+    const typed = el.querySelector(q) ? el.querySelector(q).value : '', hadFocus = !!(a && a.matches && a.matches(q));
+    K.redraw(el, () => build(f), true);
+    const ni = el.querySelector(q); if (ni && typed && same) { ni.value = typed; if (hadFocus) ni.focus({ preventScroll: true }); }
+    if (!same) { const sc = document.getElementById('view-product'); if (sc) sc.scrollTop = 0; }
+  }
+});
+}</script>
+<style>
+/* v23b 85c-product-nav: menu do Produto no painel lateral (usa as linhas e grupos da barra de listas), barra recolhida e tela inicial do celular (#product-home). Prefixo .ph- ; cores só pelos tokens */
+.ph-wrap{max-width:720px;margin:0 auto;padding:4px 0 32px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ph-h{margin:12px 0 0;font-size:13px;font-weight:700;color:var(--mute);letter-spacing:.01em;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ph-card{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;text-align:left;text-decoration:none;min-width:0}
+.ph-card:hover{background:var(--hover)}
+.ph-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+.ph-ic .ic{width:22px;height:22px}
+.ph-ic.fm{background:var(--hover)}.ph-ic .k-fm{width:24px;height:24px;font-size:21px}.ph-ic .k-dot{width:14px;height:14px}
+.ph-tx{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ph-tx b{font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-tx small{font-size:13.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-go{flex:none;color:var(--mute);width:18px;height:18px}
+.ph-new{align-self:flex-start;margin-top:4px}
+.ph-tg{display:flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:700}
+.ph-tg .ic{width:16px;height:16px;transition:transform .15s}.ph-tg[aria-expanded=false] .ic{transform:rotate(-90deg)}
+@media (max-width:759px){.ph-card{min-height:68px}}
+</style>
+<script>'use strict';{
+/* Produto: menu lateral (PC e gaveta do celular), barra recolhida, seta de voltar e tela inicial do celular. Só lê por P.*; textos sempre por textContent (K.h) */
+const App = window.App, U = App.util, S = App.store, ui = App.ui, P = App.product, K = App.kit, h = K.h, ico = K.ico;
+const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+const lsGet = k => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { window.localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } };
+const CK = 'mt-prod-menu';
+let coll = { work: false, plan: false, feats: false, done: true };
+try { coll = Object.assign(coll, JSON.parse(lsGet(CK) || '{}')); } catch (e) { /* padrão */ }
+const toggle = k => { coll[k] = !coll[k]; lsSet(CK, JSON.stringify(coll)); ui.render(); };
+
+const SCREENS = [
+  { id: 'backlog', label: 'Backlog', icon: 'list', grp: 'work' },
+  { id: 'refine', label: 'Refinamento', icon: 'calendar-clock', grp: 'work' },
+  { id: 'prio', label: 'Priorização', icon: 'sort', grp: 'work' },
+  { id: 'time', label: 'Linha do tempo', icon: 'timeline', grp: 'plan' },
+  { id: 'pis', label: 'PIs', icon: 'calendar', grp: 'plan' }
+];
+const hashOf = id => ui.hashFor({ view: 'product', tab: id });
+const dm = s => (P.isDay(s) ? s.slice(8) + '/' + s.slice(5, 7) : '');
+
+/** números do menu e da tela inicial, já pela lista escolhida no topo do Produto */
+function stats() {
+  const lid = P.listId(), today = U.todayStr();
+  const up = P.stories(lid).filter(P.isUp), info = P.refineInfo(lid), nextD = info.dates[0] || null;
+  const next = nextD ? P.refineOn(nextD, lid) : [];
+  const feats = P.features(lid).map(f => { const us = P.storiesOf(f.id, lid), open = us.filter(u => !u.done).length; return { f, n: us.length, open, done: us.length > 0 && open === 0 }; });
+  return { lid, today, up, info, nextD, next, feats, orphans: P.orphans(lid) };
+}
+const activeKey = () => {
+  const r = ui.route || {}, sc = P.screen();
+  if (sc === 'us') { const f = P.featureOf(S.get(r.usId)); return f ? 'f:' + f.id : 'backlog'; }
+  if (sc === 'feature') return 'f:' + r.featId;
+  return sc === 'home' ? 'home' : sc;
+};
+const featIcon = f => h('span', 'sb-ico', [K.featMark(f)]);
+
+/* ---- menu lateral ---- */
+function sideRender(root) {
+  const st = stats(), act = activeKey(), mobile = ui.isMobile();
+  const sig = JSON.stringify([act, coll, mobile, st.up.length, st.nextD, st.next.length, st.feats.map(x => [x.f.id, x.f.title, x.f.ficon || '', x.f.fcolor || '', x.open, x.done]), st.orphans.length]);
+  if (root._sig === sig && root.firstChild) { railRender(st, act); return; }
+  const a = document.activeElement;
+  if (root._sig && a && root.contains(a) && a.classList.contains('sb-input')) return;
+  root._sig = sig;
+  const top = root.scrollTop;
+  root.textContent = '';
+  const link = (key, hash, icon, name, count) => ui.sbLink(hash, icon, name, count, act === key);
+  if (mobile) { const g = h('div', 'sb-group'); g.append(ui.sbLink('#today', ico('check'), 'Minhas listas', 0, false)); root.append(g); }
+  const cnt = { backlog: st.up.length, refine: st.next.length };
+  [['work', 'Trabalho'], ['plan', 'Planejamento']].forEach(([k, label]) => {
+    root.append(ui.sbHead(label, !coll[k], () => toggle(k)));
+    if (!coll[k]) { const g = h('div', 'sb-group', null, { 'data-sb': 'prod-' + k }); SCREENS.filter(s => s.grp === k).forEach(s => g.append(link(s.id, hashOf(s.id), ico(s.icon), s.label, cnt[s.id] || 0))); root.append(g); }
+  });
+  root.append(ui.sbHead('Features', !coll.feats, () => toggle('feats'), 'Nova feature', () => P.newFeature()));
+  if (!coll.feats) {
+    const g = h('div', 'sb-group', null, { 'data-sb': 'prod-feats' });
+    const row = x => {
+      const f = x.f, lk = ui.sbLink(ui.hashFor({ view: 'product', tab: 'feature', featId: f.id }), featIcon(f), f.title || 'Sem título', x.open, act === 'f:' + f.id);
+      const more = h('button', 'sb-more', ico('more'), { type: 'button', 'aria-label': 'Mais opções da feature ' + (f.title || ''), 'aria-haspopup': 'menu' });
+      more.addEventListener('click', () => K.menu(more, P.shared.featItems(f), f.title));
+      return h('div', 'sb-row has-more', [lk, more], { 'data-ctx-kind': 'pfeat', 'data-ctx-id': f.id, 'data-feat': f.id });
+    };
+    const live = st.feats.filter(x => !x.done), dn = st.feats.filter(x => x.done);
+    live.forEach(x => g.append(row(x)));
+    if (!st.feats.length) g.append(h('div', 'sb-none', 'Nenhuma feature ainda. Use o + para criar.'));
+    if (dn.length) {
+      const open = !coll.done || dn.some(x => act === 'f:' + x.f.id);
+      const tg = h('button', 'sb-item sb-ftg', [ico('chevron-down', 'sb-fchev'), h('span', 'nm', 'Concluídas'), h('span', 'sb-cnt', dn.length)], { type: 'button', 'aria-expanded': String(open), 'data-fk': 'pm-done' });
+      tg.addEventListener('click', () => toggle('done'));
+      g.append(h('div', 'sb-folder' + (open ? '' : ' collapsed'), [tg, open ? h('div', 'sb-fkids', dn.map(row), { role: 'group', 'aria-label': 'Features concluídas' }) : null]));
+    }
+    if (st.orphans.length) {
+      const o = h('a', 'sb-item', [ico('file-text'), h('span', 'nm', 'Sem feature'), h('span', 'sb-cnt', st.orphans.length)], { href: '#product', 'data-fk': 'pm-orph' });
+      o.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); P.gotoOrphans(); });
+      g.append(o);
+    }
+    root.append(g);
+  }
+  root.scrollTop = top;
+  railRender(st, act);
+}
+
+/* ---- barra recolhida: os mesmos destinos, só ícones com title ---- */
+function railRender(st, act) {
+  const rail = document.getElementById('side-rail');
+  if (!rail) return;
+  const sig = JSON.stringify([act, st.feats.map(x => [x.f.id, x.f.title, x.f.ficon || '', x.f.fcolor || '', x.open])]);
+  if (rail._psig === sig && rail.dataset.prod === '1') return;
+  rail._psig = sig; rail.dataset.prod = '1';
+  rail.textContent = '';
+  const cnt = { backlog: st.up.length, refine: st.next.length };
+  SCREENS.forEach((s, i) => { if (i && SCREENS[i - 1].grp !== s.grp) rail.append(h('div', 'side-rail-sep', null, { role: 'separator' })); rail.append(ui.sbRailItem(hashOf(s.id), ico(s.icon), s.label, cnt[s.id] || 0, act === s.id)); });
+  rail.append(h('div', 'side-rail-sep', null, { role: 'separator' }));
+  st.feats.forEach(x => rail.append(ui.sbRailItem(ui.hashFor({ view: 'product', tab: 'feature', featId: x.f.id }), featIcon(x.f), x.f.title || 'Sem título', x.open, act === 'f:' + x.f.id)));
+  const add = h('button', 'side-rail-item', ico('plus'), { type: 'button', 'aria-label': 'Nova feature', title: 'Nova feature' });
+  add.addEventListener('click', () => P.newFeature());
+  rail.append(add);
+}
+/* a barra recolhida é compartilhada com a lista de listas: ao sair do Produto ela é redesenhada por sidebarRender (sbForce); aqui só marcamos que deixou de ser do Produto */
+ui.onRender(() => { const rail = document.getElementById('side-rail'); if (rail && ui.route.view !== 'product' && rail.dataset.prod === '1') { rail.dataset.prod = '0'; } });
+P.sideRender = sideRender;
+
+/* ---- seta de voltar (celular) ---- */
+{
+  const b = document.getElementById('btn-prod-back');
+  if (b) {
+    b.addEventListener('click', () => ui.navigate(hashOf('home')));
+    ui.onRender(() => { b.classList.toggle('on', ui.route.view === 'product' && ui.route.tab !== 'home' && ui.isMobile()); });
+  }
+}
+
+/* ---- tela inicial do celular ---- */
+function line(st, id) {
+  if (id === 'backlog') return st.up.length || st.feats.length ? pl(st.up.length, 'US em upstream', 'US em upstream') + ', ' + pl(st.feats.length, 'feature', 'features') : 'Nada por aqui ainda';
+  if (id === 'refine') {
+    const bits = [], d = st.nextD, nd = st.next.reduce((n, u) => n + P.openDoubts(u).length, 0);
+    if (d) bits.push(pl(st.next.length, 'US', 'US') + ' em ' + dm(d)); else bits.push('Nenhum refinamento marcado');
+    if (nd) bits.push(pl(nd, 'dúvida aberta', 'dúvidas abertas'));
+    if (st.info.late.length) bits.push(pl(st.info.late.length, 'com data vencida', 'com data vencida'));
+    return bits.join(', ');
+  }
+  if (id === 'prio') { const n = st.up.filter(u => !u.moscow).length; return !st.up.length ? 'Nenhuma US em upstream' : n ? pl(n, 'US sem prioridade definida', 'US sem prioridade definida') : 'Todas com prioridade definida'; }
+  if (id === 'time') { const a = P.agenda(st.today, U.addDays(st.today, 30)).filter(x => !x.done && x.kind !== 'period')[0]; return a ? 'Próximo: ' + dm(a.date) + ' ' + a.label + (a.kind === 'refine' || a.kind === 'deploy' ? ' ' + (a.title.split(' ')[0] || '') : '') : 'Nada marcado nos próximos 30 dias'; }
+  const pi = P.currentPI(); return pi ? pi.name + ', até ' + dm(pi.e) : (P.pis().length ? 'Nenhum PI em andamento' : 'Nenhum PI criado');
+}
+P.registerTab('home', {
+  label: 'Início', order: 0,
+  mount(el) { el.classList.add('ph-root'); },
+  render(el) {
+    K.redraw(el, () => {
+      const st = stats(), go = (key, hash, icon, title, sub, extra) => {
+        const mark = icon.classList && icon.classList.contains('sb-ico');
+        const a = h('a', 'ph-card', [h('span', 'ph-ic' + (mark ? ' fm' : ''), mark ? icon.firstChild : icon), h('span', 'ph-tx', [h('b', '', title), h('small', '', sub)]), ico('chevron-right', 'ph-go')], Object.assign({ href: hash, 'data-ph': key }, extra));
+        a.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); if (key === 'orph') P.gotoOrphans(); else ui.navigate(hash); });
+        return a;
+      };
+      const out = SCREENS.map(s => go(s.id, hashOf(s.id), ico(s.icon), s.label, line(st, s.id)));
+      const live = st.feats.filter(x => !x.done), dn = st.feats.filter(x => x.done);
+      const frow = x => go('f-' + x.f.id, ui.hashFor({ view: 'product', tab: 'feature', featId: x.f.id }), featIcon(x.f), x.f.title || 'Sem título', x.n ? pl(x.open, 'US em aberto', 'US em aberto') : 'Nenhuma US ainda', { 'data-ctx-kind': 'pfeat', 'data-ctx-id': x.f.id });
+      out.push(h('h2', 'ph-h', 'Features'));
+      live.forEach(x => out.push(frow(x)));
+      if (!st.feats.length) out.push(h('p', 'k-mute', 'Nenhuma feature ainda. Crie uma para agrupar as US de uma entrega.'));
+      if (st.orphans.length) out.push(go('orph', '#product', ico('file-text'), 'Sem feature', pl(st.orphans.length, 'US solta', 'US soltas')));
+      if (dn.length) { const open = !coll.done; out.push(h('button', 'ph-tg', [ico('chevron-down'), 'Concluídas (' + dn.length + ')'], { type: 'button', 'aria-expanded': String(open), 'data-fk': 'ph-done', onclick: () => toggle('done') })); if (open) dn.forEach(x => out.push(frow(x))); }
+      out.push(K.btn('Nova feature', { kind: 'primary', icon: 'layers', cls: 'ph-new', fk: 'ph-newfeat', onClick: () => P.newFeature() }));
+      return [h('div', 'ph-wrap', out)];
+    }, true);
+  }
+});
 }</script>
 <style>
 /* v21 aba US (Produto). Prefixo .us- ; cores só pelos tokens. */
@@ -21834,6 +22758,7 @@ P.newFeature = () => featureDialog(null);
 .us-place-h{display:flex;align-items:center;gap:10px}
 #view-product .us-place select{width:100%!important;margin:0!important;border-color:var(--line)!important;background:var(--bg)!important;text-overflow:ellipsis}
 .us-place p{margin:0;font-size:12.5px}
+.us-warn{margin:0;padding:6px 12px 10px;border-top:0;font-size:12.5px;line-height:1.35;color:var(--k-warn);font-weight:600}
 .us-q{display:flex;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .us-q label{font-size:13px;font-weight:600;color:var(--mute)}
 .us-q textarea{width:100%}
@@ -21881,7 +22806,7 @@ P.newFeature = () => featureDialog(null);
 @media (max-width:759px){
   .us-cols{grid-template-columns:minmax(0,1fr);gap:18px}
   #view-product .us-title{font-size:20px}
-  .us-head .k-chip{display:none}
+  .us-head{flex-wrap:wrap}.us-head .k-chip{display:none}.us-head .k-chip.bad{display:inline-flex;flex-basis:auto}
   .us-trail{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .us-trail button{font-size:10.5px;letter-spacing:-.01em}
   .us-trail button span{white-space:normal;line-height:1.15}
@@ -21952,6 +22877,13 @@ function listEditor(t, key, label, addText) {
   [ul, items.length ? null : h('p', 'us-empty', 'Nada aqui ainda.'), add].filter(Boolean).forEach(n => wrap.append(n));
   return wrap;
 }
+/** v23: remove a dúvida e deixa desfazer (pergunta, resposta e posição voltam) */
+function removeDoubt(tid, did) {
+  const cur = P.content(S.get(tid)).doubts, k = cur.findIndex(x => x.id === did); if (k < 0) return;
+  const snap = Object.assign({}, cur[k]);
+  saveStruct(tid, { doubts: cur.filter(x => x.id !== did) });
+  ui.toast('Dúvida removida', { actionLabel: 'Desfazer', action: () => { const c = P.content(S.get(tid)).doubts.filter(x => x.id !== snap.id); c.splice(Math.min(k, c.length), 0, snap); P.setContent(tid, { doubts: c }); } });
+}
 /* dúvidas: checkbox respondida, texto, resposta, e "Aguardar resposta" (tarefa filha) */
 function doubtEditor(t) {
   const items = P.content(t).doubts, ul = h('ul', 'us-list', null, { role: 'list' });
@@ -21966,10 +22898,10 @@ function doubtEditor(t) {
     ta.addEventListener('keydown', e => {
       const cur = P.content(S.get(t.id)).doubts, k = cur.findIndex(x => x.id === d.id);
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const nid = U.id('i'), next = cur.slice(); next.splice(k + 1, 0, { id: nid, t: '', done: false, answer: '' }); focusLater('doubt:' + nid); saveStruct(t.id, { doubts: next.map(x => (x.id === d.id ? Object.assign({}, x, { t: ta.value }) : x)) }); }
-      else if (e.key === 'Backspace' && ta.value === '' && cur.length) { e.preventDefault(); const prev = k > 0 ? cur[k - 1] : null; if (prev) focusLater('doubt:' + prev.id); saveStruct(t.id, { doubts: cur.filter(x => x.id !== d.id) }); }
+      else if (e.key === 'Backspace' && ta.value === '' && cur.length && !String((cur[k] || {}).answer || '').trim() && !aTa.value.trim()) { e.preventDefault(); const prev = k > 0 ? cur[k - 1] : null; if (prev) focusLater('doubt:' + prev.id); removeDoubt(t.id, d.id); }
     });
     const x = h('button', 'us-x', ico('close'), { type: 'button', 'aria-label': 'Remover dúvida ' + (i + 1) });
-    x.addEventListener('click', () => saveStruct(t.id, { doubts: P.content(S.get(t.id)).doubts.filter(y => y.id !== d.id) }));
+    x.addEventListener('click', () => removeDoubt(t.id, d.id));
     const kid = d.taskId ? S.get(d.taskId) : null, w = kid && !kid.deleted ? App.waiting && App.waiting.of(kid) : null;
     const row = h('li', 'us-item us-doubt' + (d.done ? ' done' : ''), [chk, ta, x]);
     const ans = h('div', 'us-ans', null);
@@ -22008,9 +22940,9 @@ function header(t) {
   const f = P.featureOf(t);
   const back = h('button', 'us-back', [ico('chevron-left'), 'Backlog'], { type: 'button', 'aria-label': 'Voltar para o Backlog' });
   back.addEventListener('click', () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })));
-  const chip = h('button', 'k-chip acc', [f ? K.featMark(f) : ico('layers'), h('span', '', f ? f.title : 'Sem feature')], { type: 'button', 'aria-label': 'Trocar feature. Atual: ' + (f ? f.title : 'sem feature') });
+  const chip = f ? h('button', 'k-chip acc', [K.featMark(f), h('span', '', f.title)], { type: 'button', 'aria-label': 'Abrir a feature ' + f.title, title: 'Abrir a feature' }) : h('button', 'k-chip acc', [ico('layers'), h('span', '', 'Sem feature')], { type: 'button', 'aria-label': 'Escolher a feature. Atual: sem feature' });
   chip.style.maxWidth = '100%';
-  chip.addEventListener('click', () => K.menu(chip, featureMenu(S.get(t.id)), 'Feature'));
+  chip.addEventListener('click', () => { if (f) P.openFeature(f.id); else K.menu(chip, featureMenu(S.get(t.id)), 'Feature'); }); // v23b: o nome abre a página da feature
   const crumb = h('div', 'us-top', [back, h('span', '', '›', { 'aria-hidden': 'true' }), chip]);
   crumb.style.color = 'var(--mute)';
   const copy = K.btn(ui.isMobile() ? 'Copiar' : 'Copiar para o Azure', { attrs: { 'aria-label': 'Copiar para o Azure' }, icon: 'copy', onClick: () => K.copy(P.copyText(S.get(t.id))) });
@@ -22025,6 +22957,7 @@ function menuItems(t) {
   const stages = P.STAGES.map(s => ({ label: s.label, checked: curStage(t) === s.id, onClick: () => { P.setStage(t.id, s.id); } }));
   return [
     { label: 'Mudar etapa', icon: 'layers', submenu: stages },
+    { label: 'Mudar de feature', icon: 'layers', submenu: featureMenu(t) },
     { label: 'Aguardando alguém…', icon: 'hourglass', onClick() { if (App.waitingUI && App.waitingUI.edit) App.waitingUI.edit(t.id); else ui.toast('Aguardando indisponível'); } },
     { label: 'Abrir como tarefa', icon: 'chevron-right', onClick() { ui.openTask(t.id); } },
     { sep: true },
@@ -22038,8 +22971,8 @@ function titleRow(t) {
   const title = h('input', 'us-title', null, { type: 'text', value: t.title || '', 'aria-label': 'Título da US', 'data-fk': 'title', autocomplete: 'off', placeholder: 'Título da US' });
   title.addEventListener('input', () => S.patch(t.id, { title: title.value }, { debounce: true }));
   title.addEventListener('change', () => S.patch(t.id, { title: title.value.trim() || t.title }));
-  const stageChip = K.stageChip(curStage(t));
-  return h('div', 'us-head', [code, title, stageChip]);
+  const stageChip = K.stageChip(curStage(t)), stale = P.isStale(t);
+  return h('div', 'us-head', [code, title, stageChip, stale ? K.chip('parada há ' + P.daysIn(t) + ' ' + (P.daysIn(t) === 1 ? 'dia' : 'dias'), 'bad', 'clock') : null]);
 }
 function trail(t) {
   const up = P.isUp(t), ids = up ? UP_IDS : DOWN_IDS, cur = curStage(t), ci = ids.indexOf(cur);
@@ -22140,6 +23073,8 @@ function infoCard(t, o) {
   const rows = [];
   if (o.refine) rows.push(row('calendar', 'Refinar em', dateIn(t.refineAt, 'refineAt', 'Refinar em')));
   rows.push(row('calendar', 'Implantar em', dateIn(t.deployAt, 'deployAt', 'Implantar em')));
+  const hm = (t.plan || {}).homologacao, hmEnd = hm && P.isDay(hm.e) ? hm.e : null;
+  if (hmEnd && P.isDay(t.deployAt) && !t.done && t.deployAt < hmEnd) rows.push(h('p', 'us-warn', 'Antes do fim da homologação planejada (' + fmtDay(hmEnd) + '). Confira se a data está certa.', { role: 'note' }));
   const dated = !!(P.range(t, 'up') || P.range(t, 'down') || P.deployOf(t)), pis = P.pis();
   if (dated) rows.push(row('planner', 'PI', h('span', 'us-pi-txt', P.piLabel(t) + (P.pisOf(t).length ? ' (pelo período)' : ''))));
   else {
@@ -22785,7 +23720,7 @@ function tools(redraw) {
   const g3 = h('div', 'pt-grp', [K.seg(Object.keys(ZOOM).map(id => ({ id, label: ZOOM[id].label })), S_.zoom, v => { set('zoom', v); scrollToToday = true; redraw(); }, 'Zoom')]);
   const spNav = S_.zoom === 'sprint' ? [K.btn('', { icon: 'chevron-left', fk: 'sp-prev', attrs: { 'aria-label': 'Sprint anterior', title: 'Sprint anterior' }, onClick: () => goSprint(-1) }), K.btn('', { icon: 'chevron-right', fk: 'sp-next', attrs: { 'aria-label': 'Próxima sprint', title: 'Próxima sprint' }, onClick: () => goSprint(1) })] : [];
   if (spNav.length) { g3.classList.add('sp'); g3.append(...spNav); }
-  const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => openPIForm(P.currentPI() || P.pis().find(p => p.s > todayS()) || null) })]);
+  const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' })) })]);
   bt.prepend(K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } }));
   if (MOB()) bt.prepend(K.btn('Ver agenda', { icon: 'calendar', fk: 'ver-agenda', onClick: () => { chartMode = false; ui.render(); } }));
   bar.append(...[g1, g2, h('span', 'pt-sp'), g3, bt]);
@@ -23024,7 +23959,7 @@ function onClick(e) {
   if ((b = t.closest('.pt-bar'))) return openPlan(b.dataset.id);
   if ((b = t.closest('[data-plan]'))) return openPlan(b.dataset.plan);
   if ((b = t.closest('[data-us]'))) return ui.navigate(ui.hashFor({ view: 'product', usId: b.dataset.us }));
-  if ((b = t.closest('[data-feat]'))) { if (t.closest('.pt-nm')) ui.openTask(b.dataset.feat); }
+  if ((b = t.closest('[data-feat]'))) { if (t.closest('.pt-nm')) P.openFeature(b.dataset.feat); }
 }
 
 /** marco, período ou feriado local: editar ou excluir */
