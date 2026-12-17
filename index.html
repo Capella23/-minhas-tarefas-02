@@ -23301,6 +23301,7 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-lmain small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-lcnt{margin:8px 4px 0;font-size:12.5px;color:var(--mute)}
 @media (max-width:759px){.pt-lrow{grid-template-columns:minmax(0,1fr) auto auto;row-gap:0}.pt-ld{grid-column:1}.pt-lt{grid-column:2}.pt-lrow>.btn{grid-column:3;grid-row:1;justify-self:end;min-height:32px;padding:0 8px}.pt-lmain{grid-column:1 / 4;grid-row:2}.pt-lq{flex-basis:100%;font-size:16px}.pt-lbar>.btn{flex:1 1 auto}.pt-lyear{flex:1 1 auto}}
+.pt-grp select{width:auto;min-width:120px;max-width:180px;flex:none}
 .pt-hol{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 34%,transparent) 0 4px,color-mix(in srgb,var(--k-warn) 7%,transparent) 4px 8px);pointer-events:none;z-index:2}
 .pt-hl{position:absolute;height:16px;padding:0 6px;border-radius:4px;border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);color:var(--k-warn);font-size:10.5px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;z-index:4;box-sizing:border-box}
 .pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--c) 55%,transparent);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
@@ -23503,8 +23504,18 @@ const feats = () => P.features('all');
 const usList = () => P.stories('all');
 // v22: o filtro Fase (Upstream/Downstream) também filtra as linhas: só ficam as US que estão agora naquela fase e as features que têm alguma
 const inPh = u => S_.phase === 'both' || P.phaseOf(u) === S_.phase;
-const fUs = () => usList().filter(u => P.inScope(u) && inPh(u)), fOf = fid => P.storiesOf(fid).filter(u => P.inScope(u) && inPh(u));
-const fFeats = () => feats().filter(f => P.inScope(f) && (S_.phase === 'both' || P.storiesOf(f.id).some(u => P.inScope(u) && inPh(u))));
+// v25: filtro por PI e por sprint (só na tela; não é gravado). A sprint de uma US vem das datas de downstream (P.sprintPlace)
+const SEL = { pi: '', spr: '' };
+let selMemo = null;
+const selSet = () => {
+  if (selMemo) return selMemo;
+  const pi = SEL.pi && P.pi(SEL.pi), ids = new Set();
+  if (pi) { const sps = (pi.sprints || []).slice(); P.planUS(pi.id).forEach(u => { if (!SEL.spr || (P.sprintPlace ? P.sprintPlace(u, sps).a.some(x => x.id === SEL.spr) : false)) ids.add(u.id); }); }
+  return (selMemo = ids);
+};
+const inSel = u => !SEL.pi || !P.pi(SEL.pi) || selSet().has(u.id);
+const fUs = () => usList().filter(u => P.inScope(u) && inPh(u) && inSel(u)), fOf = fid => P.storiesOf(fid).filter(u => P.inScope(u) && inPh(u) && inSel(u));
+const fFeats = () => feats().filter(f => P.inScope(f) && (S_.phase === 'both' || P.storiesOf(f.id).some(u => P.inScope(u) && inPh(u))) && (!SEL.pi || !P.pi(SEL.pi) || P.storiesOf(f.id).some(u => inSel(u)) || (!SEL.spr && !P.storiesOf(f.id).length && P.pisOf(f).some(p => p.id === SEL.pi))));
 const listName = lid => T.listName(lid);
 const cssC = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 
@@ -23768,13 +23779,22 @@ function tools(redraw) {
   const bar = h('div', 'pt-tools', null, { role: 'toolbar', 'aria-label': 'Filtros da linha do tempo' });
   const g1 = h('div', 'pt-grp', [h('span', 'k-lab', 'Mostrar'), K.seg(SHOW.map(([id, label]) => ({ id, label })), S_.show, v => { set('show', v); redraw(); }, 'Mostrar')]);
   const g2 = h('div', 'pt-grp', [h('span', 'k-lab', 'Fase'), K.seg(PHASE.map(([id, label]) => ({ id, label })), S_.phase, v => { set('phase', v); redraw(); }, 'Fase')]);
+  const pis = P.pis().slice().sort((a, b) => (a.s < b.s ? -1 : 1)), cur = SEL.pi && P.pi(SEL.pi);
+  const piSel = K.select([['', 'Todos os PIs']].concat(pis.map(p => [p.id, p.name])), cur ? cur.id : '', { 'aria-label': 'Filtrar por PI', 'data-fk': 'tl-pi' });
+  piSel.addEventListener('change', () => { SEL.pi = piSel.value; SEL.spr = ''; selMemo = null; const p = SEL.pi && P.pi(SEL.pi); if (p) { set('zoom', 'pi'); scrollDay = p.s; } scrollToToday = true; redraw(); });
+  const gp = h('div', 'pt-grp', [h('span', 'k-lab', 'PI'), piSel]);
+  if (cur && (cur.sprints || []).length) {
+    const sprSel = K.select([['', 'Todas as sprints']].concat(cur.sprints.map(x => [x.id, x.name])), SEL.spr, { 'aria-label': 'Filtrar por sprint', 'data-fk': 'tl-spr' });
+    sprSel.addEventListener('change', () => { SEL.spr = sprSel.value; selMemo = null; const x = SEL.spr && cur.sprints.find(y => y.id === SEL.spr); if (x) { set('zoom', 'sprint'); scrollDay = x.s; } else { set('zoom', 'pi'); scrollDay = cur.s; } scrollToToday = true; redraw(); });
+    gp.append(sprSel);
+  }
   const g3 = h('div', 'pt-grp', [K.seg(Object.keys(ZOOM).map(id => ({ id, label: ZOOM[id].label })), S_.zoom, v => { set('zoom', v); scrollToToday = true; redraw(); }, 'Zoom')]);
   const spNav = S_.zoom === 'sprint' ? [K.btn('', { icon: 'chevron-left', fk: 'sp-prev', attrs: { 'aria-label': 'Sprint anterior', title: 'Sprint anterior' }, onClick: () => goSprint(-1) }), K.btn('', { icon: 'chevron-right', fk: 'sp-next', attrs: { 'aria-label': 'Próxima sprint', title: 'Próxima sprint' }, onClick: () => goSprint(1) })] : [];
   if (spNav.length) { g3.classList.add('sp'); g3.append(...spNav); }
   const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' })) })]);
   bt.prepend(K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } }));
   if (MOB()) bt.prepend(K.btn('Ver agenda', { icon: 'calendar', fk: 'ver-agenda', onClick: () => { chartMode = false; ui.render(); } }));
-  bar.append(...[g1, g2, h('span', 'pt-sp'), g3, bt]);
+  bar.append(...[gp, g1, g2, h('span', 'pt-sp'), g3, bt]);
   return bar;
 }
 function legend() {
@@ -23792,6 +23812,7 @@ function goSprint(dir) {
   if (t) sc.scrollTo({ left: Math.max(0, xOf(ax, t.s)), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else ui.toast(dir > 0 ? 'Não há próxima sprint. Crie o próximo PI.' : 'Esta é a primeira sprint');
 }
 function timeView(el) {
+  selMemo = null;
   if (el.clientWidth) areaW = Math.max(0, el.clientWidth - LW() - 2);
   const today = todayS(), ax = axis();
   lastAx = ax;
@@ -24510,6 +24531,7 @@ function planRender(el) {
   });
   wrap.append(board); el.append(wrap);
 }
+P.sprintPlace = placeOf; // usado pelo filtro PI/Sprint da Linha do tempo
 P.registerTab('plan', { label: 'Planejamento do PI', order: 3.5, render(el) { planRender(el); } });
 }</script>
 <style>
