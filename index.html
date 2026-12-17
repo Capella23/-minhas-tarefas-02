@@ -484,6 +484,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     <section id="view-timeline" class="view" hidden></section>
     <section id="view-product" class="view" hidden></section>
     <section id="view-waiting" class="view" hidden></section>
+    <section id="view-review" class="view" hidden></section>
     <section id="view-settings" class="view" hidden></section>
   </main>
   <div id="detail-split" class="dsplit" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel" tabindex="0" aria-valuemin="300" aria-valuemax="720" aria-valuenow="380" title="Arraste para redimensionar. Duplo clique: tamanho padrão"></div>
@@ -493,7 +494,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
     <a href="#calendar" data-nav="calendar"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendário</span></a>
     <a href="#product-home" data-nav="product"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>Produto</span></a>
     <a href="#waiting" data-nav="waiting"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Aguardando</span><b class="tab-cnt" hidden></b></a>
-    <button type="button" class="tab-more" data-more data-nav-group="pomodoro kanban planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
+    <button type="button" class="tab-more" data-more data-nav-group="pomodoro kanban review planner countdown stats timeline templates settings" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></button>
   </nav>
   <nav id="rail" class="rail" aria-label="Navegação principal">
     <a href="#today" data-nav="list" title="Tarefas" aria-label="Tarefas"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></a>
@@ -598,7 +599,7 @@ App.LIST_ICONS = [{ id: 'bug', label: 'Bug' }, { id: 'check-circle', label: 'Con
 App.listIcon = v => (typeof v === 'string' && App.LIST_ICONS.some(x => x.id === v) ? v : null);
 App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'today', name: 'Hoje', icon: 'today' },
   { id: 'tomorrow', name: 'Amanhã', icon: 'sun' }, { id: 'next7', name: 'Próximos 7 dias', icon: 'week' },
-  { id: 'all', name: 'Todas', icon: 'all' }, { id: 'completed', name: 'Concluídas', icon: 'check' }, { id: 'trash', name: 'Lixeira', icon: 'trash' }];
+  { id: 'someday', name: 'Algum dia', icon: 'li-lightbulb' }, { id: 'all', name: 'Todas', icon: 'all' }, { id: 'completed', name: 'Concluídas', icon: 'check' }, { id: 'trash', name: 'Lixeira', icon: 'trash' }];
 
 /* ================================================================ auth + store (Supabase) */
 {
@@ -1859,6 +1860,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const pass = t => {
         if (t.deleted) return false;
         if ((t.done || offList(t)) && !r.includeDone) return false;
+        if (t.someday && !t.done) return false; // v24: Algum dia fica fora
         if (lists && !lists.includes(t.listId)) return false;
         if (tags && !(t.tags || []).some(g => tags.includes(g))) return false;
         if (prios && !prios.includes(t.priority || 0)) return false;
@@ -1898,8 +1900,9 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       else if (route.smart === 'today') pred = t => chaseDue(t, today) || (!!t.due && (t.done ? t.due === today : t.due <= today)); // includes overdue
       else if (route.smart === 'tomorrow') pred = t => t.due === tomorrow;
       else if (route.smart === 'next7') pred = t => !!t.due && t.due >= today && t.due <= end;
+      else if (route.smart === 'someday') pred = t => !!t.someday && !t.done; // v24
       // v22: US de Pronta em diante fica fora das listas (a cobrança vencida dela ainda aparece em Hoje); {} = busca, vê tudo
-      const any = !!(route.listId || route.tag || route.smart), keep = t => !any || !offList(t) || (route.smart === 'today' && chaseDue(t, today));
+      const any = !!(route.listId || route.tag || route.smart), keep = t => !any || route.smart === 'someday' || ((!t.someday || t.done) && (!offList(t) || (route.smart === 'today' && chaseDue(t, today))));
       return sortTasks(live.filter(t => keep(t) && pred(t)));
     },
     counts() {
@@ -1908,6 +1911,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       const inc = k => { c[k] = (c[k] || 0) + 1; };
       S.tasks().forEach(t => {
         if (t.deleted || t.done) return;
+        if (t.someday) { inc('someday'); return; } // v24: fora das contagens
         if (offList(t)) { if (chaseDue(t, today)) inc('today'); return; } // v22
         inc('all');
         if (t.listId === 'inbox') inc('inbox'); else inc(t.listId);
@@ -3515,11 +3519,12 @@ App.parseQuickAdd = function (text, ctx) {
 /* ================================================================ ui (shell, router, toast, dialog) */
 {
   const $ = id => document.getElementById(id);
-  const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting'];
-  const VIEW_TITLES = { product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
+  const VIEWS = ['list', 'calendar', 'planner', 'pomodoro', 'kanban', 'countdown', 'stats', 'timeline', 'settings', 'templates', 'product', 'waiting', 'review'];
+  const VIEW_TITLES = { review: 'Revisão semanal', product: 'Produto', waiting: 'Aguardando', templates: 'Modelos', planner: 'Planejador', kanban: 'Kanban', countdown: 'Contagem regressiva', stats: 'Estatísticas', timeline: 'Linha do tempo', settings: 'Configurações' };
   // v23: no celular, Produto e Aguardando são abas; Foco e Kanban ficam aqui (Mais)
   const MORE = [{ view: 'pomodoro', label: 'Foco', icon: 'timer', hash: '#focus' },
     { view: 'kanban', label: 'Kanban', icon: 'kanban', hash: '#kanban' },
+    { view: 'review', label: 'Revisão semanal', icon: 'li-check-circle', hash: '#review' },
     { view: 'planner', label: 'Planejador', icon: 'planner', hash: '#planner' },
     { view: 'countdown', label: 'Contagem regressiva', icon: 'hourglass', hash: '#countdown' },
     { view: 'stats', label: 'Estatísticas', icon: 'chart', hash: '#stats' },
@@ -3542,7 +3547,8 @@ App.parseQuickAdd = function (text, ctx) {
   const hashFor = r => {
     if (r.view === 'kanban') return r.listId ? '#kanban-' + (r.listId === 'inbox' ? 'inbox' : r.listId.replace(/_/g, '-')) : '#kanban';
     if (r.view === 'product') return r.usId ? '#us-' + r.usId.replace(/_/g, '-') : r.featId ? '#feat-' + r.featId.replace(/_/g, '-') : '#product' + (r.tab && r.tab !== 'backlog' ? '-' + r.tab : '');
-    if (r.view === 'waiting') return '#waiting';
+    if (r.view === 'waiting') return r.tab === 'talk' ? '#waiting-talk' : '#waiting';
+    if (r.view === 'review') return '#review';
     if (r.view === 'countdown') return '#countdown';
     if (r.view === 'stats') return '#stats';
     if (r.view === 'timeline') return '#timeline';
@@ -3568,6 +3574,8 @@ App.parseQuickAdd = function (text, ctx) {
     if (/^feat-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'feature', featId: h.slice(5).replace(/^t-/, 't_') };
     if (/^us-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'backlog', usId: h.slice(3).replace(/^t-/, 't_') };
     if (h === 'waiting') return { view: 'waiting' };
+    if (h === 'waiting-talk') return { view: 'waiting', tab: 'talk' };
+    if (h === 'review') return { view: 'review' };
     if (h === 'calendar') return { view: 'calendar' };
     if (h === 'planner') return { view: 'planner' };
     if (h === 'templates') return { view: 'templates' };
@@ -5837,6 +5845,7 @@ const describe = host => {
     const ex = App.product.ctxExtra(id);
     if (ex && ex.length) items.splice(1, 0, ...ex, { sep: true });
   }
+  if (items && App.ctxMore && host.dataset.ctxPanel !== '1') App.ctxMore.forEach(fn => { try { const ex = fn(kind, id, host); if (ex && ex.length) { let ix = items.findIndex(x => x && x.danger); if (ix < 0) ix = items.length; else if (ix > 0 && items[ix - 1] && items[ix - 1].sep) ix--; items.splice(ix, 0, { sep: true }, ...ex); } } catch (e) { console.error('ctxMore', e); } }); // v24
   return items ? { items, title } : null;
 };
 
@@ -10087,6 +10096,7 @@ function sidebarRender(root) {
   App.SMART.forEach(s => {
     smart.append(link(ui.hashFor({ smart: s.id }), ico(s.icon), s.name, c[s.id] || 0));
     if (s.id === 'next7' && App.waiting) smart.append(link('#waiting', ico('chat'), 'Aguardando', nWait)); // v22: sempre visível
+    if (s.id === 'next7' && App.review) smart.append(link('#review', ico('li-check-circle'), 'Revisão semanal', 0)); // v24
   });
   root.append(smart);
 
@@ -10263,7 +10273,7 @@ const GROUPS = [['over', 'Atrasadas'], ['today', 'Hoje'], ['tom', 'Amanhã'], ['
 const coll = {}; // section key -> collapsed?
 const isColl = k => (k in coll ? coll[k] : k === 'done');
 
-let root, qaForm, qaInput, qaPrev, qaSeg, qaUs, content, notePage, dayHost, TBI = null, tbiKey = '', lastSig = '';
+let root, qaForm, qaInput, qaPrev, qaSeg, qaUs, content, notePage, dayHost, v24Host, TBI = null, tbiKey = '', lastSig = '';
 const redraw = () => { lastSig = ''; npSig = ''; ui.render(); };
 const notesAll = () => (S.notes ? S.notes() : []);
 let qaMode = 'task'; // 'task' | 'note' (remembered per session)
@@ -12157,7 +12167,8 @@ const view = {
     NP = buildNotePage();
     notePage = NP.el; notePage.hidden = true;
     dayHost = h('div', 'dp-host'); dayHost.hidden = true; // v11b: "Meu dia" banner (47-dayplan.html)
-    el.append(dayHost, qaForm, content, notePage);
+    v24Host = h('div', 'v24-host'); v24Host.hidden = true; // v24: avisos de Hoje
+    el.append(v24Host, dayHost, qaForm, content, notePage);
   },
   render() {
     const r = ui.route, q = ui.search || '';
@@ -12174,6 +12185,8 @@ const view = {
     qaForm.hidden = !!q || r.smart === 'trash' || r.smart === 'completed' || !!r.filterId || (onNote && (!nrec || nrec.deleted));
     dayHost.hidden = !!q || r.smart !== 'today' || onNote || !App.dayplan; // v11b: banner only on Hoje
     if (!dayHost.hidden) App.dayplan.paint(dayHost);
+    v24Host.hidden = !!q || r.smart !== 'today' || onNote || !App.v24;
+    if (!v24Host.hidden) { try { App.v24.paintToday(v24Host); } catch (e) { console.error('v24 hoje', e); } }
     syncSortMenu();
     syncQaMode(); syncQaSub();
     if (!qaForm.hidden) updatePreview();
@@ -19013,7 +19026,7 @@ const routeList = () => {
   return id && listExists(id) ? id : 'inbox';
 };
 const columnsOf = listId => { const c = App.lists && App.lists.columns ? App.lists.columns(listId) : null; return c && c.length ? c : [{ id: 'c_todo', name: 'A fazer' }, { id: 'c_doing', name: 'Fazendo' }, { id: 'c_done', name: 'Feito' }]; };
-const tasksOf = listId => S.tasks().filter(t => !t.deleted && !T.offList(t) && (t.listId || 'inbox') === listId && (!T.parentOf(t) || (T.offList(T.parentOf(t)) && !t.done))); // v7: cards = root-level tasks only (child tasks live inside their parent)
+const tasksOf = listId => S.tasks().filter(t => !t.deleted && !T.offList(t) && !(t.someday && !t.done) && (t.listId || 'inbox') === listId && (!T.parentOf(t) || (T.offList(T.parentOf(t)) && !t.done))); // v7: cards = root-level tasks only (child tasks live inside their parent)
 const kidStats = id => { const k = T.children(id); return { n: k.length, done: k.filter(x => x.done).length }; };
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0);
 /* group tasks by column id; unknown/missing column -> first column. returns {colId: {open:[], done:[]}} */
@@ -19670,7 +19683,7 @@ function menuFor(t, anchor) { K.menu(anchor, waitItems(t), W.name(t)); }
 if (App.ctx && App.ctx.kinds) App.ctx.kinds.pwait = id => { const t = S.get(id); return t && !t.deleted && W.of(t) ? { items: waitItems(t), title: W.name(t) } : null; }; // v22: botão direito
 
 /* ---------------------------------------------------------------- tela #waiting */
-let root = null, quickInput = null, quickList = null, quickHint = null, body = null;
+let root = null, quickInput = null, quickList = null, quickHint = null, body = null, wtTabs = null, wtForm = null; // v24: abas Me devem resposta / Falar com
 const LAST_LIST = 'mt-wait-list';
 const rememberedList = () => { let v = 'inbox'; try { v = window.localStorage.getItem(LAST_LIST) || 'inbox'; } catch (e) { /* ignore */ } return v === 'inbox' || App.store.get(v) ? v : 'inbox'; };
 
@@ -19757,9 +19770,17 @@ App.ui.registerView('waiting', {
       h('button', 'btn primary', 'Adicionar', { type: 'submit' })
     ], { onsubmit: quickSubmit });
     body = h('div', 'wt-body');
-    el.replaceChildren(h('div', 'wt-wrap', [form, quickHint, body]));
+    wtForm = form; wtTabs = App.talkUI ? App.talkUI.tabs() : null;
+    el.replaceChildren(h('div', 'wt-wrap', [wtTabs, form, quickHint, body]));
   },
-  render() { if (body) { syncLists(); renderBody(); } },
+  render() {
+    if (!body) return;
+    const talk = !!(App.talkUI && App.talkUI.on());
+    if (App.talkUI) App.talkUI.sync(wtTabs);
+    if (wtForm) wtForm.hidden = talk; if (quickHint) quickHint.hidden = talk;
+    if (talk) { App.talkUI.render(body); return; }
+    syncLists(); renderBody();
+  },
   title() { return 'Aguardando'; }
 });
 
@@ -24690,6 +24711,869 @@ function render(el) {
 }
 P.registerTab('prio', { label: 'Priorizar', order: 2, render });
 }</script>
+<style>
+/* ================================================================ V24: bloqueios, Falar com, Algum dia, revisão semanal, deslizar */
+.bl-on{box-shadow:inset 5px 0 0 var(--danger)!important;background:light-dark(#fff2f1,#2b1716)!important}
+.bl-on.sel{background:light-dark(#ffe6e4,#3a1d1b)!important}
+/* V24.1: linha do tempo: barra bloqueada (faixa vermelha) e setas de dependência */
+.pt-row.bl-on .pt-bar,.pt-row.bl-on .pt-band{box-shadow:inset 5px 0 0 var(--danger),inset 0 0 0 1.5px var(--danger)!important;background-image:linear-gradient(color-mix(in srgb,var(--danger) 16%,transparent),color-mix(in srgb,var(--danger) 16%,transparent))!important}
+.pt-row.bl-on .pt-bar.real,.pt-row.bl-on .pt-band.real{box-shadow:inset 5px 0 0 var(--danger),inset 0 0 0 2px var(--danger)!important}
+.v24-arrows{position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible}
+.v24-arrows path{fill:none;stroke-width:1.8;pointer-events:visibleStroke;cursor:default}
+.v24-arrows path.ok{stroke:#7a8699}.v24-arrows path.bad{stroke:var(--danger);stroke-width:2.2}
+.v24-arrows circle.ok{fill:#7a8699}.v24-arrows circle.bad{fill:var(--danger)}
+.v24-lg svg{width:26px;height:10px;vertical-align:middle;margin-right:4px}
+.v24-lg i.blk{display:inline-block;width:18px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle;box-shadow:inset 4px 0 0 var(--danger),inset 0 0 0 1.5px var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
+/* V24.1: aviso 10 min antes da reunião com quem tem pauta */
+.v24-meet{position:fixed;right:16px;bottom:16px;z-index:9000;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.v24-meet h4{margin:0;font-size:15px;display:flex;gap:6px;align-items:center}
+.v24-meet p{margin:0;font-size:14px}.v24-meet ul{margin:0;padding-left:18px;font-size:13px;color:var(--mute)}
+.v24-meet .v24-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.tk-gh{flex-wrap:wrap}
+.tk-meet{font-size:12.5px;color:var(--accent);display:flex;align-items:center;gap:4px;flex-basis:100%;padding-left:40px}
+.v24-mline{margin:4px 0 0;font-size:13px;color:var(--mute)}
+@media (max-width:759px){.v24-meet{left:12px;right:12px;width:auto;bottom:calc(72px + env(safe-area-inset-bottom,0px))}.v24-meet .btn{min-height:40px}}
+.bl-badge{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:4px;font-size:12px;line-height:1.35;text-align:left;width:100%}
+.bl-badge b{display:inline-flex;align-items:center;gap:4px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.bl-badge span{color:light-dark(#9b2019,#ffaaa3);white-space:normal}
+.pt-name .bl-badge{margin-top:2px}.pt-name .bl-badge span{display:none}
+.v24-meta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:3px;font-size:12px;color:var(--mute);width:100%}
+.v24-meta .vm{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.v24-meta .vm .ic{width:13px;height:13px}
+.v24-meta .vm.talk{color:var(--k-acc)}.v24-meta .vm.dep{color:var(--k-warn)}.v24-meta .vm.dep.bad{color:var(--k-bad)}.v24-meta .vm.sd{color:var(--k-ok)}
+.v24-box{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:10px 12px;margin:10px 0}
+.v24-box h3{margin:0 0 6px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.v24-box h3 .ic{width:15px;height:15px}
+.v24-box.bad{border-color:light-dark(#f3b9b4,#5a2622);background:light-dark(#fff6f5,#241514)}
+.v24-box.bad h3{color:var(--k-bad)}
+.v24-line{display:flex;align-items:flex-start;gap:8px;padding:4px 0;font-size:13.5px}
+.v24-line+.v24-line{border-top:1px dashed var(--line)}
+.v24-line p{margin:0;flex:1}
+.v24-line .btn{flex:none}
+.v24-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.v24-acts .btn{min-height:30px;padding:4px 10px;font-size:13px}
+.v24-host{padding:0 2px}
+.v24-prio{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px}
+.v24-prio button.pt{all:unset;cursor:pointer;flex:1}
+.v24-prio.done button.pt{text-decoration:line-through;color:var(--mute)}
+.v24-num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent-soft);color:var(--k-acc);font-size:12px;font-weight:700;flex:none}
+/* painel da tarefa */
+.v24-pn{display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:10px 0;border-top:1px solid var(--line)}
+.v24-pr{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.v24-pl{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;width:100%}
+.v24-pchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 9px;font-size:13px;background:var(--hover)}
+.v24-pchip button{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:var(--mute)}
+.v24-pchip button:hover{background:var(--line)}
+.v24-pchip button .ic{width:12px;height:12px}
+.v24-pchip.ok{color:var(--k-ok)}.v24-pchip.warn{color:var(--k-warn)}
+.v24-blk{border-left:5px solid var(--danger);background:light-dark(#fff2f1,#2b1716);border-radius:8px;padding:8px 10px;width:100%}
+.v24-blk b{display:inline-block;background:var(--danger);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px}
+.v24-blk p{margin:4px 0 6px;font-size:13.5px;color:light-dark(#9b2019,#ffaaa3)}
+.v24-sm{min-height:30px;padding:3px 10px;font-size:13px}
+.v24-uspanel{margin:6px 0 4px}
+.v24-fp{margin:4px 0 10px}
+/* Aguardando: abas */
+.v24-tabs{display:flex;gap:4px;margin:0 0 12px;border-bottom:1px solid var(--line)}
+.v24-tabs a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;color:var(--mute);text-decoration:none;font-weight:600;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.v24-tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--accent)}
+.v24-tabs a b{font-weight:600;font-size:12px;background:var(--hover);border-radius:999px;padding:0 7px}
+.tk-grp{border:1px solid var(--line);border-radius:var(--radius);margin:0 0 12px;background:var(--panel);overflow:hidden}
+.tk-gh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tk-gh .tk-av{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--k-acc);font-weight:700}
+.tk-gh .tk-gn{font-weight:700;flex:1}
+.tk-row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);position:relative;background:var(--panel)}
+.tk-row:first-of-type{border-top:0}
+.tk-main{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tk-t{all:unset;cursor:pointer;font-size:14.5px;overflow-wrap:anywhere}
+.tk-t:hover{text-decoration:underline}
+.tk-m{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute);align-items:center}
+.tk-acts{display:flex;gap:6px;flex:none}
+.tk-hint{color:var(--mute);font-size:13.5px;margin:0 0 12px}
+.tk-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;flex-wrap:wrap}
+/* seletor de tarefa */
+.v24-pick{display:flex;flex-direction:column;gap:8px}
+.v24-res{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.v24-res button{all:unset;cursor:pointer;padding:8px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.v24-res button:first-child{border-top:0}
+.v24-res button:hover,.v24-res button:focus-visible{background:var(--hover)}
+.v24-res small{color:var(--mute);font-size:12px}
+.v24-ppl{display:flex;flex-wrap:wrap;gap:6px}
+/* revisão semanal */
+.rv-wrap{max-width:760px;margin:0 auto;padding:4px 4px 40px}
+.rv-steps{display:flex;gap:4px;margin:6px 0 14px}
+.rv-steps button{all:unset;cursor:pointer;flex:1;height:6px;border-radius:3px;background:var(--line)}
+.rv-steps button.past{background:var(--ok)}.rv-steps button.cur{background:var(--accent)}
+.rv-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rv-head h2{margin:0;font-size:20px}
+.rv-head small{color:var(--mute);font-size:13px}
+.rv-intro{color:var(--mute);margin:4px 0 12px;font-size:14px}
+.rv-item{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);margin:0 0 8px}
+.rv-item .rv-t{all:unset;cursor:pointer;font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
+.rv-item .rv-m{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute);align-items:center}
+.rv-item .rv-a{display:flex;flex-wrap:wrap;gap:6px}
+.rv-item .rv-a .btn{min-height:30px;padding:3px 10px;font-size:13px}
+.rv-item.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.rv-sub{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 8px}
+.rv-empty{color:var(--mute);font-size:14px;padding:14px;border:1px dashed var(--line);border-radius:var(--radius);text-align:center}
+.rv-nav{display:flex;justify-content:space-between;gap:8px;margin-top:16px;position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line)}
+.rv-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}
+.rv-sum div{border:1px solid var(--line);border-radius:var(--radius);padding:10px;text-align:center;background:var(--panel)}
+.rv-sum b{display:block;font-size:24px}
+.rv-sum span{font-size:12px;color:var(--mute)}
+.rv-note{width:100%;min-height:80px}
+.rv-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+/* deslizar (celular) */
+.sw-act{position:relative;overflow:hidden}
+.sw-act>*{transition:none}
+.sw-act.sw-back>*{transition:transform .18s ease}
+.sw-act::before{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-weight:700;font-size:13px;color:#fff;padding:0 16px;z-index:0}
+.sw-act.sw-r{background:var(--ok)!important}.sw-act.sw-r::before{content:'✓ Concluir';left:0}
+.sw-act.sw-l{background:var(--accent)!important}.sw-act.sw-l::before{content:'Adiar ou dar data';right:0}
+.sw-act>*{position:relative;z-index:1}
+@media (max-width:759px){.rv-sum{grid-template-columns:repeat(3,1fr)}.rv-item .rv-a .btn{min-height:40px}.tk-acts .btn{min-height:40px}.tk-row{flex-wrap:wrap}.tk-acts{width:100%}.v24-line{flex-wrap:wrap}}
+</style>
+<script>'use strict';{
+/* Minhas Tarefas V24: bloqueios e dependências (App.blocks), Falar com (App.talk / App.talkUI), Algum dia (App.someday),
+   revisão semanal guiada (#review), avisos em Hoje (App.v24.paintToday) e deslizar no celular.
+   Dados novos na tarefa: block {reason, since, who, whoName}, deps [ids], talk [{who, whoName, at}], someday {at, back, due}. */
+const App = window.App, U = App.util, S = App.store, T = App.tasks, ui = App.ui, K = App.kit, h = K.h, ico = K.ico;
+const P = App.product, W = App.waiting, C = App.contacts;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const today = () => U.todayStr();
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const live = t => !!t && t.kind === 'task' && !t.deleted;
+const open = t => live(t) && !t.done;
+const fold = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const ddmm = s => { if (!DAY.test(s || '')) return ''; const d = U.parseDate(s); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const whenTxt = s => { const n = U.diffDays ? U.diffDays(today(), s) : Math.round((U.parseDate(s) - U.parseDate(today())) / 864e5); if (n === 0) return 'hoje'; if (n === 1) return 'amanhã'; if (n === -1) return 'ontem'; if (n > 1 && n < 7) return WEEKDAYS[U.parseDate(s).getDay()]; return K.day(s); };
+const daysSince = s => (DAY.test(s || '') ? Math.max(0, Math.round((U.parseDate(today()) - U.parseDate(s)) / 864e5)) : 0);
+const nextMonday = () => { const d = U.parseDate(today()), wd = d.getDay(); return U.addDays(today(), wd === 1 ? 7 : ((8 - wd) % 7 || 7)); };
+const label = t => (!t ? '' : t.pt === 'us' ? (t.code || 'US') : t.pt === 'feature' ? 'feature ' + (t.title || '') : '“' + (t.title || 'Sem título') + '”');
+const shortName = t => (!t ? '' : t.pt === 'us' ? (t.code ? t.code + ' ' : '') + (t.title || '') : (t.title || 'Sem título'));
+const openItem = t => {
+  if (!t) return;
+  if (P && t.pt === 'us') ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog', usId: t.id }));
+  else if (P && t.pt === 'feature') P.openFeature(t.id);
+  else ui.openTask(t.id);
+};
+const contactOf = who => (C ? C.get(who) || C.match(who) || C.create({ name: String(who || '').trim() }) : null);
+
+/* ================================================================ bloqueios e dependências */
+const B = App.blocks = {
+  own: t => (t && t.block && typeof t.block === 'object' ? t.block : null),
+  /** bloqueio que vale para a tarefa: o dela ou o da feature (US herda) */
+  of(t) {
+    if (!open(t)) return null;
+    const b = B.own(t); if (b) return Object.assign({}, b, { src: 'self', from: t });
+    if (t.pt === 'us' && P) { const f = P.featureOf(t); const fb = open(f) ? B.own(f) : null; if (fb) return Object.assign({}, fb, { src: 'feat', from: f }); }
+    return null;
+  },
+  why(b) { if (!b) return ''; const who = b.whoName ? 'Esperando ' + b.whoName : ''; const r = String(b.reason || '').trim(); return [who, r].filter(Boolean).join(': ') || 'Sem motivo informado'; },
+  set(id, reason, who) {
+    const t = S.get(id); if (!live(t)) return null;
+    const c = who && String(who).trim() ? contactOf(who) : null;
+    const out = S.patch(id, { block: { reason: String(reason || '').trim().slice(0, 200), since: (B.own(t) && B.own(t).since) || today(), who: c ? c.id : null, whoName: c ? c.name : null } });
+    if (c && W && !W.of(S.get(id))) W.set(id, c.id, {});
+    return out;
+  },
+  clear: id => S.patch(id, { block: null }),
+  list: () => S.tasks().filter(t => open(t) && B.own(t)).sort((a, b) => String(a.block.since || '').localeCompare(String(b.block.since || ''))),
+  deps: t => (Array.isArray(t && t.deps) ? t.deps : []).map(id => S.get(id)).filter(live),
+  openDeps: t => B.deps(t).filter(d => !d.done),
+  dependents: t => S.tasks().filter(x => open(x) && Array.isArray(x.deps) && x.deps.includes(t.id)),
+  addDep(id, depId) {
+    const t = S.get(id), d = S.get(depId);
+    if (!live(t) || !live(d) || id === depId) return false;
+    if ((d.deps || []).includes(id)) { ui.toast('Não dá: ' + shortName(d) + ' já depende desta.'); return false; }
+    if ((t.deps || []).includes(depId)) return true;
+    S.patch(id, { deps: (t.deps || []).concat([depId]) }); return true;
+  },
+  removeDep(id, depId) { const t = S.get(id); if (!live(t)) return; S.patch(id, { deps: (t.deps || []).filter(x => x !== depId) }); },
+  /** dependência que termina depois do começo da dependente (linha do tempo do Produto) */
+  lateDeps(t) {
+    if (!P || !open(t)) return [];
+    const r = P.range(t); if (!r) return [];
+    return B.openDeps(t).filter(d => { const dr = P.range(d); return dr && dr.e > r.s; });
+  }
+};
+
+function blockDialog(id) {
+  const t = S.get(id); if (!live(t)) return;
+  const cur = B.own(t), dl = 'v24-dl-' + U.id('d');
+  const why = K.input(cur ? cur.reason : '', { maxlength: 200, placeholder: 'Ex.: falta a tabela de alíquotas', 'data-fk': 'bl-why' });
+  const who = K.input(cur && cur.whoName ? cur.whoName : '', { list: dl, maxlength: 60, placeholder: 'Ex.: Fiscal' });
+  const dlist = h('datalist', '', (C ? C.list() : []).map(c => h('option', '', null, { value: c.name })), { id: dl });
+  const d = K.dialog({
+    title: (cur ? 'Bloqueio de ' : 'Bloquear ') + shortName(t), width: 440,
+    body: [K.field('Motivo', why), K.field('Esperando alguém? (opcional)', who, 'Se preencher, a tarefa também entra em Aguardando.'), dlist],
+    actions: [cur ? K.btn('Desbloquear', { onClick() { d.close(); unblock(id); } }) : null, K.btn('Cancelar', { kind: 'ghost', onClick: () => d.close() }), K.btn(cur ? 'Salvar' : 'Bloquear', { kind: 'primary', onClick: save })].filter(Boolean)
+  });
+  function save() {
+    if (!why.value.trim() && !who.value.trim()) { d.err('Diga o motivo do bloqueio.'); why.focus(); return; }
+    B.set(id, why.value, who.value); d.close();
+    ui.toast((t.pt === 'us' ? t.code || 'US' : t.pt === 'feature' ? 'Feature' : 'Tarefa') + ' bloqueada');
+  }
+  why.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+}
+function unblock(id) {
+  const prev = S.get(id) && S.get(id).block; if (!prev) return;
+  B.clear(id); ui.toast('Desbloqueada', { actionLabel: 'Desfazer', action: () => S.patch(id, { block: prev }) });
+}
+
+/* ================================================================ seletores (tarefa e pessoa) */
+function pickTask(o) {
+  const q = K.input('', { placeholder: 'Buscar pelo título ou código', 'aria-label': 'Buscar tarefa', 'data-fk': 'pk-q' });
+  const res = h('div', 'v24-res', null, { role: 'listbox', 'aria-label': 'Resultados' });
+  const pool = () => S.tasks().filter(t => open(t) && (!o.filter || o.filter(t)));
+  const draw = () => {
+    const f = fold(q.value), all = pool().filter(t => !f || fold(t.title).includes(f) || fold(t.code).includes(f));
+    all.sort((a, b) => (o.rank ? o.rank(b) - o.rank(a) : 0) || String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
+    res.replaceChildren(...(all.length ? all.slice(0, 40).map(t => {
+      const par = T.parentOf ? T.parentOf(t) : null, bits = [t.pt === 'us' ? (t.code || 'US') : t.pt === 'feature' ? 'Feature' : null, T.listName(t.listId), par ? 'em ' + (par.title || 'Sem título') : null, t.due ? U.dueLabel(t.due, t.time) : null].filter(Boolean);
+      return h('button', '', [h('span', '', t.title || 'Sem título'), h('small', '', bits.join(' · '))], { type: 'button', role: 'option', onclick: () => { d.close(); o.onPick(t); } });
+    }) : [h('p', 'k-mute', 'Nada encontrado.', { style: 'padding:10px;margin:0' })]));
+  };
+  q.addEventListener('input', draw);
+  const d = K.dialog({ title: o.title, width: 520, body: [h('div', 'v24-pick', [o.hint ? h('p', 'k-mute', o.hint, { style: 'margin:0' }) : null, q, res])], actions: [K.btn('Cancelar', { kind: 'ghost', onClick: () => d.close() })] });
+  draw();
+}
+function pickPerson(title, onPick) {
+  const dl = 'v24-pp-' + U.id('d');
+  const inp = K.input('', { list: dl, maxlength: 60, placeholder: 'Nome da pessoa ou do time', 'data-fk': 'pp-in' });
+  const ppl = (C ? C.list() : []).slice(0, 12);
+  const go = name => { const c = contactOf(name); if (!c) { d.err('Escreva um nome.'); return; } d.close(); onPick(c); };
+  const d = K.dialog({
+    title, width: 420,
+    body: [K.field('Com quem?', inp), h('datalist', '', ppl.map(c => h('option', '', null, { value: c.name })), { id: dl }),
+      ppl.length ? h('div', 'v24-ppl', ppl.map(c => K.btn(c.name, { cls: 'v24-sm', onClick: () => go(c.id) }))) : null].filter(Boolean),
+    actions: [K.btn('Cancelar', { kind: 'ghost', onClick: () => d.close() }), K.btn('Escolher', { kind: 'primary', onClick: () => go(inp.value) })]
+  });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(inp.value); } });
+}
+function dateDialog(title, cur, onPick) {
+  const inp = h('input', '', null, { type: 'date', value: cur || U.addDays(today(), 1), 'aria-label': 'Data' });
+  const d = K.dialog({ title, width: 360, body: [K.field('Data', inp)], actions: [K.btn('Cancelar', { kind: 'ghost', onClick: () => d.close() }), K.btn('Salvar', { kind: 'primary', onClick() { if (!DAY.test(inp.value)) { d.err('Escolha uma data.'); return; } d.close(); onPick(inp.value); } })] });
+}
+function depDialog(id) {
+  const t = S.get(id); if (!live(t)) return;
+  pickTask({
+    title: shortName(t) + ' depende de…', hint: 'Escolha o que precisa ficar pronto antes. Isso só gera aviso: nada é travado.',
+    filter: x => x.id !== id && !(t.deps || []).includes(x.id) && x.kind === 'task',
+    rank: x => (t.pt && x.pt === t.pt ? 2 : 0) + (x.listId === t.listId ? 1 : 0),
+    onPick: d => { if (B.addDep(id, d.id)) ui.toast(shortName(t) + ' depende de ' + shortName(d)); }
+  });
+}
+
+/* ================================================================ Falar com: marcação @pessoa numa tarefa que já existe */
+const TK = App.talk = {
+  of: t => (t && Array.isArray(t.talk) ? t.talk : []),
+  name: x => { const c = C && C.get(x.who); return c ? c.name : (x.whoName || 'Sem nome'); },
+  /** a tarefa continua na lista, com o item pai; a pauta da pessoa só mostra um atalho */
+  add(id, who) {
+    const t = S.get(id), c = contactOf(who); if (!live(t) || !c) return null;
+    if (TK.of(t).some(x => x.who === c.id)) return c;
+    S.patch(id, { talk: TK.of(t).concat([{ who: c.id, whoName: c.name, at: today() }]) }); return c;
+  },
+  remove(id, who) { const t = S.get(id); if (!live(t)) return; S.patch(id, { talk: TK.of(t).filter(x => x.who !== who) }); },
+  groups() {
+    const m = new Map();
+    S.tasks().filter(t => open(t) && TK.of(t).length).forEach(t => TK.of(t).forEach(x => {
+      const k = x.who; if (!m.has(k)) m.set(k, { key: k, name: TK.name(x), contact: C && C.get(x.who), tasks: [] }); m.get(k).tasks.push(t);
+    }));
+    return Array.from(m.values()).sort((a, b) => b.tasks.length - a.tasks.length || a.name.localeCompare(b.name, 'pt-BR'));
+  },
+  count: () => S.tasks().filter(t => open(t) && TK.of(t).length).length
+};
+function talkAdd(id) { const t = S.get(id); if (!live(t)) return; pickPerson('Falar com quem sobre “' + (t.title || 'Sem título') + '”?', c => { TK.add(id, c.id); ui.toast('Na pauta de ' + c.name + '. A tarefa continua onde está.'); }); }
+function talkDone(id, who) {
+  const t = S.get(id); if (!live(t)) return; const prev = TK.of(t);
+  TK.remove(id, who); ui.toast('Falado. Saiu da pauta.', { actionLabel: 'Desfazer', action: () => S.patch(id, { talk: prev }) });
+}
+
+App.talkUI = {
+  on: () => ui.route && ui.route.view === 'waiting' && ui.route.tab === 'talk',
+  tabs() {
+    const a = h('a', '', ['Me devem resposta', h('b', '', '0')], { href: '#waiting', 'data-t': 'wait' });
+    const b = h('a', '', [ico('chat'), 'Falar com', h('b', '', '0')], { href: '#waiting-talk', 'data-t': 'talk' });
+    return h('nav', 'v24-tabs', [a, b], { 'aria-label': 'Aguardando' });
+  },
+  sync(el) {
+    if (!el) return; const on = App.talkUI.on();
+    el.querySelectorAll('a').forEach(a => { const me = a.dataset.t === 'talk'; if (me === on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); a.querySelector('b').textContent = String(me ? TK.count() : (W ? W.list().length : 0)); });
+  },
+  render(body) {
+    const gs = TK.groups();
+    const addBtn = K.btn('Relacionar tarefa', { kind: 'primary', icon: 'plus', fk: 'tk-add', onClick: () => pickPerson('Falar com quem?', c => relate(c)) });
+    K.redraw(body, () => {
+      const top = h('div', 'tk-top', [h('p', 'wt-sum', gs.length ? [h('b', '', String(TK.count())), ' ' + U.pluralize(TK.count(), 'assunto', 'assuntos') + ' para falar com ' + plural(gs.length, 'pessoa', 'pessoas')] : ''), addBtn]);
+      const hint = h('p', 'tk-hint', 'A pauta só mostra atalhos: a tarefa continua na lista dela, com o item pai, e nos dias em que estiver marcada.');
+      if (!gs.length) return [top, h('div', 'k-empty', [h('h2', '', 'Nenhuma pauta'), h('p', '', 'Marque uma tarefa que já existe para falar com alguém: pelo menu da tarefa (Falar com…), pelo painel dela ou pelo botão Relacionar tarefa.')])];
+      return [top, hint].concat(gs.map(groupNode));
+    }, true);
+  }
+};
+function relate(c) {
+  pickTask({
+    title: 'Relacionar com ' + c.name, hint: 'A tarefa continua na lista e com o item pai. Aqui fica só o atalho.',
+    filter: t => !TK.of(t).some(x => x.who === c.id),
+    onPick: t => { TK.add(t.id, c.id); ui.toast('“' + (t.title || 'Sem título') + '” na pauta de ' + c.name); }
+  });
+}
+function groupNode(g) {
+  const ini = (g.name || '?').trim().charAt(0).toUpperCase();
+  return h('section', 'tk-grp', [
+    h('div', 'tk-gh', [h('span', 'tk-av', ini, { 'aria-hidden': 'true' }), h('span', 'tk-gn', g.name), h('span', 'k-mute', plural(g.tasks.length, 'assunto', 'assuntos')),
+      K.btn('Relacionar', { icon: 'plus', cls: 'v24-sm', attrs: { 'aria-label': 'Relacionar tarefa com ' + g.name }, onClick: () => relate(g.contact || { id: g.key, name: g.name }) }),
+      (() => { const m = App.meetings && App.meetings.nextWith(g.name); return m ? h('span', 'tk-meet', [ico('calendar'), 'Reunião ' + meetWhen(m) + ': aviso ' + MEET_MIN + ' min antes']) : h('span', 'tk-meet', [ico('calendar'), 'Nenhuma reunião com “' + g.name + '” na agenda. O aviso aparece quando houver uma.'], { style: 'color:var(--mute)' }); })()]),
+    h('div', 'tk-list', g.tasks.map(t => talkRow(t, g)))
+  ], { 'aria-label': 'Falar com ' + g.name });
+}
+function talkRow(t, g) {
+  const par = T.parentOf ? T.parentOf(t) : null;
+  const meta = [K.listTag(t), par ? h('span', '', [ico('subtask'), ' ' + (par.title || 'Sem título')], { title: 'Continua como subtarefa de ' + (par.title || '') }) : null, t.due ? h('span', '', U.dueLabel(t.due, t.time)) : null];
+  return h('div', 'tk-row', [
+    h('div', 'tk-main', [h('button', 'tk-t', t.title || 'Sem título', { type: 'button', onclick: () => openItem(t), title: 'Abrir a tarefa original' }), h('div', 'tk-m', meta.filter(Boolean))]),
+    h('div', 'tk-acts', [K.btn('Falado', { icon: 'check', cls: 'v24-sm', onClick: () => talkDone(t.id, g.key) }), K.btn('Abrir', { kind: 'ghost', cls: 'v24-sm', onClick: () => openItem(t) })])
+  ], { 'data-id': t.id, 'data-ctx-kind': 'task', 'data-ctx-id': t.id });
+}
+
+/* ================================================================ Algum dia */
+const SD = App.someday = {
+  of: t => (t && t.someday && typeof t.someday === 'object' ? t.someday : null),
+  set(id, back) {
+    const t = S.get(id); if (!live(t)) return;
+    const prev = { someday: t.someday || null, due: t.due || null, time: t.time || null };
+    S.patch(id, { someday: { at: today(), back: DAY.test(back || '') ? back : null, due: t.due || null }, due: null, time: null });
+    ui.toast(back ? 'Em Algum dia. Volta ' + whenTxt(back) + '.' : 'Em Algum dia. Volta na revisão semanal.', { actionLabel: 'Desfazer', action: () => S.patch(id, prev) });
+  },
+  clear(id, due) { const t = S.get(id); if (!live(t)) return; S.patch(id, { someday: null, due: DAY.test(due || '') ? due : null }); },
+  backTxt: t => { const s = SD.of(t); return s && s.back ? 'Volta ' + whenTxt(s.back) : 'Volta na revisão'; },
+  /** a data de volta chegou: sai de Algum dia com essa data */
+  check() {
+    const d = today(), back = S.tasks().filter(t => open(t) && SD.of(t) && SD.of(t).back && SD.of(t).back <= d);
+    back.forEach(t => S.patch(t.id, { someday: null, due: d }));
+    if (back.length) ui.toast(back.length === 1 ? '“' + (back[0].title || 'Sem título') + '” voltou de Algum dia para hoje.' : plural(back.length, 'ideia voltou', 'ideias voltaram') + ' de Algum dia para hoje.');
+  },
+  menu(id) {
+    return [
+      { label: 'Volta na revisão semanal', icon: 'li-lightbulb', onClick: () => SD.set(id, null) },
+      { label: 'Volta em 1 semana', icon: 'calendar', onClick: () => SD.set(id, U.addDays(today(), 7)) },
+      { label: 'Volta em 1 mês', icon: 'calendar', onClick: () => SD.set(id, U.addDays(today(), 30)) },
+      { label: 'Escolher a data de volta…', icon: 'calendar-clock', onClick: () => dateDialog('Volta de Algum dia em', U.addDays(today(), 14), d => SD.set(id, d)) }
+    ];
+  }
+};
+
+/* ================================================================ adiar (deslizar, menu e revisão) */
+function postpone(id, what) {
+  const t = S.get(id); if (!live(t)) return;
+  if (what === 'someday') { SD.set(id, null); return; }
+  const now = new Date(); let due = t.due || today(), time = t.time || null, msg;
+  if (what === 'hour') {
+    const m = now.getHours() * 60 + now.getMinutes() + 60, r = Math.ceil(m / 15) * 15;
+    if (r >= 24 * 60) { due = U.addDays(today(), 1); time = '09:00'; } else { due = today(); time = String(Math.floor(r / 60)).padStart(2, '0') + ':' + String(r % 60).padStart(2, '0'); }
+    msg = 'Adiada para ' + time;
+  } else if (what === 'night') { due = today(); time = '20:00'; msg = 'Adiada para hoje à noite'; }
+  else if (what === 'tomorrow') { due = U.addDays(today(), 1); msg = 'Adiada para amanhã'; }
+  else if (what === 'monday') { due = nextMonday(); msg = 'Adiada para segunda'; }
+  else if (what === 'today') { due = today(); msg = 'Para hoje'; }
+  else if (DAY.test(what)) { due = what; msg = 'Nova data: ' + whenTxt(what); }
+  else return;
+  const prev = { due: t.due || null, time: t.time || null, someday: t.someday || null };
+  T.update(id, { due, time, someday: null });
+  ui.toast(msg, { actionLabel: 'Desfazer', action: () => T.update(id, prev) });
+}
+function postponeChase(id, what) {
+  const t = S.get(id), w = W && W.of(t); if (!w) return;
+  const prev = Object.assign({}, w); let chase = w.chase, time = w.time || null;
+  if (what === 'hour') { const d = new Date(Date.now() + 36e5); chase = U.dateStr ? U.dateStr(d) : today(); time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  else if (what === 'night') { chase = today(); time = '20:00'; }
+  else if (what === 'tomorrow') chase = U.addDays(today(), 1);
+  else if (what === 'monday') chase = nextMonday();
+  else if (DAY.test(what)) chase = what;
+  W.patch(id, { chase, time });
+  ui.toast('Cobrança adiada para ' + whenTxt(chase) + (time ? ' às ' + time : ''), { actionLabel: 'Desfazer', action: () => S.patch(id, { waiting: prev }) });
+}
+function postponeItems(id, chase) {
+  const f = chase ? postponeChase : postpone, t = S.get(id);
+  const items = [
+    { label: 'Daqui a 1 h', icon: 'clock', onClick: () => f(id, 'hour') },
+    { label: 'Hoje à noite', icon: 'clock', onClick: () => f(id, 'night') },
+    { label: 'Amanhã', icon: 'sun', onClick: () => f(id, 'tomorrow') },
+    { label: 'Segunda', icon: 'week', onClick: () => f(id, 'monday') }
+  ];
+  if (!chase && !(t && t.pt)) items.push({ label: 'Algum dia', icon: 'li-lightbulb', onClick: () => f(id, 'someday') });
+  items.push({ sep: true }, { label: 'Escolher data…', icon: 'calendar', onClick: () => dateDialog(chase ? 'Cobrar em' : 'Nova data', chase ? (W.of(t) || {}).chase : t && t.due, d => f(id, d)) });
+  return items;
+}
+
+/* ================================================================ menu de contexto: ações novas em qualquer tela */
+App.ctxMore = App.ctxMore || [];
+App.ctxMore.push((kind, id) => {
+  if (!['task', 'pus', 'pcard', 'pfeat', 'uspage', 'pwait'].includes(kind)) return null;
+  const t = S.get(id); if (!open(t)) return null;
+  const own = B.own(t), out = [];
+  out.push(own ? { label: 'Desbloquear', icon: 'li-shield', onClick: () => unblock(id) } : { label: 'Bloquear…', icon: 'li-shield', onClick: () => blockDialog(id) });
+  out.push({ label: 'Depende de…', icon: 'subtask', onClick: () => depDialog(id) });
+  out.push({ label: 'Falar com…', icon: 'chat', onClick: () => talkAdd(id) });
+  if (kind === 'task' || kind === 'pwait') {
+    out.push({ label: 'Adiar', icon: 'clock', submenu: postponeItems(id, kind === 'pwait') });
+    if (!t.pt && !SD.of(t)) out.push({ label: 'Algum dia', icon: 'li-lightbulb', submenu: SD.menu(id) });
+    if (SD.of(t)) out.push({ label: 'Tirar de Algum dia', icon: 'li-lightbulb', onClick: () => { SD.clear(id, null); ui.toast('Saiu de Algum dia'); } });
+  }
+  return out;
+});
+
+/* ================================================================ painel da tarefa */
+function panel(t) {
+  if (!live(t) || t.done) return null;
+  const rows = [];
+  const bl = B.of(t);
+  if (bl) {
+    const own = bl.src === 'self';
+    rows.push(h('div', 'v24-blk', [h('b', '', 'Bloqueada'), h('p', '', (own ? '' : 'Pela ' + label(bl.from) + ': ') + B.why(bl) + (bl.since ? ' · desde ' + ddmm(bl.since) + (daysSince(bl.since) ? ' (' + plural(daysSince(bl.since), 'dia', 'dias') + ')' : '') : '')),
+      h('div', 'v24-acts', own ? [K.btn('Editar', { cls: 'v24-sm', onClick: () => blockDialog(t.id) }), K.btn('Desbloquear', { cls: 'v24-sm', onClick: () => unblock(t.id) })] : [K.btn('Abrir a feature', { cls: 'v24-sm', onClick: () => openItem(bl.from) })])]));
+  }
+  const deps = B.deps(t), dts = B.dependents(t);
+  if (deps.length || dts.length) {
+    rows.push(h('div', 'v24-pr', [h('span', 'v24-pl', 'Dependências')].concat(
+      deps.map(d => h('span', 'v24-pchip ' + (d.done ? 'ok' : 'warn'), [d.done ? ico('check') : ico('clock'), 'Depende de ' + shortName(d) + (d.done ? ' (pronta)' : ''), h('button', '', ico('close'), { type: 'button', 'aria-label': 'Remover a dependência de ' + shortName(d), onclick: () => B.removeDep(t.id, d.id) })])),
+      dts.map(d => h('span', 'v24-pchip', ['Segura ' + shortName(d)]))
+    )));
+  }
+  const tk = TK.of(t);
+  if (tk.length) rows.push(h('div', 'v24-pr', [h('span', 'v24-pl', 'Falar com')].concat(tk.map(x => h('span', 'v24-pchip', [ico('chat'), TK.name(x), h('button', '', ico('close'), { type: 'button', 'aria-label': 'Tirar da pauta de ' + TK.name(x), onclick: () => talkDone(t.id, x.who) })])))));
+  const sd = SD.of(t);
+  if (sd) rows.push(h('div', 'v24-pr', [h('span', 'v24-pl', 'Algum dia'), h('span', 'v24-pchip ok', [ico('li-lightbulb'), SD.backTxt(t)]), K.btn('Dar data', { cls: 'v24-sm', onClick: () => dateDialog('Nova data', U.addDays(today(), 1), d => postpone(t.id, d)) }), K.btn('Tirar de Algum dia', { kind: 'ghost', cls: 'v24-sm', onClick: () => SD.clear(t.id, null) })]));
+  const acts = [];
+  if (!B.own(t)) acts.push(K.btn('Bloquear', { icon: 'li-shield', cls: 'v24-sm', onClick: () => blockDialog(t.id) }));
+  acts.push(K.btn('Depende de', { icon: 'subtask', cls: 'v24-sm', onClick: () => depDialog(t.id) }));
+  acts.push(K.btn('Falar com', { icon: 'chat', cls: 'v24-sm', onClick: () => talkAdd(t.id) }));
+  if (!sd && !t.pt) { const b = K.btn('Algum dia', { icon: 'li-lightbulb', cls: 'v24-sm' }); b.addEventListener('click', () => K.menu(b, SD.menu(t.id), 'Algum dia')); acts.push(b); }
+  rows.push(h('div', 'v24-acts', acts));
+  return h('div', 'v24-pn', rows);
+}
+App.detailExtras.push(t => (t && t.kind === 'task' ? panel(t) : null));
+
+/* ================================================================ marcações nas telas (linhas, Produto, linha do tempo) */
+function badge(bl, short) {
+  const why = (bl.src === 'feat' ? 'Pela ' + label(bl.from) + ': ' : '') + B.why(bl) + (bl.since && daysSince(bl.since) ? ' · há ' + plural(daysSince(bl.since), 'dia', 'dias') : '');
+  return h('span', 'bl-badge v24-x', [h('b', '', 'Bloqueada'), short ? null : h('span', '', why)], { title: 'Bloqueada: ' + why });
+}
+function metaLine(t) {
+  const bits = [];
+  B.openDeps(t).forEach(d => { const bad = !!B.of(d); bits.push(h('span', 'vm dep' + (bad ? ' bad' : ''), [ico('subtask'), 'Depende de ' + (d.pt === 'us' ? (d.code || 'US') : (d.title || 'Sem título')) + (bad ? ' (bloqueada)' : '')])); });
+  TK.of(t).forEach(x => bits.push(h('span', 'vm talk', [ico('chat'), 'Falar com ' + TK.name(x)])));
+  if (SD.of(t)) bits.push(h('span', 'vm sd', [ico('li-lightbulb'), SD.backTxt(t)]));
+  return bits.length ? h('span', 'v24-meta v24-x', bits) : null;
+}
+const sigOf = (t, extra) => { const bl = B.of(t); return JSON.stringify([bl ? [bl.reason, bl.whoName, bl.since, bl.src] : 0, t.deps || 0, B.openDeps(t).map(d => d.id + (B.of(d) ? '!' : '')), t.talk || 0, t.someday || 0, extra || 0]); };
+function deco(el, t, place, o) {
+  o = o || {};
+  const sig = open(t) ? sigOf(t, o.extra) : '-';
+  if (el.dataset.v24 === sig) return;
+  el.dataset.v24 = sig;
+  el.querySelectorAll('.v24-x').forEach(x => { if (x.closest('[data-v24]') === el) x.remove(); });
+  el.classList.remove('bl-on');
+  if (sig === '-' || !place) return;
+  const bl = B.of(t);
+  if (bl && !o.noClass) el.classList.add('bl-on');
+  if (bl) { if (o.boxShadow) el.style.boxShadow = ''; place.append(badge(bl, o.short)); }
+  if (!o.noMeta) { const m = metaLine(t); if (m) place.append(m); }
+  if (o.after) o.after(t, place);
+}
+function decorateAll() {
+  document.querySelectorAll('#view-list .trow[data-id]').forEach(r => { const t = S.get(r.dataset.id), m = r.querySelector(':scope > .tmain'); if (t && m && !m.classList.contains('ted')) deco(r, t, m); });
+  document.querySelectorAll('.pr-row[data-us]').forEach(r => { const t = S.get(r.dataset.us); if (t) deco(r, t, r.querySelector('.pr-tc')); });
+  document.querySelectorAll('.pr-gh[data-ctx-id]').forEach(r => { const t = S.get(r.dataset.ctxId); if (t) deco(r, t, r.querySelector('.pr-gtxt')); });
+  document.querySelectorAll('.pr-card[data-us]').forEach(r => { const t = S.get(r.dataset.us); if (t) deco(r, t, r.querySelector('.pr-cfeat') ? r : r, { short: false }); });
+  document.querySelectorAll('.pt-row[data-ctx-id]').forEach(r => {
+    const t = S.get(r.dataset.ctxId); if (!t) return;
+    const late = t.pt === 'us' ? B.lateDeps(t) : [];
+    deco(r, t, r.querySelector('.pt-name'), { short: true, noMeta: true, extra: late.map(x => x.id).join(','), after: (u, place) => {
+      if (late.length) place.append(h('span', 'v24-meta v24-x', late.map(d => h('span', 'vm dep bad', [ico('subtask'), 'Começa antes de ' + (d.code || d.title || 'outra US') + ' ficar pronta'], { title: 'Aviso: ' + (u.code || 'Esta US') + ' depende de ' + shortName(d) + ', que termina em ' + K.day(P.range(d).e) + '.' }))));
+      else { const od = B.openDeps(u); if (od.length) place.append(h('span', 'v24-meta v24-x', [h('span', 'vm dep', [ico('subtask'), 'Depende de ' + od.map(d => d.code || d.title).join(', ')])])); }
+    } });
+  });
+  document.querySelectorAll('.pt-body').forEach(drawArrows);
+  legendNote();
+  document.querySelectorAll('#view-timeline .tl-row').forEach(r => { const b = r.querySelector('.tl-nm[data-id]'), t = b && S.get(b.dataset.id); if (t) deco(r, t, r.querySelector('.tl-name'), { short: true, noMeta: true }); });
+  // página da feature e da US: quadro de bloqueio logo abaixo do cabeçalho
+  document.querySelectorAll('.fp-head[data-ctx-id]').forEach(r => { const t = S.get(r.dataset.ctxId); if (t) pagePanel(r, t, 'v24-fp'); });
+  const uh = document.querySelector('#view-product .us-head'), ur = ui.route && ui.route.usId && S.get(ui.route.usId);
+  if (uh && ur) pagePanel(uh, ur, 'v24-uspanel');
+}
+
+/* ================================================================ V24.1: setas de dependência entre as barras da linha do tempo */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); Object.keys(attrs || {}).forEach(k => e.setAttribute(k, attrs[k])); return e; };
+/** posição das barras de cada linha (feature ou US) dentro do corpo do gráfico */
+function rowGeo(body) {
+  const br = body.getBoundingClientRect(), flat = !br.width && !br.height, inn = body.closest('.pt-in');
+  const lw = parseFloat(inn && inn.style.getPropertyValue('--lw')) || 256, geo = new Map();
+  let y = 0;
+  body.querySelectorAll(':scope > .pt-mrow, :scope > .pt-grow, :scope > .pt-row').forEach(r => {
+    const rh = flat ? (parseFloat(r.style.height) || (r.classList.contains('pt-mrow') ? 72 : r.classList.contains('fe') ? 58 : 30)) : r.getBoundingClientRect().height;
+    const top = flat ? y : r.getBoundingClientRect().top - br.top; y += rh;
+    const id = r.dataset.ctxId; if (!id || !r.classList.contains('pt-row')) return;
+    const bars = Array.from(r.querySelectorAll('.pt-lane > .pt-bar, .pt-lane > .pt-band'));
+    if (!bars.length) return;
+    let s = Infinity, e = -Infinity;
+    bars.forEach(b => {
+      let a, z;
+      if (flat) { a = lw + (parseFloat(b.style.left) || 0); z = a + (parseFloat(b.style.width) || 0); }
+      else { const q = b.getBoundingClientRect(); a = q.left - br.left; z = q.right - br.left; }
+      if (a < s) s = a; if (z > e) e = z;
+    });
+    geo.set(id, { s, e, y: top + rh / 2, top, bot: top + rh, row: r });
+  });
+  return geo;
+}
+function drawArrows(body) {
+  if (!body || !body.isConnected) return;
+  const geo = rowGeo(body), lines = [];
+  geo.forEach((g, id) => {
+    const t = S.get(id); if (!open(t)) return;
+    const late = t.pt === 'us' ? B.lateDeps(t).map(x => x.id) : [];
+    B.openDeps(t).forEach(d => {
+      const a = geo.get(d.id); if (!a) return;
+      const bad = late.includes(d.id) || !!B.of(d) || a.e > g.s + 1;
+      lines.push({ from: d, to: t, a, g, bad });
+    });
+  });
+  const sig = JSON.stringify(lines.map(l => [l.from.id, l.to.id, Math.round(l.a.e), Math.round(l.a.y), Math.round(l.g.s), Math.round(l.g.y), l.bad]));
+  let svg = body.querySelector(':scope > svg.v24-arrows');
+  if (svg && svg.dataset.sig === sig) return;
+  if (svg) svg.remove();
+  if (!lines.length) return;
+  svg = sv('svg', { class: 'v24-arrows', 'aria-hidden': 'true' });
+  svg.dataset.sig = sig;
+  svg.style.width = (body.scrollWidth || parseFloat(body.style.minWidth) || 2000) + 'px';
+  svg.style.height = (body.scrollHeight || 400) + 'px';
+  const defs = sv('defs');
+  ['ok', 'bad'].forEach(k => {
+    const m = sv('marker', { id: 'v24ah-' + k, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+    m.append(sv('path', { d: 'M0,0 L10,5 L0,10 z', class: k, style: 'stroke:none;fill:' + (k === 'bad' ? 'var(--danger)' : '#7a8699') }));
+    defs.append(m);
+  });
+  svg.append(defs);
+  lines.forEach(l => {
+    const x1 = l.a.e, y1 = l.a.y, x2 = l.g.s, y2 = l.g.y, k = l.bad ? 'bad' : 'ok', out = x1 + 8;
+    let d;
+    if (x2 - 10 >= out) d = 'M' + x1 + ',' + y1 + ' H' + out + ' V' + y2 + ' H' + (x2 - 1);
+    else { const edge = y2 > y1 ? l.g.top + 2 : l.g.bot - 2; d = 'M' + x1 + ',' + y1 + ' H' + out + ' V' + edge + ' H' + (x2 - 12) + ' V' + y2 + ' H' + (x2 - 1); }
+    const p = sv('path', { d, class: k, 'marker-end': 'url(#v24ah-' + k + ')' });
+    const why = B.of(l.from) ? ', que está bloqueada' : l.a.e > l.g.s + 1 ? ', mas começa antes dela ficar pronta' : '';
+    const tt = sv('title'); tt.textContent = shortName(l.to) + ' depende de ' + shortName(l.from) + why; p.append(tt);
+    svg.append(sv('circle', { cx: x1, cy: y1, r: '3', class: k }), p);
+  });
+  body.append(svg);
+}
+function legendNote() {
+  document.querySelectorAll('.pt-legend').forEach(lg => {
+    if (lg.querySelector('.v24-lg')) return;
+    const ar = sv('svg', { viewBox: '0 0 26 10' }); ar.append(sv('path', { d: 'M1,5 H22', style: 'stroke:#7a8699;stroke-width:1.8;fill:none' }), sv('path', { d: 'M19,1 L25,5 L19,9 z', style: 'fill:#7a8699' }));
+    lg.append(h('span', 'v24-lg', [ar, 'Seta: depende de (vermelha quando atrasa ou está bloqueada)']), h('span', 'v24-lg', [h('i', 'blk'), 'Faixa vermelha: bloqueada']));
+  });
+}
+function pagePanel(anchor, t, cls) {
+  const sig = sigOf(t, B.dependents(t).map(x => x.id).join(',')), nx = anchor.nextElementSibling, has = nx && nx.classList.contains(cls) ? nx : null;
+  if (has && has.dataset.sig === sig) return;
+  const p = h('div', cls, [pagePanelBody(t)], { 'data-sig': sig });
+  if (has) has.replaceWith(p); else anchor.after(p);
+}
+function pagePanelBody(t) {
+  const bl = B.of(t), deps = B.deps(t), dts = B.dependents(t), kids = [];
+  if (bl) kids.push(h('div', 'v24-blk', [h('b', '', 'Bloqueada'), h('p', '', (bl.src === 'feat' ? 'Pela ' + label(bl.from) + ': ' : '') + B.why(bl) + (bl.since ? ' · desde ' + ddmm(bl.since) + (daysSince(bl.since) ? ' (' + plural(daysSince(bl.since), 'dia', 'dias') + ')' : '') : '')),
+    h('div', 'v24-acts', bl.src === 'self' ? [K.btn('Editar', { cls: 'v24-sm', onClick: () => blockDialog(t.id) }), K.btn('Desbloquear', { cls: 'v24-sm', onClick: () => unblock(t.id) })] : [K.btn('Abrir a feature', { cls: 'v24-sm', onClick: () => openItem(bl.from) })])]));
+  const chips = deps.map(d => h('span', 'v24-pchip ' + (d.done ? 'ok' : 'warn'), [d.done ? ico('check') : ico('clock'), 'Depende de ' + shortName(d) + (d.done ? ' (pronta)' : B.of(d) ? ' (bloqueada)' : ''), h('button', '', ico('close'), { type: 'button', 'aria-label': 'Remover a dependência', onclick: () => B.removeDep(t.id, d.id) })]))
+    .concat(dts.map(d => h('span', 'v24-pchip', ['Segura ' + shortName(d)])));
+  const acts = [bl && bl.src === 'self' ? null : K.btn('Bloquear', { icon: 'li-shield', cls: 'v24-sm', onClick: () => blockDialog(t.id) }), K.btn('Dependência', { icon: 'plus', cls: 'v24-sm', onClick: () => depDialog(t.id) })].filter(Boolean);
+  kids.push(h('div', 'v24-pr', chips.concat(acts)));
+  return h('div', 'v24-pn', kids, { style: 'border-top:0;margin:0;padding:4px 0' });
+}
+let mo = null;
+const watch = () => { const m = document.getElementById('app') || document.body; mo.observe(m, { childList: true, subtree: true }); };
+function runDeco() { if (!mo) return; mo.disconnect(); try { decorateAll(); } catch (e) { console.error('v24 deco', e); } watch(); }
+if (window.MutationObserver) { mo = new MutationObserver(runDeco); watch(); }
+ui.onRender(() => runDeco());
+
+/* ================================================================ Hoje: avisos (bloqueios, prioridades da semana, revisão, Falar com) */
+const REV = () => S.all().find(x => x.kind === 'settings' && x.st === 'review' && !x.deleted) || null;
+const DISMISS = 'mt_v24_review_later';
+function blockLines() {
+  const out = [];
+  B.list().forEach(t => {
+    const dts = B.dependents(t).concat(t.pt === 'feature' && P ? P.storiesOf(t.id).filter(open) : []);
+    const head = (t.pt === 'us' ? (t.code || 'US') : t.pt === 'feature' ? 'A feature ' + (t.title || '') : '“' + (t.title || 'Sem título') + '”') + ' bloqueada' + (daysSince(t.block.since) ? ' há ' + plural(daysSince(t.block.since), 'dia', 'dias') : ' desde hoje') + (t.block.whoName ? ', esperando ' + t.block.whoName : '') + '.';
+    const dep = B.dependents(t)[0];
+    let tail = '';
+    if (dep) tail = ' ' + (dep.pt === 'us' ? 'A ' + (dep.code || 'US') : '“' + (dep.title || '') + '”') + ' depende dela' + (dep.refineAt ? ' e o refinamento é ' + whenTxt(dep.refineAt) : dep.due ? ' e vence ' + whenTxt(dep.due) : '') + '.';
+    else if (t.pt === 'feature' && dts.length) tail = ' ' + plural(dts.length, 'US fica', 'US ficam') + ' parada' + (dts.length === 1 ? '' : 's') + ' junto.';
+    out.push({ t, text: head + tail });
+  });
+  return out;
+}
+function paintToday(host) {
+  K.redraw(host, () => {
+    const out = [], rec = REV(), d = today();
+    // prioridades da semana (escolhidas na revisão), até sexta
+    if (rec && Array.isArray(rec.prios) && rec.prios.length && rec.until && rec.until >= d) {
+      const ps = rec.prios.map(id => S.get(id)).filter(live);
+      if (ps.length) out.push(h('div', 'v24-box', [h('h3', '', [ico('flag'), 'Prioridades da semana', h('span', 'k-mute', ' · até ' + (U.parseDate(rec.until).getDay() === 5 ? 'sexta, ' : '') + K.day(rec.until), { style: 'font-weight:400' })])].concat(ps.map((t, i) => h('div', 'v24-prio' + (t.done ? ' done' : ''), [h('span', 'v24-num', String(i + 1)), h('button', 'pt', shortName(t), { type: 'button', onclick: () => openItem(t) })])))));
+    }
+    const bls = blockLines();
+    if (bls.length) out.push(h('div', 'v24-box bad', [h('h3', '', [ico('li-shield'), plural(bls.length, 'bloqueio', 'bloqueios')])].concat(bls.slice(0, 4).map(x => h('div', 'v24-line', [h('p', '', x.text), K.btn('Ver', { cls: 'v24-sm', onClick: () => openItem(x.t) })])))));
+    const gs = TK.groups();
+    if (gs.length) { const ms = App.meetings ? App.meetings.list(1) : [], ml = gs.map(g => { const m = App.meetings && App.meetings.nextWith(g.name, ms); return m ? h('p', 'v24-mline', 'Reunião com ' + g.name + ' ' + meetWhen(m) + ' (“' + m.title + '”). Aviso ' + MEET_MIN + ' min antes com ' + plural(g.tasks.length, 'assunto', 'assuntos') + '.') : null; }).filter(Boolean);
+      out.push(h('div', 'v24-box', [h('h3', '', [ico('chat'), 'Falar com']), h('div', 'v24-acts', gs.slice(0, 5).map(g => K.btn(g.name + ' (' + g.tasks.length + ')', { cls: 'v24-sm', onClick: () => ui.navigate('#waiting-talk') })))].concat(ml))); }
+    let later = ''; try { later = window.localStorage.getItem(DISMISS) || ''; } catch (e) { /* ignore */ }
+    const last = rec && rec.last, due = !last || daysSince(last) >= 7, fri = U.parseDate(d).getDay() === 5;
+    if ((due || (fri && last !== d)) && later !== d) out.push(h('div', 'v24-box', [h('h3', '', [ico('li-check-circle'), fri ? 'Hoje é sexta: revisão semanal' : 'Revisão semanal']),
+      h('p', 'k-mute', last ? 'A última foi ' + whenTxt(last) + '. São 6 passos, uns 15 minutos.' : 'São 6 passos, uns 15 minutos: caixa de entrada, atrasadas, cobranças, Produto, Algum dia e a próxima semana.', { style: 'margin:0' }),
+      h('div', 'v24-acts', [K.btn('Começar', { kind: 'primary', cls: 'v24-sm', fk: 'rv-start', onClick: () => ui.navigate('#review') }), K.btn('Agora não', { kind: 'ghost', cls: 'v24-sm', onClick: () => { try { window.localStorage.setItem(DISMISS, d); } catch (e) { /* ignore */ } ui.render(); } })])]));
+    return out;
+  });
+}
+App.v24 = { paintToday };
+
+/* ================================================================ revisão semanal guiada (#review) */
+const STEPS = [
+  { id: 'inbox', name: 'Caixa de entrada', intro: 'Dê um destino para cada item: data, lista, Algum dia ou concluir.' },
+  { id: 'late', name: 'Atrasadas', intro: 'Escolha uma data nova, mande para Algum dia ou conclua.' },
+  { id: 'wait', name: 'Aguardando', intro: 'Cobranças sem resposta há mais de 5 dias ou vencidas.' },
+  { id: 'prod', name: 'Produto', intro: 'Bloqueios, US sem data de refinamento, US paradas e features fora do prazo.' },
+  { id: 'someday', name: 'Algum dia', intro: 'Traga de volta o que agora faz sentido, mantenha o resto ou descarte.' },
+  { id: 'next', name: 'Próxima semana', intro: 'Veja o que vem e escolha até 3 prioridades. Elas ficam no topo de Hoje até sexta.' }
+];
+let rvRoot = null, rvStep = 0, rvSeen = new Set(), rvPrios = null, rvNote = '';
+const done = (t, fn) => { rvSeen.add(t.id); fn(); ui.render(); };
+function rvItem(t, meta, acts, o) {
+  o = o || {};
+  return h('div', 'rv-item' + (o.sel ? ' sel' : ''), [
+    h('button', 'rv-t', shortName(t), { type: 'button', onclick: () => openItem(t), title: 'Abrir' }),
+    h('div', 'rv-m', meta.filter(Boolean)),
+    acts && acts.length ? h('div', 'rv-a', acts) : null
+  ], { 'data-id': t.id });
+}
+const mb = (lbl, fn, o) => K.btn(lbl, Object.assign({ onClick: fn }, o || {}));
+function listMenu(btn, t) {
+  K.menu(btn, [{ label: 'Caixa de entrada', onClick: () => done(t, () => T.update(t.id, { listId: 'inbox' })) }].concat(S.lists().map(l => ({ label: l.name, onClick: () => done(t, () => { T.update(t.id, { listId: l.id }); ui.toast('Movida para ' + l.name); }) }))), 'Mover para');
+}
+function complete(t) { done(t, () => { T.toggle(t.id); ui.toast('Concluída', { actionLabel: 'Desfazer', action: () => T.update(t.id, { done: false }) }); }); }
+function sdBtn(t) { const b = mb('Algum dia', null, { icon: 'li-lightbulb' }); b.addEventListener('click', () => K.menu(b, SD.menu(t.id).map(x => Object.assign({}, x, { onClick: () => done(t, x.onClick) })), 'Algum dia')); return b; }
+const listOf = t => K.listTag(t);
+function stepItems(id) {
+  const d = today(), unseen = t => !rvSeen.has(t.id);
+  if (id === 'inbox') return T.filter({ smart: 'inbox' }).filter(t => !t.done && unseen(t)).map(t => {
+    const mv = mb('Mover', null, { icon: 'list' }); mv.addEventListener('click', () => listMenu(mv, t));
+    return rvItem(t, [t.due ? h('span', '', U.dueLabel(t.due, t.time)) : h('span', '', 'Sem data'), (t.tags || []).length ? h('span', '', '#' + t.tags.join(' #')) : null],
+      [mb('Hoje', () => done(t, () => postpone(t.id, 'today'))), mb('Data…', () => dateDialog('Data', U.addDays(d, 1), x => done(t, () => postpone(t.id, x))), { icon: 'calendar' }), mv, sdBtn(t), mb('Concluir', () => complete(t), { icon: 'check' })]);
+  });
+  if (id === 'late') return T.filter({ smart: 'today' }).filter(t => !t.done && t.due && t.due < d && unseen(t)).map(t => rvItem(t, [h('span', '', 'Venceu ' + whenTxt(t.due)), listOf(t)],
+    [mb('Hoje', () => done(t, () => postpone(t.id, 'today'))), mb('Amanhã', () => done(t, () => postpone(t.id, 'tomorrow'))), mb('Segunda', () => done(t, () => postpone(t.id, 'monday'))), mb('Data…', () => dateDialog('Nova data', U.addDays(d, 1), x => done(t, () => postpone(t.id, x))), { icon: 'calendar' }), t.pt ? null : sdBtn(t), mb('Concluir', () => complete(t), { icon: 'check' })].filter(Boolean)));
+  if (id === 'wait') {
+    if (!W) return [];
+    const items = W.list().filter(t => unseen(t) && (W.isDue(t) || daysSince(t.waiting.since) > 5)).map(t => rvItem(t, [h('span', '', W.name(t) + ' · pediu há ' + plural(daysSince(t.waiting.since), 'dia', 'dias')), W.isDue(t) ? K.chip('cobrar hoje', 'bad') : null, listOf(t)],
+      [mb('Cobrar hoje', () => done(t, () => { W.patch(t.id, { chase: d }); ui.toast('Cobrança para hoje'); }), { kind: 'primary' }), mb('Copiar cobrança', () => K.copy(W.message(t)), { icon: 'copy' }), mb('Respondeu', () => done(t, () => W.answered(t.id)), { icon: 'check' })]));
+    const tc = TK.count();
+    if (tc) items.push(h('div', 'rv-sub', 'Falar com'), h('div', 'rv-item', [h('p', '', plural(tc, 'assunto marcado', 'assuntos marcados') + ' para falar com ' + TK.groups().map(g => g.name).join(', ') + '.', { style: 'margin:0' }), h('div', 'rv-a', [mb('Abrir as pautas', () => ui.navigate('#waiting-talk'))])]));
+    return items;
+  }
+  if (id === 'prod') {
+    if (!P) return [];
+    const out = [], add = (title, arr) => { if (arr.length) out.push(h('div', 'rv-sub', title), ...arr); };
+    add('Bloqueadas', B.list().filter(unseen).map(t => rvItem(t, [h('span', '', B.why(B.own(t))), h('span', '', daysSince(t.block.since) ? 'há ' + plural(daysSince(t.block.since), 'dia', 'dias') : 'desde hoje')], [mb('Abrir', () => openItem(t)), mb('Desbloquear', () => done(t, () => unblock(t.id)))])));
+    add('US sem data de refinamento', P.stories().filter(u => open(u) && P.isUp(u) && !u.refineAt && unseen(u)).map(u => rvItem(u, [K.stageChip(P.stageOf(u)), P.featureOf(u) ? h('span', '', P.featureOf(u).title) : null], [mb('Pôr na pauta', () => dateDialog('Refinamento de ' + (u.code || 'US'), nextMonday(), x => done(u, () => { S.patch(u.id, { refineAt: x }); ui.toast('Refinamento ' + whenTxt(x)); })), { icon: 'calendar' }), mb('Abrir', () => openItem(u))])));
+    add('US paradas', P.stories().filter(u => open(u) && P.isStale(u) && unseen(u)).map(u => rvItem(u, [K.stageChip(P.stageOf(u)), h('span', '', 'parada há ' + plural(P.daysIn(u), 'dia', 'dias'))], [mb('Abrir', () => openItem(u)), mb('Ok, vista', () => done(u, () => {}), { kind: 'ghost' })])));
+    add('Features fora do prazo', P.features().filter(f => open(f) && unseen(f) && P.health(f).status === 'late').map(f => rvItem(f, [h('span', '', 'Passa do prazo em ' + plural(P.health(f).days, 'dia', 'dias'))], [mb('Abrir', () => openItem(f)), mb('Ok, vista', () => done(f, () => {}), { kind: 'ghost' })])));
+    return out;
+  }
+  if (id === 'someday') return T.filter({ smart: 'someday' }).filter(unseen).map(t => rvItem(t, [h('span', '', SD.backTxt(t)), listOf(t), h('span', '', 'guardada ' + whenTxt(SD.of(t).at))],
+    [mb('Esta semana', () => done(t, () => postpone(t.id, 'today'))), mb('Segunda', () => done(t, () => postpone(t.id, 'monday'))), mb('Dar data…', () => dateDialog('Nova data', nextMonday(), x => done(t, () => postpone(t.id, x))), { icon: 'calendar' }), mb('Manter', () => done(t, () => {}), { kind: 'ghost' }), mb('Descartar', () => done(t, () => { T.trash(t.id); ui.toast('Descartada', { actionLabel: 'Desfazer', action: () => T.restore(t.id) }); }), { kind: 'ghost', icon: 'trash' })]));
+  if (id === 'next') {
+    const a = nextMonday(), z = U.addDays(a, 6), rec = REV();
+    if (!rvPrios) rvPrios = rec && rec.until && rec.until >= d && Array.isArray(rec.prios) ? rec.prios.slice() : [];
+    const inW = s => !!s && s >= d && s <= z; // de hoje até o fim da próxima semana
+    const week = S.tasks().filter(t => open(t) && !SD.of(t) && (inW(t.due) || inW(t.refineAt))).sort((x, y) => String(x.due || x.refineAt).localeCompare(String(y.due || y.refineAt)));
+    const cand = week.concat(S.tasks().filter(t => open(t) && !SD.of(t) && !week.includes(t) && ((t.priority || 0) >= 5 || rvPrios.includes(t.id)) && !(P && T.offList && T.offList(t)))).slice(0, 25);
+    const pick = t => { const i = rvPrios.indexOf(t.id); if (i >= 0) rvPrios.splice(i, 1); else if (rvPrios.length >= 3) { ui.toast('Escolha até 3. Tire uma antes.'); return; } else rvPrios.push(t.id); ui.render(); };
+    const row = t => { const n = rvPrios.indexOf(t.id) + 1, when = inW(t.due) ? U.dueLabel(t.due, t.time) : inW(t.refineAt) ? 'refinamento ' + whenTxt(t.refineAt) : t.due ? U.dueLabel(t.due, t.time) : 'sem data';
+      return rvItem(t, [h('span', '', when), listOf(t), (t.priority || 0) >= 5 ? K.chip('alta', 'bad') : null, B.of(t) ? K.chip('bloqueada', 'bad') : null], [mb(n ? 'Prioridade ' + n + ' (tirar)' : 'Escolher como prioridade', () => pick(t), { kind: n ? 'primary' : '' })], { sel: !!n }); };
+    const evs = S.all().filter(x => x.kind === 'event' && !x.deleted && x.start && String(x.start).slice(0, 10) >= a && String(x.start).slice(0, 10) <= z).slice(0, 8);
+    const out = [h('p', 'rv-intro', 'Semana de ' + ddmm(a) + ' a ' + ddmm(z) + '. ' + (rvPrios.length ? rvPrios.length + ' de 3 escolhidas.' : 'Nenhuma prioridade escolhida ainda.'))];
+    if (evs.length) out.push(h('div', 'rv-sub', 'Na agenda'), ...evs.map(e => h('div', 'rv-item', [h('span', '', (e.title || 'Evento') + ' · ' + WEEKDAYS[U.parseDate(String(e.start).slice(0, 10)).getDay()])])));
+    out.push(h('div', 'rv-sub', 'Escolha até 3 prioridades'));
+    out.push(...(cand.length ? cand.map(row) : [h('div', 'rv-empty', 'Nada com data na próxima semana. As prioridades podem ficar para depois.')]));
+    return out;
+  }
+  return [];
+}
+function summary() {
+  const since = Date.now() - 7 * 864e5, d7 = U.addDays(today(), -7);
+  const doneN = S.tasks().filter(t => live(t) && t.done && (t.doneAt || 0) >= since).length;
+  const moved = P ? P.stories().filter(u => (u.log || []).some(x => x.at >= d7 && x.at <= today())).length : 0;
+  const chased = W ? S.tasks().filter(t => live(t) && t.waiting && (t.waiting.log || []).some(x => x >= d7)).length : 0;
+  return { doneN, moved, chased };
+}
+function finish() {
+  const s = summary(), d = today(), rec = REV(), fri = U.addDays(nextMonday(), 4);
+  const fields = { last: d, prios: (rvPrios || []).slice(0, 3), until: fri, note: rvNote };
+  if (rec) S.patch(rec.id, fields); else S.put(Object.assign({ id: U.id('rv'), kind: 'settings', st: 'review', createdAt: Date.now() }, fields));
+  const ps = (rvPrios || []).map(id => S.get(id)).filter(live).map((t, i) => (i + 1) + '. ' + shortName(t));
+  const body = ['Concluídas na semana: ' + s.doneN, 'US que mudaram de etapa: ' + s.moved, 'Tarefas cobradas: ' + s.chased].concat(ps.length ? ['', 'Prioridades da próxima semana:'].concat(ps) : []).concat(rvNote.trim() ? ['', 'Anotações:', rvNote.trim()] : []).join('\n');
+  if (App.notes && App.notes.create) App.notes.create({ title: 'Revisão da semana ' + ddmm(d), body, listId: 'inbox' });
+  rvStep = 0; rvSeen = new Set(); rvPrios = null; rvNote = '';
+  ui.toast('Revisão concluída. O resumo ficou numa nota na Caixa de entrada.');
+  ui.navigate('#today');
+}
+function rvBuild() {
+  const last = rvStep >= STEPS.length, st = STEPS[Math.min(rvStep, STEPS.length - 1)];
+  const dots = h('div', 'rv-steps', STEPS.map((s, i) => h('button', i < rvStep ? 'past' : i === rvStep ? 'cur' : '', null, { type: 'button', 'aria-label': 'Passo ' + (i + 1) + ': ' + s.name, title: s.name, onclick: () => { rvStep = i; ui.render(); } })), { role: 'group', 'aria-label': 'Passos' });
+  if (last) {
+    const s = summary(), note = h('textarea', 'rv-note', null, { 'aria-label': 'Anotações da semana', placeholder: 'Algo que você quer lembrar desta semana (opcional)', 'data-fk': 'rv-note' });
+    note.value = rvNote; note.addEventListener('input', () => { rvNote = note.value; });
+    const ps = (rvPrios || []).map(id => S.get(id)).filter(live);
+    return h('div', 'rv-wrap', [dots, h('div', 'rv-head', [h('h2', '', 'Resumo da semana'), h('small', '', 'Pronto')]),
+      h('div', 'rv-sum', [h('div', '', [h('b', '', String(s.doneN)), h('span', '', 'concluídas')]), h('div', '', [h('b', '', String(s.moved)), h('span', '', 'US mudaram de etapa')]), h('div', '', [h('b', '', String(s.chased)), h('span', '', 'tarefas cobradas')])]),
+      ps.length ? h('div', 'v24-box', [h('h3', '', [ico('flag'), 'Prioridades da próxima semana'])].concat(ps.map((t, i) => h('div', 'v24-prio', [h('span', 'v24-num', String(i + 1)), h('span', '', shortName(t))])))) : null,
+      K.field('Anotações (vão para a nota do resumo)', note),
+      h('div', 'rv-nav', [K.btn('Voltar', { icon: 'chevron-left', onClick: () => { rvStep--; ui.render(); } }), K.btn('Concluir revisão', { kind: 'primary', icon: 'check', fk: 'rv-finish', onClick: finish })])]);
+  }
+  const items = stepItems(st.id);
+  return h('div', 'rv-wrap', [dots,
+    h('div', 'rv-head', [h('h2', '', (rvStep + 1) + '. ' + st.name), h('small', '', 'Passo ' + (rvStep + 1) + ' de ' + STEPS.length)]),
+    st.id === 'next' ? null : h('p', 'rv-intro', st.intro),
+    h('div', 'rv-list', items.length ? items : [h('div', 'rv-empty', st.id === 'inbox' ? 'Caixa de entrada vazia.' : st.id === 'late' ? 'Nada atrasado.' : st.id === 'wait' ? 'Nenhuma cobrança parada.' : st.id === 'someday' ? 'Nada em Algum dia.' : 'Nada para olhar aqui.')]),
+    h('div', 'rv-nav', [rvStep ? K.btn('Voltar', { icon: 'chevron-left', onClick: () => { rvStep--; ui.render(); } }) : K.btn('Sair', { kind: 'ghost', onClick: () => ui.navigate('#today') }),
+      K.btn(rvStep === STEPS.length - 1 ? 'Ver o resumo' : 'Próximo: ' + STEPS[rvStep + 1].name, { kind: 'primary', fk: 'rv-next', onClick: () => { rvStep++; ui.render(); try { (document.getElementById('main') || {}).scrollTop = 0; } catch (e) { /* ignore */ } } })])
+  ]);
+}
+App.review = { steps: STEPS, go: i => { rvStep = i; ui.navigate('#review'); } };
+ui.registerView('review', {
+  mount(el) { rvRoot = el; },
+  render() { if (rvRoot) K.redraw(rvRoot, rvBuild); },
+  title() { return 'Revisão semanal'; }
+});
+
+/* ================================================================ deslizar no celular: direita conclui, esquerda adia */
+let sw = null, noClick = 0;
+const ROWS = '#view-list .trow[data-id], #view-waiting .wt-row[data-id], #view-waiting .tk-row[data-id]';
+const kids = r => Array.from(r.children);
+function swReset(r) {
+  r.classList.add('sw-back'); kids(r).forEach(c => { c.style.transform = ''; });
+  setTimeout(() => r.classList.remove('sw-act', 'sw-r', 'sw-l', 'sw-back'), 200);
+}
+document.addEventListener('touchstart', e => {
+  sw = null;
+  if (!ui.isMobile() || !e.touches || e.touches.length !== 1) return;
+  const row = e.target.closest && e.target.closest(ROWS);
+  if (!row || e.target.closest('input,textarea,select,.rhandle')) return;
+  const r = ui.route; if (row.closest('#view-list') && (r.smart === 'trash' || r.smart === 'completed' || ui.search)) return;
+  const t = S.get(row.dataset.id); if (!open(t)) return;
+  sw = { row, id: t.id, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false, chase: row.classList.contains('wt-row') };
+}, { passive: true, capture: true });
+document.addEventListener('touchmove', e => {
+  if (!sw || !e.touches || !e.touches.length) return;
+  const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { sw = null; return; }
+    if (Math.abs(dx) < 14) return;
+    sw.on = true; sw.row.classList.add('sw-act');
+  }
+  if (e.cancelable) e.preventDefault();
+  sw.dx = Math.max(-160, Math.min(160, dx));
+  sw.row.classList.toggle('sw-r', sw.dx > 0); sw.row.classList.toggle('sw-l', sw.dx < 0);
+  kids(sw.row).forEach(c => { c.style.transform = 'translateX(' + sw.dx + 'px)'; });
+}, { passive: false, capture: true });
+const swEnd = () => {
+  if (!sw) return; const s = sw; sw = null;
+  if (!s.on) return;
+  noClick = Date.now() + 450; swReset(s.row);
+  if (s.dx > 80) { (ui.toggleTask || T.toggle)(s.id); }
+  else if (s.dx < -80) { const r = s.row.getBoundingClientRect(); App.ctx.open(r.left + 16, r.bottom, postponeItems(s.id, s.chase), { title: s.chase ? 'Adiar a cobrança' : 'Adiar para' }); }
+};
+document.addEventListener('touchend', swEnd, { capture: true });
+document.addEventListener('touchcancel', () => { if (sw && sw.on) swReset(sw.row); sw = null; }, { capture: true });
+document.addEventListener('click', e => { if (Date.now() < noClick && e.target.closest && e.target.closest(ROWS)) { e.preventDefault(); e.stopPropagation(); } }, true);
+App.swipe = { postponeItems, postpone };
+
+/* ================================================================ V24.1: aviso 10 min antes da reunião com quem tem pauta */
+const MEET_MIN = 10, MEET_SEEN = 'mt_v24_meet_seen';
+const wordsOf = s => ' ' + fold(s).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+const nameIn = (title, name) => { const n = wordsOf(name).trim(); return !!n && wordsOf(title).includes(' ' + n + ' '); };
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** reuniões com horário de hoje até `days` dias: eventos do app e da agenda ligada */
+function meetings(days) {
+  const d0 = today(), out = [];
+  try {
+    (App.events ? App.events.occurrences(d0, U.addDays(d0, days)) : []).forEach(o => {
+      if (!o.time || (o.event.type && o.event.type !== 'event' && o.event.type !== 'alert')) return;
+      const [hh, mm] = o.time.split(':').map(Number);
+      out.push({ key: o.key, title: o.event.title || '', date: o.date, min: hh * 60 + mm, time: o.time });
+    });
+  } catch (e) { /* sem eventos */ }
+  for (let i = 0; i <= days; i++) {
+    const day = U.addDays(d0, i);
+    try { (App.extEvents ? App.extEvents(day) : []).forEach(o => { if (o.allDay || o.s == null) return; out.push({ key: 'x' + (o.id || o.title) + '@' + day, title: o.title || '', date: day, min: o.s, time: hhmm(o.s) }); }); } catch (e) { /* sem agenda ligada */ }
+  }
+  out.forEach(m => { m.at = U.parseDate(m.date).getTime() + m.min * 60000; });
+  return out.sort((a, b) => a.at - b.at);
+}
+/** próxima reunião (de agora em diante) com uma pessoa da pauta */
+function nextMeetingWith(name, ms) { const now = Date.now(); return (ms || meetings(7)).find(m => m.at > now - 15 * 60000 && nameIn(m.title, name)) || null; }
+const meetWhen = m => (m.date === today() ? 'hoje' : whenTxt(m.date)) + ' às ' + m.time;
+let meetSeen = null;
+const seenSet = () => { if (meetSeen) return meetSeen; try { meetSeen = new Set(JSON.parse(window.localStorage.getItem(MEET_SEEN) || '[]')); } catch (e) { meetSeen = new Set(); } return meetSeen; };
+const markSeen = k => { const st = seenSet(); st.add(k); try { window.localStorage.setItem(MEET_SEEN, JSON.stringify(Array.from(st).slice(-60))); } catch (e) { /* ignore */ } };
+let meetEl = null, meetKey = '';
+function closeMeet() { if (meetEl) { meetEl.remove(); meetEl = null; meetKey = ''; } }
+/** do aviso até 5 min depois do início, se a pessoa tem assuntos na pauta */
+function dueMeetings(now) {
+  now = now || Date.now();
+  const gs = TK.groups(); if (!gs.length) return [];
+  const out = [];
+  meetings(0).forEach(m => {
+    if (now < m.at - MEET_MIN * 60000 || now > m.at + 5 * 60000 || seenSet().has(m.key)) return;
+    gs.forEach(g => { if (nameIn(m.title, g.name)) out.push({ m, g }); });
+  });
+  return out;
+}
+function checkMeet() {
+  if (S.mode === 'loading' || !document.body) return;
+  const due = dueMeetings();
+  if (!due.length) { closeMeet(); return; }
+  const x = due[0], key = x.m.key + '|' + x.g.key + '|' + x.g.tasks.map(t => t.id).join(',');
+  if (meetEl && meetKey === key && meetEl.isConnected) return;
+  closeMeet();
+  const n = x.g.tasks.length, mins = Math.max(0, Math.round((x.m.at - Date.now()) / 60000));
+  meetEl = h('div', 'v24-meet', [
+    h('h4', '', [ico('chat'), plural(n, 'assunto', 'assuntos') + ' para falar com ' + x.g.name]),
+    h('p', '', '“' + x.m.title + '” ' + (mins > 0 ? 'começa em ' + plural(mins, 'minuto', 'minutos') + ', às ' + x.m.time : 'começou às ' + x.m.time) + '.'),
+    h('ul', '', x.g.tasks.slice(0, 4).map(t => h('li', '', shortName(t))).concat(n > 4 ? [h('li', '', 'e mais ' + (n - 4))] : [])),
+    h('div', 'v24-acts', [
+      K.btn('Ver a pauta', { kind: 'primary', cls: 'v24-sm', fk: 'meet-open', onClick: () => { markSeen(x.m.key); closeMeet(); ui.navigate('#waiting-talk'); } }),
+      K.btn('Dispensar', { kind: 'ghost', cls: 'v24-sm', fk: 'meet-close', onClick: () => { markSeen(x.m.key); closeMeet(); } })
+    ])
+  ], { role: 'status', 'aria-live': 'polite', 'data-key': key });
+  meetKey = key; document.body.append(meetEl);
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Minhas Tarefas', { body: plural(n, 'assunto', 'assuntos') + ' para falar com ' + x.g.name + ' (' + x.m.title + ' às ' + x.m.time + ')', tag: 'mt-meet-' + x.m.key }); } catch (e) { /* sem notificação neste navegador */ }
+}
+setInterval(checkMeet, 20000);
+S.onChange(() => { clearTimeout(checkMeet.t); checkMeet.t = setTimeout(checkMeet, 600); });
+App.meetings = { list: meetings, nextWith: nextMeetingWith, due: dueMeetings, check: checkMeet, MINUTES: MEET_MIN };
+
+
+/* ================================================================ paleta e volta automática de Algum dia */
+App.paletteActions.push({ label: 'Revisão semanal', icon: 'li-check-circle', run: () => ui.navigate('#review') });
+App.paletteActions.push({ label: 'Algum dia', icon: 'li-lightbulb', run: () => ui.navigate('#someday') });
+App.paletteActions.push({ label: 'Falar com: pautas', icon: 'chat', run: () => ui.navigate('#waiting-talk') });
+let sdTimer = null, sdDay = '';
+S.onChange(() => { if (S.mode === 'loading') return; if (sdDay === today()) return; clearTimeout(sdTimer); sdTimer = setTimeout(() => { if (S.tasks().length) { sdDay = today(); SD.check(); } }, 1500); });
+setInterval(() => { if (sdDay && sdDay !== today()) { sdDay = today(); SD.check(); } }, 60000);
+}</script>
+
 <script>if (window.App) App.boot();</script>
 </body>
 </html>
