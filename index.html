@@ -3569,7 +3569,7 @@ App.parseQuickAdd = function (text, ctx) {
     try { h = decodeURIComponent(h); } catch (e) { /* keep raw */ }
     if (App.SMART.some(s => s.id === h)) return { view: 'list', smart: h };
     if (h === 'product') return { view: 'product', tab: 'backlog' };
-    if (/^product-(prio|time|pis|refine|home)$/.test(h)) return { view: 'product', tab: h.slice(8) };
+    if (/^product-(prio|time|pis|plan|refine|home)$/.test(h)) return { view: 'product', tab: h.slice(8) };
     if (h === 'product-week') return { view: 'product', tab: 'backlog' }; // v23b: o Status saiu; link antigo cai no Backlog
     if (/^feat-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'feature', featId: h.slice(5).replace(/^t-/, 't_') };
     if (/^us-t-[a-z0-9]+$/.test(h)) return { view: 'product', tab: 'backlog', usId: h.slice(3).replace(/^t-/, 't_') };
@@ -4352,8 +4352,30 @@ const P = App.product = {
     const name = String(f.name || '').trim().slice(0, 40); if (!name) return { error: 'Dê um nome ao PI.' };
     if (!isDay(f.s) || !isDay(f.e) || f.e < f.s) return { error: 'O fim precisa ser depois do início.' };
     const hit = P.pis().find(p => p.id !== f.id && p.s <= f.e && p.e >= f.s); if (hit) return { error: 'As datas batem com o ' + hit.name + '.' };
-    return { pi: S.put(Object.assign({ createdAt: Date.now() }, f.id ? S.get(f.id) : {}, { id: f.id || U.id('pi'), kind: 'settings', st: 'pi', name, s: f.s, e: f.e, planning: isDay(f.planning) ? f.planning : null, goal: String(f.goal || '').slice(0, 300) })) };
+    return { pi: S.put(Object.assign({ createdAt: Date.now() }, f.id ? S.get(f.id) : {}, { id: f.id || U.id('pi'), kind: 'settings', st: 'pi', name, s: f.s, e: f.e, planning: isDay(f.planning) ? f.planning : null, goal: String(f.goal || '').slice(0, 300) }, Array.isArray(f.sprints) ? { sprints: P.cleanSprints(f.sprints) } : {}, f.spWeeks ? { spWeeks: Math.max(1, Math.min(6, +f.spWeeks || 2)) } : {}, f.spCap != null && f.spCap !== '' ? { spCap: Math.max(0, Math.min(999, +f.spCap || 0)) } : {})) };
   },
+  /** v25: sprints de um PI (salvas no próprio PI): [{id, name, s, e, cap}] sem sobreposição, em ordem */
+  cleanSprints(a) {
+    const out = (a || []).filter(x => x && isDay(x.s) && isDay(x.e) && x.e >= x.s).map(x => ({ id: x.id || U.id('sp'), name: String(x.name || '').trim().slice(0, 40) || 'Sprint', s: x.s, e: x.e, cap: Math.max(0, Math.min(999, +x.cap || 0)) }));
+    return out.sort((x, y) => (x.s < y.s ? -1 : 1));
+  },
+  /** gera n sprints de `weeks` semanas a partir do início do PI; sem n, preenche o PI inteiro; a última não passa do fim do PI */
+  genSprints(pi, weeks, n, cap) {
+    const len = Math.max(1, Math.min(6, +weeks || 2)) * 7, out = []; let s = pi.s;
+    while (s <= pi.e && out.length < (n > 0 ? Math.min(n, 60) : 60)) {
+      let e = U.addDays(s, len - 1); if (e > pi.e || (!(n > 0) && U.diffDays(e, pi.e) < 5)) e = pi.e;
+      out.push({ id: U.id('sp'), name: 'Sprint ' + (out.length + 1), s, e, cap: +cap || 0 }); s = U.addDays(e, 1);
+    }
+    return out;
+  },
+  ptsOf: t => (t && t.pts > 0 ? +t.pts : 0),
+  setPts(id, v) { const t = S.get(id); if (t && (t.pts || 0) !== (v || 0)) S.patch(id, { pts: v > 0 ? v : null }); },
+  /** US do planejamento de um PI: as que caem no PI pelas datas, pelo PI marcado (nela ou na feature) ou por uma sprint dele */
+  planUS(piId) {
+    const pi = P.pi(piId); if (!pi) return [];
+    return P.stories(P.listId()).filter(u => P.pisOf(u).some(p => p.id === piId) || P.featPIs(u).some(p => p.id === piId) || (u.sprintId && (pi.sprints || []).some(x => x.id === u.sprintId)));
+  },
+  assignSprint(id, spId) { const t = S.get(id); if (t && (t.sprintId || null) !== (spId || null)) S.patch(id, { sprintId: spId || null }); },
   removePI(id) { if (!P.pi(id)) return; S.tasks().forEach(t => { if (Array.isArray(t.piIds) && t.piIds.includes(id)) S.patch(t.id, { piIds: t.piIds.filter(x => x !== id) }); }); S.remove(id); },
   /** PIs do item, pelas datas. Vale a entrega (downstream) quando já tem datas; senão o período planejado. Sem datas: o PI escolhido à mão (piIds). Pode ser mais de um */
   pisOf(t) {
@@ -4361,17 +4383,18 @@ const P = App.product = {
     if (P.isFeature(t)) { const ids = new Set(t.piIds || []); P.storiesOf(t.id).forEach(u => P.pisOf(u).forEach(p => ids.add(p.id))); return all.filter(p => ids.has(p.id)); }
     const dn = hit(P.range(t, 'down')); if (dn.length) return dn;
     const up = hit(P.range(t, 'up')); if (up.length && Object.keys(t.plan || {}).length) return up;
-    return all.filter(p => (t.piIds || []).includes(p.id));
+    return all.filter(p => (t.piIds || []).includes(p.id) || (t.sprintId && (p.sprints || []).some(x => x.id === t.sprintId)));
   },
   piLabel: t => { const a = P.pisOf(t).map(p => p.name); return a.length ? a.join(' e ') : 'Sem PI'; },
   /** contagem do PI: só US que já saíram do upstream (pedido do Matheus). Item em dois PIs conta nos dois; endsHere = termina neste */
   /** v22: sprints entre duas datas: [{name, n, pi, s, e}]. Contam do início de cada PI; com "Primeira sprint" configurada, seguem sem parar a partir dela; sem PI, quinzenas corridas */
   sprints(from, to) {
-    const c = P.cfg(), len = Math.max(1, Math.min(6, +c.sprintWeeks || 2)) * 7, out = [], put = (n, s, e, pi) => { if (e >= from && s <= to) out.push({ n, s, e, pi: pi || null, name: n ? 'Sprint ' + n : 'Sprint' }); };
+    const c = P.cfg(), len = Math.max(1, Math.min(6, +c.sprintWeeks || 2)) * 7, out = [], put = (n, s, e, pi, x) => { if (e >= from && s <= to) out.push({ n, s, e, pi: pi || null, name: x && x.name ? x.name : n ? 'Sprint ' + n : 'Sprint', id: x ? x.id : null, cap: x && x.cap > 0 ? x.cap : null }); };
     const run = (a, num) => { let k = Math.floor(U.diffDays(a, from) / len); if (num && k < 0) k = 0; for (let i = 0; i < 600; i++, k++) { const s = U.addDays(a, k * len); if (s > to) break; put(num ? k + 1 : 0, s, U.addDays(s, len - 1)); } };
-    if (isDay(c.sprintStart)) { run(c.sprintStart, true); return out; }
+    const own = p => Array.isArray(p.sprints) && p.sprints.length; // v25: sprints salvas no PI valem mais que a geração automática
+    if (isDay(c.sprintStart) && !P.pis().some(own)) { run(c.sprintStart, true); return out; }
     if (!P.pis().length) { run('2026-01-05', false); return out; }
-    P.pis().forEach(p => { let s = p.s, n = 1; while (s <= p.e && n < 60) { let e = U.addDays(s, len - 1); if (e > p.e || U.diffDays(e, p.e) < 5) e = p.e; put(n++, s, e, p); s = U.addDays(e, 1); } });
+    P.pis().forEach(p => { if (own(p)) { p.sprints.forEach((x, i) => put(i + 1, x.s, x.e, p, x)); return; } let s = p.s, n = 1; while (s <= p.e && n < 60) { let e = U.addDays(s, len - 1); if (e > p.e || U.diffDays(e, p.e) < 5) e = p.e; put(n++, s, e, p); s = U.addDays(e, 1); } });
     return out.sort((a, b) => (a.s < b.s ? -1 : 1));
   },
   piItems(id) { return P.stories().filter(u => !P.isUp(u)).filter(u => P.pisOf(u).some(p => p.id === id)).map(u => { const a = P.pisOf(u); return { us: u, endsHere: a[a.length - 1].id === id, many: a.length > 1 }; }); },
@@ -4514,7 +4537,7 @@ const P = App.product = {
     sc = sc || P.scope(); if (sc === 'all' || !t) return true;
     if (P.isFeature(t)) { const us = P.storiesOf(t.id); if (us.length) return us.some(u => P.inScope(u, sc)); return sc === 'backlog' ? !P.pisOf(t).length : sc === 'pi' ? P.pisOf(t).length > 0 : false; }
     const inPI = P.pisOf(t).length > 0 || P.featPIs(t).length > 0; // sem PI próprio, vale o PI marcado na feature
-    return sc === 'backlog' ? !inPI : sc === 'pi' ? inPI : !!P.range(t, 'down');
+    return sc === 'backlog' ? !inPI : sc === 'pi' ? inPI : !!P.range(t, 'down') || !!t.sprintId;
   },
   /** PIs marcados à mão na feature da US */
   featPIs(u) { const f = P.featureOf(u); return f ? P.pis().filter(p => (f.piIds || []).includes(p.id)) : []; },
@@ -8304,7 +8327,8 @@ const VIEW_TARGETS = [
   { label: 'Produto: Refinamento', icon: 'layers', route: { view: 'product', tab: 'refine' } },
   { label: 'Produto: Priorização', icon: 'layers', route: { view: 'product', tab: 'prio' } },
   { label: 'Produto: Linha do tempo', icon: 'timeline', route: { view: 'product', tab: 'time' } },
-  { label: 'Produto: PIs', icon: 'calendar', route: { view: 'product', tab: 'pis' } },
+  { label: 'Produto: Planejamento do PI', icon: 'calendar', route: { view: 'product', tab: 'plan' } },
+  { label: 'Produto: PIs e sprints', icon: 'calendar', route: { view: 'product', tab: 'pis' } },
   { label: 'Aguardando', icon: 'chat', route: { view: 'waiting' } },
   { label: 'Planejador', icon: 'planner', route: { view: 'planner' }, key: 'p' },
   { label: 'Kanban', icon: 'kanban', route: { view: 'kanban' } },
@@ -21771,7 +21795,7 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 let newFeat = null, root = null, head = null, listSel = null, box = null, soon = null, scopeSeg = null, scopeBox = null;
 const panes = {};
 /** v23b: nome de cada tela (título da página e menu lateral) */
-const SCREENS = { backlog: 'Backlog', refine: 'Refinamento', prio: 'Priorização', time: 'Linha do tempo', pis: 'PIs' };
+const SCREENS = { backlog: 'Backlog', refine: 'Refinamento', prio: 'Priorização', time: 'Linha do tempo', plan: 'Planejamento do PI', pis: 'PIs e sprints' };
 /** tela efetiva da rota: no PC a tela inicial do celular (#product-home) mostra o Backlog */
 P.screen = () => {
   const r = ui.route || {};
@@ -22542,7 +22566,8 @@ const SCREENS = [
   { id: 'refine', label: 'Refinamento', icon: 'calendar-clock', grp: 'work' },
   { id: 'prio', label: 'Priorização', icon: 'sort', grp: 'work' },
   { id: 'time', label: 'Linha do tempo', icon: 'timeline', grp: 'plan' },
-  { id: 'pis', label: 'PIs', icon: 'calendar', grp: 'plan' }
+  { id: 'plan', label: 'Planejamento do PI', icon: 'kanban', grp: 'plan' },
+  { id: 'pis', label: 'PIs e sprints', icon: 'calendar', grp: 'plan' }
 ];
 const hashOf = id => ui.hashFor({ view: 'product', tab: id });
 const dm = s => (P.isDay(s) ? s.slice(8) + '/' + s.slice(5, 7) : '');
@@ -23276,7 +23301,8 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-lmain small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-lcnt{margin:8px 4px 0;font-size:12.5px;color:var(--mute)}
 @media (max-width:759px){.pt-lrow{grid-template-columns:minmax(0,1fr) auto auto;row-gap:0}.pt-ld{grid-column:1}.pt-lt{grid-column:2}.pt-lrow>.btn{grid-column:3;grid-row:1;justify-self:end;min-height:32px;padding:0 8px}.pt-lmain{grid-column:1 / 4;grid-row:2}.pt-lq{flex-basis:100%;font-size:16px}.pt-lbar>.btn{flex:1 1 auto}.pt-lyear{flex:1 1 auto}}
-.pt-hol{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--k-bad) 6%,transparent);pointer-events:none;z-index:1}
+.pt-hol{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 34%,transparent) 0 4px,color-mix(in srgb,var(--k-warn) 7%,transparent) 4px 8px);pointer-events:none;z-index:2}
+.pt-hl{position:absolute;height:16px;padding:0 6px;border-radius:4px;border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);color:var(--k-warn);font-size:10.5px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;z-index:4;box-sizing:border-box}
 .pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--c) 55%,transparent);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
 .pt-mk:focus-visible,.pt-hbtn:focus-visible,.pt-bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .pt-per{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--c) 14%,transparent);border-left:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-right:1px solid color-mix(in srgb,var(--c) 60%,transparent);z-index:1;cursor:pointer;padding:0;border-top:0;border-bottom:0}
@@ -23475,7 +23501,10 @@ const addD = (s, n) => U.addDays(s, n);
 const span = (s, e) => diff(s, e) + 1;
 const feats = () => P.features('all');
 const usList = () => P.stories('all');
-const fFeats = () => feats().filter(f => P.inScope(f)), fUs = () => usList().filter(u => P.inScope(u)), fOf = fid => P.storiesOf(fid).filter(u => P.inScope(u));
+// v22: o filtro Fase (Upstream/Downstream) também filtra as linhas: só ficam as US que estão agora naquela fase e as features que têm alguma
+const inPh = u => S_.phase === 'both' || P.phaseOf(u) === S_.phase;
+const fUs = () => usList().filter(u => P.inScope(u) && inPh(u)), fOf = fid => P.storiesOf(fid).filter(u => P.inScope(u) && inPh(u));
+const fFeats = () => feats().filter(f => P.inScope(f) && (S_.phase === 'both' || P.storiesOf(f.id).some(u => P.inScope(u) && inPh(u))));
 const listName = lid => T.listName(lid);
 const cssC = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 
@@ -23592,8 +23621,8 @@ function usLane(u, ax, today) {
 function featLane(f, ax, today) {
   const lane = h('div', 'pt-lane'), up = P.range(f, 'up'), dn = P.range(f, 'down');
   lane.style.width = (ax.days * ax.dw) + 'px';
-  band(ax, up, today, 'up', '#4772fa', 6).forEach(b => lane.append(b));
-  band(ax, dn, today, 'dn', '#15908c', 28).forEach(b => lane.append(b));
+  if (S_.phase !== 'down') band(ax, up, today, 'up', '#4772fa', 6).forEach(b => lane.append(b));
+  if (S_.phase !== 'up') band(ax, dn, today, 'dn', '#15908c', 28).forEach(b => lane.append(b));
   const hl = P.health(f);
   if (P.isDay(f.readyBy)) {
     const tick = h('span', 'pt-tk', null, { 'aria-hidden': 'true' });
@@ -23664,11 +23693,12 @@ function overlay(ax, today, H) {
   if (S_.zoom === 'mes' || S_.zoom === 'pi') { for (let k = 0; k < ax.days; k++) { if (k && U.parseDate(addD(ax.origin, k)).getDate() === 1) { const g = h('i', 'pt-gl'); g.style.left = k * ax.dw + 'px'; ov.append(g); } } }
   const holLab = [], range = { s: ax.origin, e: addD(ax.origin, ax.days - 1) };
   P.holidays(ax.origin, range.e).forEach(x => {
-    const hol = h('i', 'pt-hol'); hol.style.left = xOf(ax, x.date) + 'px'; hol.style.width = Math.max(2, ax.dw) + 'px'; hol.title = x.name; ov.append(hol);
-    holLab.push({ x: xOf(ax, x.date) + 3, name: x.name });
+    const inPer = P.marks().filter(m => m.type === 'periodo' && m.s <= x.date && x.date <= m.e).map(m => m.title);
+    const hol = h('i', 'pt-hol'); hol.style.left = xOf(ax, x.date) + 'px'; hol.style.width = Math.max(2, ax.dw) + 'px'; hol.title = x.name + (inPer.length ? ' · dentro de ' + inPer.join(', ') : ''); ov.append(hol);
+    holLab.push({ x: xOf(ax, x.date) + 1, name: x.name });
   });
   let lastHolRight = -1e9;
-  holLab.forEach(x => { const w = x.name.length * 6 + 6; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hlab', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; lab.style.top = (MROW - 14) + 'px'; ov.append(lab); lastHolRight = x.x + w; });
+  holLab.forEach(x => { const w = x.name.length * 6 + 16; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hl', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; lab.style.top = (MROW - 20) + 'px'; ov.append(lab); lastHolRight = x.x + w; });
   P.marks().forEach(m => {
     if (m.type === 'periodo') {
       const per = h('button', 'pt-per', null, { type: 'button', 'data-mk': m.id, title: m.title + ': ' + fmtD(m.s) + ' a ' + fmtD(m.e), 'aria-label': m.title + ' ' + fmtD(m.s) + ' a ' + fmtD(m.e) });
@@ -24117,7 +24147,8 @@ function piCard(p, today) {
   const countLine = h('div', 'pi-meta', plural(c.total, 'US', 'US') + ', ' + plural(c.deployed, 'implantada', 'implantadas') + ', ' + plural(c.features, 'feature', 'features'));
   const ul = h('ul', 'pi-items', items.map(x => { const li = h('li', '', [h('span', 'pi-code', x.us.code || 'US'), h('span', 'pi-t', x.us.title || '(sem título)'), K.stageChip(P.stageOf(x.us)), x.many && !x.endsHere ? h('span', 'pi-more', 'segue no próximo PI') : null]); return li; }));
   if (!items.length) ul.append(h('li', 'pi-empty', 'Nenhuma US neste PI ainda.'));
-  if (p.goal) card.append(head, h('p', 'pi-goal', p.goal), meta, countLine, ul, act); else card.append(head, meta, countLine, ul, act);
+  const spEd = P.sprintEditor ? P.sprintEditor(p) : null; // v25: sprints do PI (88b-product-plan)
+  if (p.goal) card.append(head, h('p', 'pi-goal', p.goal), meta, countLine, ul, spEd, act); else card.append(head, meta, countLine, ul, spEd, act);
   return card;
 }
 function piTab(el) {
@@ -24282,6 +24313,204 @@ P.registerTab('pis', {
 });
 /** pedido pelo Esc: cancela o arrasto em curso (também em toque) */
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag && drag.active) { e.preventDefault(); pcancel(); } });
+}</script>
+<style>
+/* ================================================================ V25: Planejamento do PI (backlog do PI + sprints) e editor de sprints na tela PIs */
+.pp-root{display:flex;flex-direction:column;gap:12px;padding:4px 2px 24px}
+.pp-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pp-top .pp-sp{flex:1}
+.pp-top select{width:auto;min-width:170px;max-width:100%}
+.pp-per{color:var(--mute);font-size:13px}
+.pp-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pp-kpi div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pp-kpi small{display:block;color:var(--mute);font-size:12px}.pp-kpi b{font-size:20px;font-weight:600}
+.pp-kpi .over b{color:var(--k-bad)}
+.pp-board{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:8px}
+.pp-col{flex:0 0 250px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:200px}
+.pp-col.bk{flex-basis:270px;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 9%,transparent) 0 1px,transparent 1px 7px),var(--panel)}
+.pp-col.over-drop{outline:2px dashed var(--accent);outline-offset:-3px}
+.pp-col h3{margin:0;font-size:15px;font-weight:600;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.pp-sub{font-size:12px;color:var(--mute);margin:2px 0 6px}
+.pp-col h3 button{all:unset;cursor:pointer;font:inherit;display:inline-flex;gap:4px;align-items:center}.pp-col h3 button:hover{text-decoration:underline}
+.pp-col.focus{flex:1 1 100%;min-width:0}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;align-items:start}
+.pp-grid .pp-f{grid-column:1/-1}
+.pp-in{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.pp-cont{font-size:11px;color:var(--mute);margin-top:4px}
+.pp-seg{overflow-x:auto;max-width:100%}
+.pp-x{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 8px}
+.pp-x span{font-size:11px;border-radius:4px;padding:0 6px;line-height:16px;white-space:nowrap}
+.pp-x .hol{border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);color:var(--k-warn);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);font-weight:600}
+.pp-x .per{border:1px solid color-mix(in srgb,var(--k-ok) 60%,transparent);background:color-mix(in srgb,var(--k-ok) 18%,transparent);color:var(--ink)}
+.pp-f{font-size:12px;color:var(--mute);margin:8px 0 4px;font-weight:600}
+.pp-us{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px;background:var(--bg);cursor:grab}
+.pp-us.drag{opacity:.45}.pp-us.done{opacity:.6}
+.pp-us .t{display:flex;gap:6px;align-items:baseline;font-size:13px}
+.pp-us .t button{all:unset;cursor:pointer;color:var(--ink);flex:1;min-width:0}
+.pp-us .t button:hover{text-decoration:underline}
+.pp-us .c{font-size:11px;color:var(--mute);font-weight:600;flex:none}
+.pp-us .m{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-top:5px;flex-wrap:wrap}
+.pp-us select{font-size:12px;max-width:120px;min-height:26px;padding:0 4px}
+.pp-empty{font-size:12px;color:var(--mute);padding:10px 2px}
+.pp-nosp{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media (max-width:759px){.pp-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-col,.pp-col.bk{flex-basis:84vw}}
+/* editor de sprints (tela PIs e sprints) */
+.sp-ed{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.sp-ed h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.sp-gen{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px}
+.sp-gen label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:2px}
+.sp-gen input,.sp-gen select{width:130px}
+.sp-tb{width:100%;border-collapse:collapse;font-size:13px}
+.sp-tb th{font-weight:500;color:var(--mute);font-size:12px;text-align:left;padding:3px 4px}
+.sp-tb td{padding:4px;border-top:1px solid var(--line);vertical-align:middle}
+.sp-tb input{width:100%;min-width:0;font-size:13px}.sp-tb input.cap{width:64px}.sp-tb input[type=date]{min-width:124px}
+.sp-tb .xs{display:flex;gap:4px;flex-wrap:wrap}
+.sp-tb .xs span{font-size:11px;border-radius:4px;padding:0 6px;line-height:16px;white-space:nowrap}
+.sp-tb .xs .hol{border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);color:var(--k-warn);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);font-weight:600}
+.sp-tb .xs .per{border:1px solid color-mix(in srgb,var(--k-ok) 60%,transparent);background:color-mix(in srgb,var(--k-ok) 18%,transparent)}
+.sp-err{color:var(--k-bad);font-size:12px;margin:4px 0 0;min-height:0}
+@media (max-width:759px){.sp-tb thead{display:none}.sp-tb tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-top:1px solid var(--line);padding:6px 0}.sp-tb td{border:0}}
+</style>
+<script>'use strict';{
+const App = window.App, U = App.util, S = App.store, ui = App.ui, P = App.product, K = App.kit, h = K.h, ico = K.ico;
+const store = {
+  get(k, d) { try { const v = window.localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* armazenamento bloqueado */ } }
+};
+const fmt = s => { const d = U.parseDate(s); return d.getDate() + ' ' + U.monthShort(d.getMonth()); };
+const fmtY = s => { const d = U.parseDate(s); return d.getDate() + ' ' + U.monthShort(d.getMonth()) + ' ' + d.getFullYear(); };
+const byS = (a, b) => (a.s < b.s ? -1 : 1);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const gotoCfg = () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' }));
+const openUS = id => ui.navigate(ui.hashFor({ view: 'product', usId: id }));
+let root = null, dragId = null;
+
+/** o que a sprint cruza: feriados (listrados) e períodos como o Freezing */
+function crossings(s, e) {
+  const out = [];
+  P.holidays(s, e).forEach(x => out.push({ k: 'hol', name: x.name, date: x.date }));
+  P.marks().filter(m => m.type === 'periodo' && m.s <= e && (m.e || m.s) >= s).forEach(m => out.push({ k: 'per', name: m.title }));
+  return out;
+}
+const crossEls = (s, e) => crossings(s, e).map(x => h('span', x.k, x.name, { title: x.k === 'hol' ? x.name + ' · ' + fmt(x.date) : 'Período: ' + x.name }));
+
+/* ---------------------------------------------------------------- editor de sprints, dentro do cartão do PI */
+P.sprintEditor = function (pi) {
+  const wrap = h('div', 'sp-ed'), err = h('p', 'sp-err', null, { role: 'alert' }), list = (pi.sprints || []).slice();
+  const weeks = K.select([1, 2, 3, 4].map(n => [String(n), n + (n === 1 ? ' semana' : ' semanas')]), String(pi.spWeeks || P.cfg().sprintWeeks || 2), { 'data-fk': 'sp-w-' + pi.id, 'aria-label': 'Duração da sprint' });
+  const n = K.input(String(list.length || ''), { type: 'number', min: '1', max: '30', 'data-fk': 'sp-n-' + pi.id, 'aria-label': 'Número de sprints', placeholder: 'auto' });
+  const save = (patch, msg) => { const r = P.savePI(Object.assign({}, pi, patch)); if (r.error) { err.textContent = r.error; return false; } if (msg) ui.toast(msg); ui.render(); return true; };
+  const assigned = () => S.tasks().filter(t => !t.deleted && t.sprintId && list.some(x => x.id === t.sprintId)).length;
+  const gen = () => {
+    const w = +weeks.value, c = 0, count = Math.max(0, parseInt(n.value, 10) || 0);
+    const run = () => { const a = P.genSprints(pi, w, count, c); const ids = new Set(a.map(x => x.id)); S.tasks().forEach(t => { if (t.sprintId && list.some(x => x.id === t.sprintId) && !ids.has(t.sprintId)) S.patch(t.id, { sprintId: null }); }); save({ sprints: a, spWeeks: w, spCap: c }, a.length + (a.length === 1 ? ' sprint gerada' : ' sprints geradas')); };
+    if (list.length && assigned()) ui.confirm({ title: 'Gerar as sprints de novo?', message: assigned() + ' US estão em sprints deste PI. Elas voltam para o backlog do PI.', okLabel: 'Gerar' }).then(v => { if (v) run(); });
+    else run();
+  };
+  wrap.append(h('h3', '', 'Sprints do PI'), h('div', 'sp-gen', [
+    h('label', '', ['Duração', weeks]), h('label', '', ['Nº de sprints', n]),
+    K.btn(list.length ? 'Gerar de novo' : 'Gerar sprints', { kind: 'primary', icon: 'repeat', fk: 'sp-gen-' + pi.id, onClick: gen })
+  ]));
+  if (!list.length) { wrap.append(h('p', 'pp-empty', 'Sem sprints salvas. Enquanto não gerar, a Linha do tempo usa quinzenas automáticas.'), err); return wrap; }
+  const tb = h('table', 'sp-tb'), head = h('thead', '', h('tr', '', ['Sprint', 'Início', 'Fim', 'Cruza com', ''].map(x => h('th', '', x))));
+  const body = h('tbody');
+  const upd = (i, f) => { const a = list.map((x, k) => (k === i ? Object.assign({}, x, f) : x)); save({ sprints: a }); };
+  list.forEach((x, i) => {
+    const nm = K.input(x.name, { 'aria-label': 'Nome da sprint', 'data-fk': 'sp-nm-' + i }), s = K.input(x.s, { type: 'date', 'aria-label': 'Início', 'data-fk': 'sp-s-' + i }), e = K.input(x.e, { type: 'date', 'aria-label': 'Fim', 'data-fk': 'sp-e-' + i });
+    nm.addEventListener('change', () => upd(i, { name: nm.value }));
+    s.addEventListener('change', () => { if (P.isDay(s.value)) upd(i, { s: s.value }); });
+    e.addEventListener('change', () => { if (P.isDay(e.value)) upd(i, { e: e.value }); });
+    const del = K.btn('', { kind: 'ghost', icon: 'trash', fk: 'sp-del-' + i, attrs: { 'aria-label': 'Remover ' + x.name }, onClick: () => { S.tasks().forEach(t => { if (t.sprintId === x.id) S.patch(t.id, { sprintId: null }); }); save({ sprints: list.filter((_, k) => k !== i) }); } });
+    body.append(h('tr', '', [h('td', '', nm), h('td', '', s), h('td', '', e), h('td', '', h('div', 'xs', crossEls(x.s, x.e).concat(crossings(x.s, x.e).length ? [] : [h('span', '', 'Nada')]))), h('td', '', del)]));
+  });
+  tb.append(head, body);
+  const last = list[list.length - 1], len = Math.max(1, U.diffDays(last.s, last.e) + 1);
+  wrap.append(tb, K.btn('Adicionar sprint', { kind: 'ghost', icon: 'plus', fk: 'sp-add-' + pi.id, onClick: () => { const s = U.addDays(last.e, 1); save({ sprints: list.concat([{ id: U.id('sp'), name: 'Sprint ' + (list.length + 1), s, e: U.addDays(s, len - 1), cap: 0 }]) }); } }), err);
+  return wrap;
+};
+
+/* ---------------------------------------------------------------- tela Planejamento do PI */
+const piNow = () => {
+  const all = P.pis().slice().sort(byS), saved = store.get('mt-plan-pi', ''), today = U.todayStr();
+  return all.find(p => p.id === saved) || P.currentPI(today) || all.find(p => p.e >= today) || all[all.length - 1] || null;
+};
+let focusId = '';
+/** em quais sprints a US cai: pelas datas de downstream (pode ser mais de uma); sem datas, pela sprint escolhida à mão */
+function placeOf(u, sprints) {
+  const r = P.range(u, 'down');
+  if (r) return { dated: true, a: sprints.filter(x => x.s <= r.e && x.e >= r.s) };
+  const m = sprints.find(x => x.id === u.sprintId);
+  return { dated: false, a: m ? [m] : [] };
+}
+/** mover a US: com datas de downstream, as datas andam até a sprint; sem datas, só marca a sprint */
+function moveTo(u, sp) {
+  const r = P.range(u, 'down');
+  if (!sp) { if (r) { ui.toast('A sprint vem das datas de downstream. Ajuste as datas na Linha do tempo.'); return; } P.assignSprint(u.id, null); return; }
+  if (r) { const n = U.diffDays(r.s, sp.s); P.assignSprint(u.id, null); if (n) { P.shift(u.id, n, 'down'); ui.toast((u.code || 'US') + ': downstream movido para ' + sp.name); } return; }
+  P.assignSprint(u.id, sp.id);
+}
+function card(u, sprints, sp) {
+  const el = h('div', 'pp-us' + (u.done ? ' done' : ''), null, { draggable: 'true', 'data-id': u.id });
+  const pl = placeOf(u, sprints), cur = sp && pl.a.some(x => x.id === sp.id) ? sp.id : (pl.a[0] ? pl.a[0].id : '');
+  const mv = K.select([['', 'Backlog do PI']].concat(sprints.map(x => [x.id, x.name])), cur, { 'aria-label': 'Mover ' + (u.code || 'US') + ' para', 'data-fk': 'mv-' + u.id });
+  mv.addEventListener('change', () => moveTo(u, sprints.find(x => x.id === mv.value) || null));
+  el.append(h('div', 't', [h('span', 'c', u.code || 'US'), h('button', '', u.title || '(sem título)', { type: 'button', onclick: () => openUS(u.id), title: 'Abrir a US' })]),
+    h('div', 'm', [K.stageChip(P.stageOf(u)), sprints.length ? mv : null]));
+  if (sp && pl.dated) {
+    const segs = P.segments(u, U.todayStr()).filter(g => P.stage(g.st).phase === 'down' && g.s <= sp.e && g.e >= sp.s);
+    if (segs.length) el.append(h('div', 'pp-in', segs.map(g => { const c = h('span', 'k-chip st', P.stage(g.st).label, { title: fmt(g.s) + ' a ' + fmt(g.e) }); c.style.setProperty('--c', P.stage(g.st).color); return c; })));
+    const i = pl.a.findIndex(x => x.id === sp.id), prev = pl.a[i - 1], next = pl.a[i + 1];
+    if (prev || next) el.append(h('div', 'pp-cont', (prev ? '← vem da ' + prev.name : '') + (prev && next ? ' · ' : '') + (next ? 'segue na ' + next.name + ' →' : '')));
+  }
+  el.addEventListener('dragstart', e => { dragId = u.id; el.classList.add('drag'); try { e.dataTransfer.setData('text/plain', u.id); e.dataTransfer.effectAllowed = 'move'; } catch (x) { /* ignore */ } });
+  el.addEventListener('dragend', () => { dragId = null; el.classList.remove('drag'); root && root.querySelectorAll('.over-drop').forEach(c => c.classList.remove('over-drop')); });
+  return el;
+}
+function dropZone(col, sp) {
+  col.addEventListener('dragover', e => { if (dragId) { e.preventDefault(); col.classList.add('over-drop'); } });
+  col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) col.classList.remove('over-drop'); });
+  col.addEventListener('drop', e => { e.preventDefault(); col.classList.remove('over-drop'); const id = dragId || (e.dataTransfer && e.dataTransfer.getData('text/plain')); dragId = null; const u = id && S.get(id); if (u) moveTo(u, sp); });
+}
+function planRender(el) {
+  root = el; el.textContent = '';
+  const all = P.pis().slice().sort(byS), pi = piNow();
+  const wrap = h('div', 'pp-root');
+  if (!pi) { wrap.append(h('div', 'pp-nosp', [h('span', '', 'Nenhum PI criado ainda.'), K.btn('Criar PI', { kind: 'primary', icon: 'plus', fk: 'pp-new', onClick: gotoCfg })])); el.append(wrap); return; }
+  const sprints = (pi.sprints || []).slice().sort(byS), us = P.planUS(pi.id), places = new Map(us.map(u => [u.id, placeOf(u, sprints)]));
+  if (focusId && !sprints.some(x => x.id === focusId)) focusId = '';
+  const sel = K.select(all.map(p => [p.id, p.name]), pi.id, { 'aria-label': 'PI', 'data-fk': 'pp-pi' });
+  sel.addEventListener('change', () => { store.set('mt-plan-pi', sel.value); focusId = ''; planRender(el); });
+  wrap.append(h('div', 'pp-top', [sel, h('span', 'pp-per', fmtY(pi.s) + ' a ' + fmtY(pi.e) + (sprints.length ? ' · ' + plural(sprints.length, 'sprint', 'sprints') : '')), h('span', 'pp-sp'), K.btn('Configurar PIs e sprints', { icon: 'sliders', fk: 'pp-cfg', onClick: gotoCfg })]));
+  const noSp = us.filter(u => !places.get(u.id).a.length);
+  wrap.append(h('div', 'pp-kpi', [['US no PI', us.length], ['Em alguma sprint', us.length - noSp.length], ['Sem sprint', noSp.length]].map(([l, v]) => h('div', '', [h('small', '', l), h('b', '', String(v))]))));
+  if (!sprints.length) wrap.append(h('div', 'pp-nosp', [h('span', '', 'Este PI ainda não tem sprints. Gere as sprints na configuração para planejar.'), K.btn('Gerar sprints', { kind: 'primary', icon: 'sliders', fk: 'pp-gen', onClick: gotoCfg })]));
+  else {
+    const seg = K.seg([{ id: '', label: 'Todas' }].concat(sprints.map(x => ({ id: x.id, label: x.name }))), focusId, v => { focusId = v; planRender(el); }, 'Sprint');
+    seg.classList.add('pp-seg'); wrap.append(seg);
+  }
+  const board = h('div', 'pp-board');
+  const group = (host, list, sp) => {
+    const groups = new Map(); list.forEach(u => { const f = P.featureOf(u), k = f ? f.id : ''; if (!groups.has(k)) groups.set(k, { f, a: [] }); groups.get(k).a.push(u); });
+    groups.forEach(g => { host.append(h('div', 'pp-f', g.f ? g.f.title || 'Sem título' : 'Sem feature')); g.a.forEach(u => host.append(card(u, sprints, sp))); });
+  };
+  if (!focusId) {
+    const bk = h('div', 'pp-col bk', null, { 'data-col': 'bk' });
+    bk.append(h('h3', '', 'Backlog do PI'), h('div', 'pp-sub', plural(noSp.length, 'US sem sprint', 'US sem sprint')));
+    if (!noSp.length) bk.append(h('p', 'pp-empty', 'Todas as US do PI já estão em uma sprint.'));
+    group(bk, noSp, null); dropZone(bk, null); board.append(bk);
+  }
+  sprints.filter(x => !focusId || x.id === focusId).forEach(x => {
+    const col = h('div', 'pp-col' + (focusId ? ' focus' : ''), null, { 'data-col': x.id }), a = us.filter(u => places.get(u.id).a.some(y => y.id === x.id));
+    col.append(h('h3', '', focusId ? x.name : h('button', '', x.name, { type: 'button', title: 'Ver só esta sprint', 'data-fk': 'pp-focus-' + x.id, onclick: () => { focusId = x.id; planRender(el); } })),
+      h('div', 'pp-sub', fmt(x.s) + ' a ' + fmt(x.e) + ' · ' + plural(a.length, 'US', 'US')));
+    const cx = crossEls(x.s, x.e); if (cx.length) col.append(h('div', 'pp-x', cx));
+    if (!a.length) col.append(h('p', 'pp-empty', 'Arraste uma US para cá.'));
+    const host = focusId ? h('div', 'pp-grid') : col; group(host, a, x); if (focusId) col.append(host);
+    dropZone(col, x); board.append(col);
+  });
+  wrap.append(board); el.append(wrap);
+}
+P.registerTab('plan', { label: 'Planejamento do PI', order: 3.5, render(el) { planRender(el); } });
 }</script>
 <style>
 /* v21 Produto > Priorizar. Prefixo .pp- ; cores só pelos tokens */
