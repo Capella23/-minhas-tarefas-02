@@ -4207,6 +4207,14 @@ const P = App.product = {
     if (a && b && !(o > (a.order || 0) && o < (b.order || 0))) { const base = seq[0].order || 0; seq.forEach((x, k) => S.patch(x.id, { order: base + (k < i ? k : k + 1) * 1000 })); o = base + i * 1000; }
     S.patch(usId, { order: o });
   },
+  /** v25.1: muda a ordem da feature (mesma lógica da US) */
+  reorderFeature(fid, refId, before) {
+    const f = S.get(fid), ref = S.get(refId); if (!P.isFeature(f) || !P.isFeature(ref) || fid === refId) return;
+    const seq = P.features('all').filter(x => x.id !== fid), i = seq.findIndex(x => x.id === refId) + (before ? 0 : 1), a = seq[i - 1], b = seq[i];
+    let o = !a ? (b.order || 0) - 1000 : !b ? (a.order || 0) + 1000 : ((a.order || 0) + (b.order || 0)) / 2;
+    if (a && b && !(o > (a.order || 0) && o < (b.order || 0))) { const base = seq[0].order || 0; seq.forEach((x, k) => S.patch(x.id, { order: base + (k < i ? k : k + 1) * 1000 })); o = base + i * 1000; }
+    S.patch(fid, { order: o });
+  },
   /** v22: aviso com Desfazer quando a US vira Pronta pela caixinha da lista */
   notifyReady(id, prev) { const t = S.get(id); if (typeof document !== 'undefined') App.ui.toast((t.code || 'US') + ' Pronta: saiu da lista', { actionLabel: 'Desfazer', action() { S.patch(id, prev); } }); },
   /** conteúdo da US, sempre completo: {como, quero, para, rules:[{id,t}], criteria:[{id,t}], doubts:[{id,t,done,answer}], out, questions} */
@@ -21847,7 +21855,7 @@ App.ui.registerView('product', {
   render() {
     if (!root) return;
     const r = ui.route || {}, tab = P.screen() || 'backlog', own = tab === 'us' || tab === 'feature';
-    head.hidden = own;
+    head.hidden = own || (tab === 'time');
     if (!own) {
       scopeSeg.set('sc-' + P.scope());
       const withScope = tab === 'backlog' || tab === 'time';
@@ -23301,6 +23309,17 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-lmain small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-lcnt{margin:8px 4px 0;font-size:12.5px;color:var(--mute)}
 @media (max-width:759px){.pt-lrow{grid-template-columns:minmax(0,1fr) auto auto;row-gap:0}.pt-ld{grid-column:1}.pt-lt{grid-column:2}.pt-lrow>.btn{grid-column:3;grid-row:1;justify-self:end;min-height:32px;padding:0 8px}.pt-lmain{grid-column:1 / 4;grid-row:2}.pt-lq{flex-basis:100%;font-size:16px}.pt-lbar>.btn{flex:1 1 auto}.pt-lyear{flex:1 1 auto}}
+.pt-grip,.pt-chev{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;min-width:20px;height:22px;min-height:0;padding:0;border:0;background:transparent;color:var(--mute);cursor:pointer;border-radius:4px}
+.pt-grip{cursor:grab;opacity:.55}.pt-grip:hover,.pt-chev:hover{opacity:1;background:var(--hover)}
+.pt-grip svg,.pt-chev svg{width:14px;height:14px}
+.dr-hide{display:none!important}.dr-focus{outline:2px dashed var(--accent);outline-offset:-2px}.dr-focus .pt-row>:not(.pt-name){opacity:.3;pointer-events:none}
+.pt-row.dr-b{box-shadow:inset 0 2px 0 var(--accent)}.pt-row.dr-a{box-shadow:inset 0 -2px 0 var(--accent)}.pt-row.dr-x{opacity:.45}
+.pt-top{display:flex;flex-direction:column;gap:8px}
+.pt-fil{width:100%}
+.pt-fil .pt-sp{flex:1}
+.pt-chip{border-radius:999px;min-height:30px;padding:0 10px;font-size:13px;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.pt-fpanel{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.pt-fpanel[hidden]{display:none}
 .pt-grp select{width:auto;min-width:120px;max-width:180px;flex:none}
 .pt-hol{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 34%,transparent) 0 4px,color-mix(in srgb,var(--k-warn) 7%,transparent) 4px 8px);pointer-events:none;z-index:2}
 .pt-hl{position:absolute;height:16px;padding:0 6px;border-radius:4px;border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);color:var(--k-warn);font-size:10.5px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;z-index:4;box-sizing:border-box}
@@ -23438,7 +23457,7 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
   .pt-name{width:160px}
   .pt-tools{flex-direction:column;align-items:stretch;gap:6px}
   .pt-tools .pt-grp{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
-  .pt-tools .k-lab,.pt-tools [data-fk=cfgpi],.pt-legend .pt-note{display:none}
+  .pt-tools .k-lab,.pt-fil [data-fk=cfgpi],.pt-legend .pt-note{display:none}
   .pt-tools .k-seg button{padding:0 10px;font-size:13px}
   .pt-tools .btn{flex:none;padding:0 12px}
   .pt-legend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;font-size:12px}
@@ -23550,7 +23569,7 @@ function rows() {
   if (S_.show === 'feat') { fFeats().forEach(f => out.push({ kind: 'feat', f, us: fOf(f.id) })); return out; }
   fFeats().forEach(f => {
     out.push({ kind: 'feat', f, us: fOf(f.id) });
-    fOf(f.id).forEach(u => out.push({ kind: 'us', u, f }));
+    if (!COLL.has(f.id)) fOf(f.id).forEach(u => out.push({ kind: 'us', u, f }));
   });
   const orphans = fUs().filter(u => !P.featureOf(u));
   if (orphans.length) { out.push({ kind: 'group', label: 'Sem feature' }); orphans.forEach(u => out.push({ kind: 'us', u })); }
@@ -23750,17 +23769,50 @@ function bodyRows(ax, today) {
   rs.forEach(r => {
     if (r.kind === 'group') { const g = h('div', 'pt-grow'); g.append(h('div', 'pt-name', [h('span', 'pt-nm', r.label, { style: 'cursor:default', title: r.label })])); body.append(g); return; }
     if (r.kind === 'feat') {
-      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', 'pt-fn', [K.featMark(r.f), h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
+      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', 'pt-fn', [h('button', 'pt-grip', ico('drag'), { type: 'button', draggable: 'true', 'data-grip': r.f.id, 'data-gk': 'feat', 'aria-label': 'Arrastar para reordenar a feature', title: 'Arraste para reordenar' }), ...(S_.show === 'all' && r.us.length ? [h('button', 'pt-chev', ico(COLL.has(r.f.id) ? 'chevron-right' : 'chevron-down'), { type: 'button', 'data-coll': r.f.id, 'aria-expanded': String(!COLL.has(r.f.id)), 'aria-label': (COLL.has(r.f.id) ? 'Mostrar' : 'Recolher') + ' as US de ' + r.f.title, title: COLL.has(r.f.id) ? 'Mostrar as US' : 'Recolher as US' })] : []), K.featMark(r.f), h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
         h('span', 'pt-sub', featSub(r))]);
       name.style.flexDirection = 'column'; name.style.alignItems = 'flex-start'; name.style.justifyContent = 'center';
       const lane = featLane(r.f, ax, today); lane.dataset.feat = r.f.id;
       row.append(name, lane); row.dataset.feat = r.f.id; row.dataset.ctxKind = 'pfeat'; row.dataset.ctxId = r.f.id; body.append(row); return;
     }
-    const u = r.u, row = h('div', 'pt-row'), name = h('div', 'pt-name', [h('span', 'pt-code', u.code || 'US', { style: 'font-size:12px;color:var(--mute);min-width:52px;font-weight:600' }), h('button', 'pt-nm', u.title || '(sem título)', { type: 'button', 'data-us': u.id, title: u.title || '' })]);
-    row.append(name, usLane(u, ax, today)); row.dataset.ctxKind = 'pus'; row.dataset.ctxId = u.id; body.append(row);
+    const u = r.u, row = h('div', 'pt-row'), name = h('div', 'pt-name', [h('button', 'pt-grip', ico('drag'), { type: 'button', draggable: 'true', 'data-grip': u.id, 'data-gk': 'us', 'aria-label': 'Arrastar para reordenar a US', title: 'Arraste para reordenar' }), h('span', 'pt-code', u.code || 'US', { style: 'font-size:12px;color:var(--mute);min-width:52px;font-weight:600' }), h('button', 'pt-nm', u.title || '(sem título)', { type: 'button', 'data-us': u.id, title: u.title || '' })]);
+    row.append(name, usLane(u, ax, today)); row.dataset.ff = (P.featureOf(u) || {}).id || ''; row.dataset.ctxKind = 'pus'; row.dataset.ctxId = u.id; body.append(row);
   });
   body.append(overlay(ax, today, body.offsetHeight));
+  wireOrder(body);
   return body;
+}
+/** v25.1: recolher/expandir as US da feature e reordenar arrastando pela alça */
+function wireOrder(body) {
+  let drag = null;
+  const clear = () => body.querySelectorAll('.dr-b,.dr-a,.dr-x').forEach(n => n.classList.remove('dr-b', 'dr-a', 'dr-x'));
+  /* foco: ao arrastar uma feature só as features ficam; ao arrastar uma US só as US da mesma feature. O resto some ou fica apagado */
+  const focus = on => {
+    body.querySelectorAll('.dr-hide').forEach(n => n.classList.remove('dr-hide'));
+    body.classList.toggle('dr-focus', !!on); if (!on) return;
+    [...body.children].forEach(n => {
+      if (!n.classList.contains('pt-row')) { n.classList.add('dr-hide'); return; }
+      const fe = n.classList.contains('fe'), keep = drag.kind === 'feat' ? fe : (fe ? n.dataset.feat === drag.ff : (n.dataset.ff || '') === drag.ff);
+      if (!keep) n.classList.add('dr-hide');
+    });
+  };
+  const rowOf = e => e.target.closest && e.target.closest('.pt-row');
+  const idOf = r => r && (r.dataset.feat || (r.dataset.ctxKind === 'pus' ? r.dataset.ctxId : ''));
+  const kindOf = r => r ? (r.dataset.ctxKind === 'pus' ? 'us' : r.dataset.feat ? 'feat' : '') : '';
+  body.addEventListener('click', e => { const b = e.target.closest('[data-coll]'); if (!b) return; e.stopPropagation(); const id = b.dataset.coll; if (COLL.has(id)) COLL.delete(id); else COLL.add(id); saveColl(); ui.render(); });
+  body.addEventListener('dragstart', e => { const g = e.target.closest && e.target.closest('[data-grip]'); if (!g) return; drag = { id: g.dataset.grip, kind: g.dataset.gk }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag.id); } catch (x) { /* ignore */ } const r = g.closest('.pt-row'); if (r) { r.classList.add('dr-x'); drag.ff = r.dataset.ff || ''; } const d0 = drag; setTimeout(() => { if (drag === d0) focus(true); }, 0); });
+  body.addEventListener('dragover', e => {
+    if (!drag) return; const r = rowOf(e); const k = kindOf(r); clear(); if (!r || k !== drag.kind || idOf(r) === drag.id) return;
+    e.preventDefault(); const bb = r.getBoundingClientRect(); r.classList.add(e.clientY < bb.top + bb.height / 2 ? 'dr-b' : 'dr-a');
+  });
+  body.addEventListener('drop', e => {
+    if (!drag) return; const r = rowOf(e), k = kindOf(r), d = drag; drag = null; focus(false); if (!r || k !== d.kind || idOf(r) === d.id) { clear(); return; }
+    e.preventDefault(); const bb = r.getBoundingClientRect(), before = e.clientY < bb.top + bb.height / 2, ref = idOf(r); clear();
+    if (d.kind === 'feat') P.reorderFeature(d.id, ref, before);
+    else { const a = P.featureOf(S.get(d.id)), b = P.featureOf(S.get(ref)); if ((a && a.id) !== (b && b.id)) { ui.toast('Para trocar a US de feature, use o Backlog'); return; } P.reorder(d.id, ref, before); }
+    ui.render();
+  });
+  body.addEventListener('dragend', () => { drag = null; focus(false); clear(); });
 }
 /** monta o gráfico: cabeçalho e corpo dentro de uma caixa com rolagem horizontal própria */
 function chart(ax, today) {
@@ -23791,11 +23843,30 @@ function tools(redraw) {
   const g3 = h('div', 'pt-grp', [K.seg(Object.keys(ZOOM).map(id => ({ id, label: ZOOM[id].label })), S_.zoom, v => { set('zoom', v); scrollToToday = true; redraw(); }, 'Zoom')]);
   const spNav = S_.zoom === 'sprint' ? [K.btn('', { icon: 'chevron-left', fk: 'sp-prev', attrs: { 'aria-label': 'Sprint anterior', title: 'Sprint anterior' }, onClick: () => goSprint(-1) }), K.btn('', { icon: 'chevron-right', fk: 'sp-next', attrs: { 'aria-label': 'Próxima sprint', title: 'Próxima sprint' }, onClick: () => goSprint(1) })] : [];
   if (spNav.length) { g3.classList.add('sp'); g3.append(...spNav); }
-  const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() }), K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' })) })]);
-  bt.prepend(K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } }));
+  const bt = h('div', 'pt-grp', [K.btn('Hoje', { fk: 'hoje', onClick: () => { scrollToToday = true; redraw(); } }), K.btn('Adicionar', { kind: 'primary', icon: 'plus', fk: 'add', onClick: () => openAdd() })]);
   if (MOB()) bt.prepend(K.btn('Ver agenda', { icon: 'calendar', fk: 'ver-agenda', onClick: () => { chartMode = false; ui.render(); } }));
-  bar.append(...[gp, g1, g2, h('span', 'pt-sp'), g3, bt]);
-  return bar;
+  bar.append(...[gp, h('span', 'pt-sp'), g3, bt]);
+  /* v25.1: filtros fora do padrão viram chips; o resto fica no painel "Filtros" */
+  const SC = [['all', 'Tudo'], ['backlog', 'Sem PI'], ['pi', 'Em PI'], ['sprint', 'Em sprint']];
+  const scG = h('div', 'pt-grp', [h('span', 'k-lab', 'Status'), K.seg(SC.map(([id, label]) => ({ id, label })), P.scope(), v => P.setScope(v), 'Filtrar por planejamento')]);
+  const lsel = K.listSelect(P.listId(), { all: true }); lsel.addEventListener('change', () => P.setListId(lsel.value));
+  const lstG = h('div', 'pt-grp', [h('span', 'k-lab', 'Lista'), lsel]);
+  const nameOf = (arr, id) => (arr.find(x => x[0] === id) || [0, id])[1];
+  const lid = P.listId(), lname = lid === 'inbox' ? 'Caixa de entrada' : ((App.store.lists().find(l => l.id === lid) || {}).name || lid);
+  const act = [];
+  if (P.scope() !== 'all') act.push(['Status: ' + nameOf(SC, P.scope()), () => P.setScope('all')]);
+  if (lid !== 'all') act.push(['Lista: ' + lname, () => P.setListId('all')]);
+  if (S_.show !== 'all') act.push(['Mostrar: ' + nameOf(SHOW, S_.show), () => { set('show', 'all'); redraw(); }]);
+  if (S_.phase !== 'both') act.push([nameOf(PHASE, S_.phase), () => { set('phase', 'both'); redraw(); }]);
+  const panel = h('div', 'pt-fpanel', [scG, lstG, g1, g2]); panel.hidden = !filOpen;
+  const fbtn = K.btn('Filtros' + (act.length ? ' · ' + act.length : ''), { icon: 'sliders', fk: 'filtros', attrs: { 'aria-expanded': String(filOpen) }, onClick: () => { filOpen = !filOpen; panel.hidden = !filOpen; fbtn.setAttribute('aria-expanded', String(filOpen)); } });
+  const chips = act.map(([label, reset]) => { const c = K.btn(label, { icon: 'x', fk: 'chip', attrs: { 'aria-label': 'Remover filtro ' + label, title: 'Remover filtro' }, onClick: reset }); c.classList.add('pt-chip'); return c; });
+  const lstBtn = K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } });
+  const cfgBtn = K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' })) });
+  const withUs = S_.show === 'all' ? fFeats().filter(f => fOf(f.id).length) : [], allColl = withUs.length && withUs.every(f => COLL.has(f.id));
+  const collBtn = withUs.length ? K.btn(allColl ? 'Expandir US' : 'Recolher US', { icon: allColl ? 'chevron-down' : 'chevron-right', fk: 'coll-all', attrs: { title: allColl ? 'Mostrar as US de todas as features' : 'Esconder as US de todas as features' }, onClick: () => { withUs.forEach(f => { if (allColl) COLL.delete(f.id); else COLL.add(f.id); }); saveColl(); redraw(); } }) : null;
+  const fil = h('div', 'pt-grp pt-fil', [fbtn, ...chips, h('span', 'pt-sp'), ...(collBtn ? [collBtn] : []), lstBtn, cfgBtn]);
+  return h('div', 'pt-top', [bar, fil, panel]);
 }
 function legend() {
   const items = [['discovery', 'Discovery'], ['escrita', 'Escrita'], ['refinamento', 'Refinamento'], ['desenvolvimento', 'Desenvolvimento'], ['testes', 'Testes'], ['homologacao', 'Homologação']];
@@ -23804,6 +23875,9 @@ function legend() {
   l.append(h('span', 'pt-note', 'Cheio: aconteceu. Contorno: previsto.'));
   return l;
 }
+let filOpen = false;
+const COLK = 'mt-tl-coll', COLL = new Set((() => { try { return JSON.parse(window.localStorage.getItem(COLK) || '[]'); } catch (e) { return []; } })());
+const saveColl = () => { try { window.localStorage.setItem(COLK, JSON.stringify([...COLL])); } catch (e) { /* ignore */ } };
 let scrollToToday = true, lastPeriod = '';
 /** v22: leva o quadro para a sprint anterior ou a próxima */
 function goSprint(dir) {
