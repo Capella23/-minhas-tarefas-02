@@ -2957,7 +2957,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
   const bucket = () => { const c = S.client(); return c && c.storage && typeof c.storage.from === 'function' ? c.storage.from(BUCKET) : null; };
   const uidNow = () => (App.auth && App.auth.user && App.auth.user.id) || null;
   const safeName = n => fold(n || 'arquivo').replace(/[^a-z0-9._-]+/g, '_').replace(/^[._]+/, '').replace(/_+/g, '_').slice(-80) || 'arquivo';
-  const itemOf = id => { const it = S.get(id); return it && (it.kind === 'task' || it.kind === 'note') ? it : null; };
+  const itemOf = id => { const it = S.get(id); return it && (it.kind === 'task' || it.kind === 'note' || it.kind === 'event') ? it : null; }; // v25.3: eventos do calendário também
 
   App.attachments = {
     MAX_BYTES,
@@ -9413,6 +9413,8 @@ const remindLabel = m => { const r = REMIND.find(x => x[0] === m); return r ? r[
 function mdField(o) { return App.mdEditor.create(o); }
 /** v22: campo Markdown de outra tela (a página da US) com anexos e imagens do item getId() */
 App.mdFieldFor = (getId, o) => App.mdEditor.create(Object.assign({}, o, mdImageHooks(getId)));
+/** v25.3: bloco "Anexos" de outra tela (página da US e da feature); chame .sync(item) a cada desenho */
+App.attachSectionFor = o => attachSection(Object.assign({ kind: 'task' }, o));
 
 /** v10: hooks of a Markdown field of a task or note: pasted / attached files upload to the item's attachments; the editor signs image URLs
  *  (the URL itself is never written into the text: only att:ID) and opens non-image attachments on click. */
@@ -14971,6 +14973,7 @@ const isDayStr = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const swHTML = () => '<button type="button" class="cal-sw cal-sw-def" data-color="" aria-pressed="false" aria-label="Padrão">Padrão</button>' +
   EV_COLORS.map(([c, n]) => '<button type="button" class="cal-sw" data-color="' + c + '" style="--sw:' + c + '" aria-pressed="false" aria-label="' + n + '"></button>').join('');
 const wdHTML = () => [0, 1, 2, 3, 4, 5, 6].map(i => '<button type="button" class="cal-wdb" data-wd="' + i + '" aria-pressed="false" aria-label="' + WD_NAMES[i] + '">' + 'DSTQQSS'[i] + '</button>').join('');
+let calAtt = null;
 function openEditor(id, defaults) {
   defaults = defaults || {};
   let ev = null;
@@ -15033,6 +15036,7 @@ function openEditor(id, defaults) {
       '<div class="cal-fld"><span class="l" id="cal-ed-cor-l">Cor</span><div class="cal-sw-row" role="group" aria-labelledby="cal-ed-cor-l">' + swHTML() + '</div></div>' +
       '<label class="cal-tg" for="cal-ed-cd"><input id="cal-ed-cd" name="countdown" type="checkbox"><span>Mostrar na contagem regressiva</span></label>' +
       '<div class="cal-fld"><label for="cal-ed-body">Detalhes</label><textarea id="cal-ed-body" name="body" rows="3" placeholder="Escreva aqui…"></textarea></div>' +
+      '<div class="cal-fld" data-att-row></div>' +
     '</form>' +
     '<div class="cal-ed-f"><button type="button" class="btn danger" data-x="del">Excluir</button><span class="sp"></span>' +
       '<button type="button" class="btn ghost" data-x="cancel">Cancelar</button><button type="button" class="btn primary" data-x="save">Salvar</button></div></div>';
@@ -15043,6 +15047,16 @@ function openEditor(id, defaults) {
     interval: $q(back, '#cal-ed-interval'), until: $q(back, '#cal-ed-until'), count: $q(back, '#cal-ed-count'),
     loc: $q(back, '#cal-ed-loc'), body: $q(back, '#cal-ed-body'), cd: $q(back, '#cal-ed-cd')
   };
+  /* v25.3: anexos do evento (só depois de salvo: o arquivo fica ligado ao id do evento) */
+  { const row = $q(back, '[data-att-row]');
+    if (ev && App.attachSectionFor) {
+      if (!calAtt) {
+        calAtt = App.attachSectionFor({ inputId: 'cal-att', update: (aid, fl) => App.events.update(aid, fl) });
+        const draw0 = calAtt.draw; calAtt.draw = force => { const it = calAtt.id && App.store.get(calAtt.id); if (it) calAtt.items = (it.attachments || []).filter(a => a && a.id); draw0(force); };
+      }
+      calAtt.sync(App.store.get(ev.id) || ev); row.append(calAtt.el);
+    } else { row.append(Object.assign(document.createElement('p'), { className: 'cal-hint', textContent: 'Salve o evento para anexar arquivos.' })); }
+  }
   let end24 = false; // the end is 24:00, which a time input cannot show: it shows 23:59 and this flag keeps 24:00 on save
   const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
   const wdOf = s => U.parseDate(isDay(s) ? s : U.todayStr()).getDay();
@@ -21669,6 +21683,11 @@ P.registerTab('refine', refine);
 .pr-tc{min-width:0;display:flex;flex-direction:column;gap:2px}
 .pr-ttl{min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pr-ttl:hover{text-decoration:underline}
+.pr-xp{flex:none;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--mute);border-radius:6px;min-height:0}
+.pr-xp:hover{background:var(--hover)}.pr-xp .ic{width:14px;height:14px;transition:transform .15s}.pr-xp[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.pr-det{padding:8px 14px 10px 58px;border-top:1px dashed var(--line);background:color-mix(in srgb,var(--side) 60%,transparent);font-size:13.5px;color:var(--ink);display:flex;flex-direction:column;gap:6px}
+.pr-det .pr-dh{color:var(--mute)}.pr-det .pr-dch{display:flex;flex-wrap:wrap;gap:6px}
+.pr-bt{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 .pr-tl{display:flex;align-items:center;gap:8px;min-width:0}.pr-tl .pr-ttl{flex:0 1 auto}.pr-stx{display:none;color:var(--k-bad);font-weight:700}
 .pr-sub{display:none;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pr-refine{font-size:13px;color:var(--ink);white-space:nowrap}
@@ -21795,6 +21814,10 @@ let mode = MODES.includes(lsGet(LSK.mode)) ? lsGet(LSK.mode) : 'up';
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(lsGet(LSK.coll) || '[]')); } catch (e) { collapsed = new Set(); }
 const saveColl = () => lsSet(LSK.coll, JSON.stringify(Array.from(collapsed)));
+/* v25.3: detalhes da US abertos na lista do Backlog */
+let expanded = new Set();
+try { expanded = new Set(JSON.parse(lsGet('mt-prod-exp') || '[]')); } catch (e) { expanded = new Set(); }
+const saveExp = () => lsSet('mt-prod-exp', JSON.stringify(Array.from(expanded)));
 let dragSt = null, justDragged = false;
 let inl = null, inlVal = ''; // v22: feature com a linha "Nova US" aberta dentro do grupo
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
@@ -22203,7 +22226,8 @@ function usRow(u, ctx) {
   const grip = h('button', 'pr-grip', ico('drag'), { type: 'button', 'aria-label': 'Arrastar ' + (u.code || 'US') + ': ' + (u.title || ''), title: 'Arrastar', 'data-fk': 'g-' + u.id, onpointerdown: e => startDrag(e, 'us', u.id) });
   const ttl = h('button', 'pr-ttl', u.title || 'Sem título', { type: 'button', 'data-fk': 't-' + u.id, onclick: () => { if (!justDragged) openUS(u.id); } });
   const stale = P.isStale(u), sd = P.daysIn(u), stx = 'parada há ' + plural(sd, 'dia', 'dias');
-  const tc = h('div', 'pr-tc', [h('div', 'pr-tl', [ttl, stale ? K.chip(stx, 'bad pr-stl', 'clock') : null]), h('span', 'pr-sub', [u.code || '', stale ? h('b', 'pr-stx', ' · ' + stx) : null, when || !stale ? ' · ' + (when ? when.t : 'sem data') : ''])]);
+  const xp = h('button', 'pr-xp', ico('chevron-down'), { type: 'button', 'aria-expanded': String(expanded.has(u.id)), 'aria-label': (expanded.has(u.id) ? 'Ocultar' : 'Mostrar') + ' detalhes da ' + (u.code || 'US'), title: 'Detalhes da US', 'data-fk': 'x-' + u.id, onclick: e => { e.stopPropagation(); if (expanded.has(u.id)) expanded.delete(u.id); else expanded.add(u.id); saveExp(); ui.render(); } });
+  const tc = h('div', 'pr-tc', [h('div', 'pr-tl', [xp, ttl, stale ? K.chip(stx, 'bad pr-stl', 'clock') : null]), h('span', 'pr-sub', [u.code || '', stale ? h('b', 'pr-stx', ' · ' + stx) : null, when || !stale ? ' · ' + (when ? when.t : 'sem data') : ''])]);
   const wait = wt ? K.chip(W.name(wt) || 'Aguardando', 'bad', 'hourglass') : h('span', 'pr-w');
   const more = h('button', 'btn icon ghost pr-more', ico('more'), { type: 'button', 'aria-label': 'Ações da ' + (u.code || 'US'), 'data-fk': 'm-' + u.id, onclick: e => usMenu(u, e.currentTarget) });
   return h('div', 'pr-row', [
@@ -22218,6 +22242,15 @@ function usRow(u, ctx) {
   ], { 'data-us': u.id, 'data-ctx-kind': 'pus', 'data-ctx-id': u.id, onclick: e => { if (!e.target.closest('button,input,label,a') && !justDragged) openUS(u.id); } });
 }
 
+/** v25.3: detalhes da US abertos na lista: história, contagens e prazos */
+function usDetail(u) {
+  const c = P.content(u), rd = P.ready(u), ok = rd.filter(x => x.ok).length, open = c.doubts.filter(d => !d.done).length, dep = !P.isUp(u) ? P.deployOf(u) : null;
+  const story = [c.como && 'Como ' + c.como, c.quero && 'quero ' + c.quero, c.para && 'para ' + c.para].filter(Boolean).join(', ');
+  const chips = [K.chip('Checklist ' + ok + '/' + rd.length, ok === rd.length ? 'ok' : '', 'check'), K.chip(plural(c.rules.length, 'regra', 'regras'), '', 'list'), K.chip(plural(c.criteria.length, 'critério', 'critérios'), '', 'check'), K.chip(open ? plural(open, 'dúvida aberta', 'dúvidas abertas') : 'Sem dúvidas abertas', open ? 'warn' : '', 'hourglass')];
+  if (u.refineAt) chips.push(K.chip('Refinar ' + K.day(u.refineAt), '', 'calendar'));
+  if (dep && dep.date) chips.push(K.chip((dep.real ? 'Implantada ' : 'Implantar ') + K.day(dep.date), '', 'calendar'));
+  return h('div', 'pr-det', [h('div', story ? '' : 'pr-dh', story || 'Sem a história (como, quero, para) preenchida.'), h('div', 'pr-dch', chips)], { 'data-det': u.id });
+}
 function group(f, all, ctx) {
   const key = f ? f.id : '_', col = collapsed.has(key);
   const up = all.filter(P.isUp).length, dn = all.length - up;
@@ -22238,7 +22271,7 @@ function group(f, all, ctx) {
     f ? h('button', 'btn icon ghost pr-more', ico('more'), { type: 'button', 'aria-label': 'Ações da feature ' + name, 'data-fk': 'fm-' + f.id, onclick: e => featMenu(f, e.currentTarget) }) : null
   ]);
   const kids = [head];
-  if (!col) kids.push(h('div', 'pr-gb', (shown.length ? shown.map(u => usRow(u, ctx)) : (f && inl === f.id ? [] : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda.')])).concat(f && inl === f.id ? [inlineRow(f)] : [])));
+  if (!col) kids.push(h('div', 'pr-gb', (shown.length ? shown.flatMap(u => (expanded.has(u.id) ? [usRow(u, ctx), usDetail(u)] : [usRow(u, ctx)])) : (f && inl === f.id ? [] : [h('div', 'pr-gempty', all.length ? 'Nenhuma US nesta fase.' : 'Nenhuma US ainda.')])).concat(f && inl === f.id ? [inlineRow(f)] : [])));
   if (f) { head.setAttribute('data-ctx-kind', 'pfeat'); head.setAttribute('data-ctx-id', f.id); }
   return h('section', 'pr-grp', kids, { 'data-grp': f ? f.id : '' });
 }
@@ -22296,6 +22329,23 @@ function emptyBlock() {
   ]);
 }
 
+/** v25.3: recolher/expandir tudo no Backlog (features e detalhes das US) */
+function blScope(lid) {
+  const sc = P.scope(), inS = u => P.inScope(u, sc), fs = P.features(lid).filter(f => P.inScope(f, sc)), orph = P.orphans(lid).filter(inS);
+  const keys = fs.map(f => f.id).concat(orph.length ? ['_'] : []), us = fs.flatMap(f => P.storiesOf(f.id, lid).filter(inS)).concat(orph);
+  return { keys, ids: us.map(u => u.id) };
+}
+function blLabels(lid) {
+  if (!BL) return; const { keys, ids } = blScope(lid), allC = keys.length && keys.every(k => collapsed.has(k)), allE = ids.length && ids.every(i => expanded.has(i));
+  BL.btColl.lastChild.textContent = allC ? 'Expandir features' : 'Recolher features'; BL.btExp.lastChild.textContent = allE ? 'Ocultar detalhes' : 'Mostrar detalhes';
+  const hide = mode === 'down'; BL.btColl.hidden = hide; BL.btExp.hidden = hide;
+}
+function blToggle(what) {
+  const { keys, ids } = blScope(P.listId());
+  if (what === 'coll') { const all = keys.length && keys.every(k => collapsed.has(k)); keys.forEach(k => { if (all) collapsed.delete(k); else collapsed.add(k); }); saveColl(); }
+  else { const all = ids.length && ids.every(i => expanded.has(i)); ids.forEach(i => { if (all) expanded.delete(i); else expanded.add(i); }); saveExp(); }
+  ui.render();
+}
 const backlog = {
   label: 'Backlog',
   order: 1,
@@ -22308,12 +22358,13 @@ const backlog = {
     featSel.addEventListener('change', () => syncPlace(true));
     const seg = mkSeg([{ id: 'up', label: 'Upstream' }, { id: 'down', label: 'Downstream' }, { id: 'both', label: 'Ambas' }], 'Mostrar', id => { mode = id; lsSet(LSK.mode, id); ui.render(); });
     const hint = h('div', 'pr-hint', null, { 'aria-live': 'polite' });
-    const bar = h('div', 'pr-bar', [seg.el, hint]);
+    const btColl = K.btn('Recolher features', { icon: 'chevron-down', fk: 'bl-coll', onClick: () => blToggle('coll') }), btExp = K.btn('Mostrar detalhes', { icon: 'list', fk: 'bl-exp', onClick: () => blToggle('exp') });
+    const bar = h('div', 'pr-bar', [seg.el, hint, h('div', 'pr-bt', [btColl, btExp])]);
     const list = h('div', 'pr-glist'), board = h('div', 'pr-board');
     board.hidden = true;
     const main = h('div', 'pr-main', [qa, bar, list, board]);
     el.append(h('div', 'pr-bl', [h('div', 'pr-split', [main])]));
-    BL = { qaIn, featSel, placeBox, place: null, placeSig: null, placeTouched: false, featSig: null, seg, hint, list, board };
+    BL = { btColl, btExp, qaIn, featSel, placeBox, place: null, placeSig: null, placeTouched: false, featSig: null, seg, hint, list, board };
   },
   render() {
     if (!BL) return;
@@ -22322,6 +22373,7 @@ const backlog = {
     BL.hint.textContent = mode === 'down' ? 'Quando a US fica Pronta, ela passa para este quadro. Arraste o cartão quando a US mudar de etapa.' : 'Arraste a alça para reordenar ou levar a US para outra feature.';
     if (dragSt) return;
     syncFeat();
+    blLabels(lid);
     const empty = !P.features(lid).length && !P.stories(lid).length;
     const showBoard = mode === 'down' && !empty;
     if (showBoard) K.redraw(BL.board, () => boardNodes(lid), true); else K.redraw(BL.list, () => (empty ? [emptyBlock()] : listNodes(lid)), true);
@@ -22496,6 +22548,12 @@ function usBlock(f, all) {
   return h('div', 'fp-main', [h('div', 'fp-bar', [h('h2', '', 'US da feature'), seg]), quick, grp]);
 }
 
+let fpAtt = null;
+function attCard(f) {
+  if (!fpAtt) fpAtt = App.attachSectionFor({ inputId: 'fp-att', update: (id, x) => S.patch(id, x) });
+  fpAtt.sync(S.get(f.id) || f);
+  return h('div', 'fp-card k-card', [fpAtt.el], { 'data-fp': 'attachments' });
+}
 function build(f) {
   const us = P.storiesOf(f.id), hl = P.health(f), sh = SH();
   const back = h('button', 'fp-back', [ico('chevron-left'), 'Backlog'], { type: 'button', 'aria-label': 'Voltar para o Backlog' });
@@ -22517,7 +22575,7 @@ function build(f) {
     h('div', 'fp-top', [back]), head, sub, us.length ? stages : null, alert,
     h('div', 'fp-cols', [
       usBlock(f, us),
-      h('aside', 'fp-side', [textBlock(f, 'problem', 'Problema', 'Qual problema esta feature resolve? Clique para escrever.'), textBlock(f, 'outcome', 'Resultado esperado', 'O que muda quando ficar pronta? Clique para escrever.'), textBlock(f, 'scopeOut', 'Fora do escopo', 'O que ficou de fora de propósito? Clique para escrever.'), datesBlock(f, us), tasksBlock(f)], { 'aria-label': 'Detalhes da feature' })
+      h('aside', 'fp-side', [attCard(f), textBlock(f, 'problem', 'Problema', 'Qual problema esta feature resolve? Clique para escrever.'), textBlock(f, 'outcome', 'Resultado esperado', 'O que muda quando ficar pronta? Clique para escrever.'), textBlock(f, 'scopeOut', 'Fora do escopo', 'O que ficou de fora de propósito? Clique para escrever.'), datesBlock(f, us), tasksBlock(f)], { 'aria-label': 'Detalhes da feature' })
     ])
   ]);
 }
@@ -23050,6 +23108,12 @@ function histCard(t) {
   };
   return h('div', 'us-hist', [part('Como', 'como', 'quem usa'), part('quero', 'quero', 'o que faz'), part('para', 'para', 'qual resultado')]);
 }
+/** v25.3: anexos da US (o mesmo bloco das tarefas; um só objeto, para não perder um envio em andamento) */
+function attBlock(t) {
+  if (!usAtt) usAtt = App.attachSectionFor({ inputId: 'us-att', update: (id, f) => T.update(id, f) });
+  usAtt.sync(S.get(t.id) || t);
+  return usAtt.el;
+}
 function sec(title, extra, body) { return h('section', 'us-sec', [h('div', 'us-sec-h', [h('h3', '', title), extra]), body]); }
 /** v22: a descrição da US é o mesmo texto Markdown das tarefas (campo notes) */
 function descEditor(t) {
@@ -23058,6 +23122,7 @@ function descEditor(t) {
   md.set((S.get(t.id) || t).notes || '', true);
   return md.el;
 }
+let usAtt = null;
 function contentTab(t) {
   if (!P.content(t).migrated) t = P.migrateLegacy(t.id) || t;
   const tasks = P.childrenOf(t.id);
@@ -23082,6 +23147,7 @@ function contentTab(t) {
   addN.addEventListener('click', () => { const n = P.addNote(t.id, 'Anotação'); if (n) ui.openNote(n.id); });
   return h('div', 'us-main', [
     sec('Descrição', null, descEditor(t)),
+    sec('Anexos', null, attBlock(t)),
     sec('Dúvidas do discovery e do refinamento', null, doubtEditor(t)),
     sec('Tarefas e notas', h('span', 'us-dd', [addT, addN]), kids)
   ]);
