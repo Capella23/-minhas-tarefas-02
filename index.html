@@ -23404,16 +23404,19 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-fpanel[hidden]{display:none}
 .pt-grp select{width:auto;min-width:120px;max-width:180px;flex:none}
 .pt-hol{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 34%,transparent) 0 4px,color-mix(in srgb,var(--k-warn) 7%,transparent) 4px 8px);pointer-events:none;z-index:2}
-.pt-hl{position:absolute;height:16px;padding:0 6px;border-radius:4px;border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);color:var(--k-warn);font-size:10.5px;font-weight:700;line-height:14px;white-space:nowrap;pointer-events:none;z-index:4;box-sizing:border-box}
+.pt-hl{position:absolute;height:14px;padding:0 5px;border-radius:4px;border:1px solid color-mix(in srgb,var(--k-warn) 65%,transparent);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--k-warn) 38%,var(--panel)) 0 4px,color-mix(in srgb,var(--k-warn) 12%,var(--panel)) 4px 8px);color:var(--k-warn);font-size:10px;font-weight:700;line-height:12px;white-space:nowrap;pointer-events:none;z-index:4;box-sizing:border-box}
 .pt-mk{position:absolute;top:0;bottom:0;width:0;border-left:1px solid color-mix(in srgb,var(--c) 55%,transparent);z-index:2;cursor:pointer;background:none;padding:0;border-top:0;border-bottom:0;border-right:0}
 .pt-mk:focus-visible,.pt-hbtn:focus-visible,.pt-bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .pt-per{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--c) 14%,transparent);border-left:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-right:1px solid color-mix(in srgb,var(--c) 60%,transparent);z-index:1;cursor:pointer;padding:0;border-top:0;border-bottom:0}
-.pt-lab{position:absolute;top:0;height:16px;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--panel));box-shadow:inset 2px 0 0 var(--c);color:var(--mute);font-size:10.5px;font-weight:600;line-height:16px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;z-index:4;cursor:pointer;border:0;box-sizing:border-box}
+.pt-lab{position:absolute;top:0;height:14px;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--c) 18%,var(--panel));box-shadow:inset 2px 0 0 var(--c);color:var(--mute);font-size:10px;font-weight:600;line-height:14px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;z-index:4;cursor:pointer;border:0;box-sizing:border-box}
 .pt-hlab{position:absolute;font-size:10px;font-weight:500;opacity:.8;line-height:12px;color:var(--mute);white-space:nowrap;pointer-events:none;z-index:4}
 .pt-hlab.ok{color:var(--k-ok)}
 .pt-hlab.late{color:var(--k-bad)}
 .pt-mrow{position:relative;height:var(--mh,84px);border-bottom:1px solid var(--line);background:var(--hover)}
-.pt-mrow .pt-nm{font-size:12px;font-weight:600;color:var(--mute)}
+.pt-mrow .pt-nm{font-size:11px;font-weight:600;color:var(--mute);min-height:0;height:18px;line-height:18px}
+.pt-mrow .btn.icon{width:20px;height:18px;min-height:18px;flex:none}
+.pt-mrow .btn.icon .ic{width:13px;height:13px}
+.pt-mrow .pt-name{gap:2px}
 .pt-grow{position:relative;height:36px;background:var(--hover);border-bottom:1px solid var(--line)}
 .pt-grow.fe{height:auto;min-height:58px;background:transparent}
 .pt-row{position:relative;display:block;height:30px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
@@ -23652,7 +23655,7 @@ function rows() {
   if (S_.show === 'feat') { fFeats().forEach(f => { out.push({ kind: 'feat', f, us: fOf(f.id) }); if (to.feat) tks(f, 1); }); return out; }
   fFeats().forEach(f => {
     out.push({ kind: 'feat', f, us: fOf(f.id) });
-    if (!COLL.has(f.id)) { if (to.feat) tks(f, 1); fOf(f.id).forEach(u => { out.push({ kind: 'us', u, f }); if (to.us) tks(u, 2); }); }
+    if (!isColl(f.id)) { if (to.feat) tks(f, 1); fOf(f.id).forEach(u => { out.push({ kind: 'us', u, f }); if (to.us) tks(u, 2); }); }
   });
   const orphans = fUs().filter(u => !P.featureOf(u));
   if (orphans.length) { out.push({ kind: 'group', label: 'Sem feature' }); orphans.forEach(u => { out.push({ kind: 'us', u }); if (to.us) tks(u, 2); }); }
@@ -23660,7 +23663,7 @@ function rows() {
 }
 
 /* ----------------------------------------------------------- desenho do gráfico */
-const MROW = 72; // altura da linha "Marcos e feriados": 3 níveis de etiqueta + nome de feriado
+const MROW_MIN = 22, LAB_H = 14, LAB_STEP = 15; // v25.5: a faixa "Marcos e feriados" é mínima e só cresce com o que há nela
 /** trecho de uma faixa: parte já feita (cheia) e futuro (contorno) */
 function band(ax, r, today, cls, color, top) {
   const out = [];
@@ -23840,7 +23843,7 @@ function overlay(ax, today, H) {
     holLab.push({ x: xOf(ax, x.date) + 1, name: x.name });
   });
   let lastHolRight = -1e9;
-  holLab.forEach(x => { const w = x.name.length * 6 + 16; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hl', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; lab.style.top = (MROW - 20) + 'px'; ov.append(lab); lastHolRight = x.x + w; });
+  holLab.forEach(x => { const w = x.name.length * 6 + 16; if (x.x < lastHolRight + 4) return; const lab = h('span', 'pt-hl', x.name, { 'aria-hidden': 'true' }); lab.style.left = x.x + 'px'; ov.append(lab); lastHolRight = x.x + w; });
   P.marks().forEach(m => {
     if (m.type === 'periodo') {
       const per = h('button', 'pt-per', null, { type: 'button', 'data-mk': m.id, title: m.title + ': ' + fmtD(m.s) + ' a ' + fmtD(m.e), 'aria-label': m.title + ' ' + fmtD(m.s) + ' a ' + fmtD(m.e) });
@@ -23856,14 +23859,21 @@ function overlay(ax, today, H) {
 }
 /** rótulos dos marcos em até 3 níveis, sem sobreposição (mede a largura do texto) */
 function placeLabels(ov, ax) {
-  const lv = [-1e9, -1e9, -1e9], items = P.marks().filter(m => m.type !== 'feriado');
+  const last = addD(ax.origin, ax.days - 1); // v25.5: só os marcos do período desenhado ocupam níveis
+  const lv = [-1e9, -1e9, -1e9], items = P.marks().filter(m => m.type !== 'feriado' && m.s >= ax.origin && m.s <= last);
+  let used = 0;
   items.sort((a, b) => a.s < b.s ? -1 : 1).forEach(m => {
     const x = xOf(ax, m.s) + ax.dw / 2, lab = h('button', 'pt-lab', m.title, { type: 'button', 'data-mk': m.id, title: m.title + ' · ' + fmtDL(m.s) });
     lab.style.setProperty('--c', cssC(m.color) || 'var(--accent)');
     ov.append(lab); const w = lab.offsetWidth || (m.title.length * 7 + 14);
     let L = lv.findIndex(e => e < x - 2); if (L < 0) L = 0;
-    lab.style.left = x + 'px'; lab.style.top = (3 + L * 19) + 'px'; lv[L] = x + w;
+    lab.style.left = x + 'px'; lab.style.top = (2 + L * LAB_STEP) + 'px'; lv[L] = x + w; if (L + 1 > used) used = L + 1;
   });
+  // v25.5: os feriados ficam logo abaixo das etiquetas e a linha só tem a altura do que há nela
+  const hol = ov.querySelectorAll('.pt-hl'), hTop = 2 + used * LAB_STEP;
+  hol.forEach(l => { l.style.top = hTop + 'px'; });
+  const mr = ov.parentElement && ov.parentElement.querySelector('.pt-mrow');
+  if (mr) mr.style.height = Math.max(MROW_MIN, hTop + (hol.length ? LAB_H + 3 : 2)) + 'px';
 }
 
 /* ----------------------------------------------------------- montagem da tela */
@@ -23872,8 +23882,8 @@ const todayS = () => U.todayStr();
 function bodyRows(ax, today) {
   const body = h('div', 'pt-body');
   body.style.minWidth = (LW() + ax.days * ax.dw) + 'px';
-  const mr = h('div', 'pt-mrow', null, {}); mr.style.height = MROW + 'px';
-  const nm = h('div', 'pt-name'); nm.style.height = '100%'; nm.style.alignItems = 'flex-start'; nm.style.paddingTop = '6px';
+  const mr = h('div', 'pt-mrow', null, {}); mr.style.height = MROW_MIN + 'px'; // placeLabels ajusta conforme marcos e feriados
+  const nm = h('div', 'pt-name'); nm.style.height = '100%'; nm.style.alignItems = 'center';
   nm.append(h('span', 'pt-nm', 'Marcos e feriados', { style: null }), h('button', 'btn icon ghost', ico('plus'), { type: 'button', 'aria-label': 'Adicionar marco, evento ou período', 'data-add': '1', title: 'Adicionar' }));
   mr.append(nm); body.append(mr);
   const rs = rows();
@@ -23882,7 +23892,7 @@ function bodyRows(ax, today) {
     if (r.kind === 'group') { const g = h('div', 'pt-grow'); g.append(h('div', 'pt-name', [h('span', 'pt-nm', r.label, { style: 'cursor:default', title: r.label })])); body.append(g); return; }
     if (r.kind === 'task') { body.append(taskRow(r, ax, today)); return; }
     if (r.kind === 'feat') {
-      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', 'pt-fn', [h('button', 'pt-grip', ico('drag'), { type: 'button', draggable: 'true', 'data-grip': r.f.id, 'data-gk': 'feat', 'aria-label': 'Arrastar para reordenar a feature', title: 'Arraste para reordenar' }), ...(S_.show === 'all' && r.us.length ? [h('button', 'pt-chev', ico(COLL.has(r.f.id) ? 'chevron-right' : 'chevron-down'), { type: 'button', 'data-coll': r.f.id, 'aria-expanded': String(!COLL.has(r.f.id)), 'aria-label': (COLL.has(r.f.id) ? 'Mostrar' : 'Recolher') + ' as US de ' + r.f.title, title: COLL.has(r.f.id) ? 'Mostrar as US' : 'Recolher as US' })] : []), K.featMark(r.f), h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
+      const row = h('div', 'pt-row fe'), name = h('div', 'pt-name', [h('div', 'pt-fn', [h('button', 'pt-grip', ico('drag'), { type: 'button', draggable: 'true', 'data-grip': r.f.id, 'data-gk': 'feat', 'aria-label': 'Arrastar para reordenar a feature', title: 'Arraste para reordenar' }), ...(S_.show === 'all' && r.us.length ? [h('button', 'pt-chev', ico(isColl(r.f.id) ? 'chevron-right' : 'chevron-down'), { type: 'button', 'data-coll': r.f.id, 'aria-expanded': String(!isColl(r.f.id)), 'aria-label': (isColl(r.f.id) ? 'Mostrar' : 'Recolher') + ' as US de ' + r.f.title, title: isColl(r.f.id) ? 'Mostrar as US' : 'Recolher as US' })] : []), K.featMark(r.f), h('button', 'pt-nm', r.f.title, { type: 'button', 'data-feat': r.f.id, title: r.f.title })]),
         h('span', 'pt-sub', featSub(r))]);
       name.style.flexDirection = 'column'; name.style.alignItems = 'flex-start'; name.style.justifyContent = 'center';
       const lane = featLane(r.f, ax, today); lane.dataset.feat = r.f.id;
@@ -23912,7 +23922,7 @@ function wireOrder(body) {
   const rowOf = e => e.target.closest && e.target.closest('.pt-row');
   const idOf = r => r && (r.dataset.feat || (r.dataset.ctxKind === 'pus' ? r.dataset.ctxId : ''));
   const kindOf = r => r ? (r.dataset.ctxKind === 'pus' ? 'us' : r.dataset.feat ? 'feat' : '') : '';
-  body.addEventListener('click', e => { const b = e.target.closest('[data-coll]'); if (!b) return; e.stopPropagation(); const id = b.dataset.coll; if (COLL.has(id)) COLL.delete(id); else COLL.add(id); saveColl(); ui.render(); });
+  body.addEventListener('click', e => { const b = e.target.closest('[data-coll]'); if (!b) return; e.stopPropagation(); const id = b.dataset.coll; if (EXP.has(id)) EXP.delete(id); else EXP.add(id); saveExp(); ui.render(); });
   body.addEventListener('dragstart', e => { const g = e.target.closest && e.target.closest('[data-grip]'); if (!g) return; drag = { id: g.dataset.grip, kind: g.dataset.gk }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag.id); } catch (x) { /* ignore */ } const r = g.closest('.pt-row'); if (r) { r.classList.add('dr-x'); drag.ff = r.dataset.ff || ''; } const d0 = drag; setTimeout(() => { if (drag === d0) focus(true); }, 0); });
   body.addEventListener('dragover', e => {
     if (!drag) return; const r = rowOf(e); const k = kindOf(r); clear(); if (!r || k !== drag.kind || idOf(r) === drag.id) return;
@@ -23977,8 +23987,10 @@ function tools(redraw) {
   const chips = act.map(([label, reset]) => { const c = K.btn(label, { icon: 'x', fk: 'chip', attrs: { 'aria-label': 'Remover filtro ' + label, title: 'Remover filtro' }, onClick: reset }); c.classList.add('pt-chip'); return c; });
   const lstBtn = K.btn('Lista', { icon: 'list', fk: 'ver-lista', attrs: { title: 'Lista de marcos, feriados, eventos e períodos' }, onClick: () => { setList(true); ui.render(); } });
   const cfgBtn = K.btn('Configurar PI', { icon: 'sliders', fk: 'cfgpi', onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'pis' })) });
-  const withUs = S_.show === 'all' ? fFeats().filter(f => fOf(f.id).length) : [], allColl = withUs.length && withUs.every(f => COLL.has(f.id));
-  const collBtn = withUs.length ? K.btn(allColl ? 'Expandir US' : 'Recolher US', { icon: allColl ? 'chevron-down' : 'chevron-right', fk: 'coll-all', attrs: { title: allColl ? 'Mostrar as US de todas as features' : 'Esconder as US de todas as features' }, onClick: () => { withUs.forEach(f => { if (allColl) COLL.delete(f.id); else COLL.add(f.id); }); saveColl(); redraw(); } }) : null;
+  const withUs = S_.show === 'all' ? fFeats().filter(f => fOf(f.id).length) : [];
+  const anyTask = fFeats().some(f => P.tasksOf(f).length) || fUs().some(u => P.tasksOf(u).length);
+  const allColl = withUs.length ? withUs.every(f => isColl(f.id)) : (!to.feat && !to.us); // o rótulo segue o que está na tela
+  const collBtn = (withUs.length || anyTask) ? K.btn(allColl ? 'Expandir tudo' : 'Recolher tudo', { icon: allColl ? 'chevron-down' : 'chevron-right', fk: 'coll-all', attrs: { title: allColl ? 'Mostrar as US e as tarefas de todas as features' : 'Esconder as US e as tarefas de todas as features' }, onClick: () => { if (allColl) { withUs.forEach(f => EXP.add(f.id)); P.setTaskOpts({ us: true, feat: true }); } else { withUs.forEach(f => EXP.delete(f.id)); P.setTaskOpts({ us: false, feat: false }); } saveExp(); redraw(); } }) : null;
   const fil = h('div', 'pt-grp pt-fil', [fbtn, ...chips, h('span', 'pt-sp'), ...(collBtn ? [collBtn] : []), lstBtn, cfgBtn]);
   return h('div', 'pt-top', [bar, fil, panel]);
 }
@@ -23990,8 +24002,10 @@ function legend() {
   return l;
 }
 let filOpen = false;
-const COLK = 'mt-tl-coll', COLL = new Set((() => { try { return JSON.parse(window.localStorage.getItem(COLK) || '[]'); } catch (e) { return []; } })());
-const saveColl = () => { try { window.localStorage.setItem(COLK, JSON.stringify([...COLL])); } catch (e) { /* ignore */ } };
+// v25.5: guarda quem está ABERTO, então por padrão a tela vem toda compactada
+const EXPK = 'mt-tl-exp', EXP = new Set((() => { try { return JSON.parse(window.localStorage.getItem(EXPK) || '[]'); } catch (e) { return []; } })());
+const saveExp = () => { try { window.localStorage.setItem(EXPK, JSON.stringify([...EXP])); } catch (e) { /* ignore */ } };
+const isColl = id => !EXP.has(id);
 let scrollToToday = true, lastPeriod = '';
 /** v22: leva o quadro para a sprint anterior ou a próxima */
 function goSprint(dir) {
