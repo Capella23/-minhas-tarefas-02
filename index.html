@@ -23424,7 +23424,7 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-grow .pt-nm{min-height:0}
 .pt-legend>span{flex:none}
 .pt-name{position:-webkit-sticky;position:sticky;left:0;z-index:6;background:var(--panel);width:256px;box-sizing:border-box;padding:0 10px 0 14px;display:flex;align-items:center;gap:8px;min-width:0}
-.pt-grow .pt-name{background:var(--hover);height:100%;font-weight:700;font-size:13px;color:var(--ink)}
+.pt-grow .pt-name{background:var(--hover);height:calc(100% + 1px);border-bottom:1px solid var(--line);font-weight:700;font-size:13px;color:var(--ink)}
 .pt-row.fe .pt-name{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;overflow:hidden}
 .pt-row.fe .pt-name>div{width:100%;min-width:0}
 .pt-fn{display:flex;align-items:center;gap:6px}
@@ -23435,7 +23435,7 @@ button.pt-ltitle{cursor:pointer}button.pt-ltitle:hover{text-decoration:underline
 .pt-nm{flex:1;min-width:0;min-height:36px;padding:0;border:0;background:none;color:var(--ink);text-align:left;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-nm:hover{color:var(--k-acc)}
 .pt-sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.pt-row>.pt-name{height:100%} /* v22: mesma montagem de "Marcos e feriados": o nome fica preso à esquerda em qualquer navegador */
+.pt-row>.pt-name{height:calc(100% + 1px);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,var(--panel))} /* v22: mesma montagem de "Marcos e feriados": o nome fica preso à esquerda em qualquer navegador */
 .pt-lane{position:absolute;top:0;left:var(--lw,256px);height:100%}
 .pt-row.fe .pt-lane{height:58px}
 .pt-bar{position:absolute;top:3px;height:24px;border-radius:6px;background:color-mix(in srgb,var(--c,var(--accent)) 22%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 60%,transparent);color:var(--ink);font-size:12px;font-weight:600;padding:0 6px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;border:0;box-sizing:border-box;cursor:pointer;z-index:3;touch-action:pan-y}
