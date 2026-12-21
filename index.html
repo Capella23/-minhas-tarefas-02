@@ -23377,7 +23377,7 @@ function questionsCard(t) {
   return h('section', 'us-q', [h('label', '', 'Perguntas do refinamento'), ta]);
 }
 function sideContent(t) {
-  return h('aside', 'us-side', [P.isUp(t) ? readyCard(t) : null, infoCard(t, { refine: P.isUp(t) }), valueCard(t), questionsCard(t)]);
+  return h('aside', 'us-side', [infoCard(t, { refine: P.isUp(t) }), valueCard(t), questionsCard(t)]);
 }
 /* ---- linha do tempo ---- */
 const SHORT = { desenvolvimento: 'Desenvolvimento', homologacao: 'Homolog.' };
