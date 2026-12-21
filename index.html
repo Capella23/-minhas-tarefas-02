@@ -468,6 +468,7 @@ body.mt-full .app:not(.has-detail) .np-main{max-width:880px;margin:0 auto}
       <button id="btn-menu" class="btn icon ghost" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="side"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
       <button id="btn-prod-back" class="btn icon ghost" type="button" aria-label="Voltar para o início do Produto" title="Início do Produto"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
       <h1 id="view-title"></h1>
+      <button id="btn-search" class="btn icon ghost" type="button" aria-label="Buscar e comandos (Ctrl+K)" title="Buscar e comandos (Ctrl+K)" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
       <button id="btn-bell" class="btn icon ghost" type="button" aria-label="Avisos e alertas" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="bell-badge" hidden></span></button>
       <div id="topbar-actions"></div>
     </header>
@@ -538,6 +539,18 @@ const U = App.util = {
   icon: (name, cls) => '<svg class="ic' + (cls ? ' ' + U.esc(cls) : '') + '" aria-hidden="true"><use href="#i-' + U.esc(name) + '"/></svg>',
   dateStr: d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),
   todayStr: () => U.dateStr(new Date()),
+  /** v25.7: horário sugerido = próxima hora cheia (14:05 → 15:00). Se passar da meia-noite em "hoje", vai para amanhã às 00:00. */
+  /** v25.7: "daqui a 1 hora" arredondado para a hora cheia mais próxima (14:05 → 15:00, 14:40 → 16:00); depois da meia-noite, amanhã às 09:00 */
+  inAnHour(now) {
+    const n = now || new Date(), m = Math.round((n.getHours() * 60 + n.getMinutes() + 60) / 60) * 60;
+    if (m >= 24 * 60) return { due: U.addDays(U.dateStr(n), 1), time: '09:00' };
+    return { due: U.dateStr(n), time: pad(m / 60) + ':00' };
+  },
+  nextHour(date, now) {
+    const n = now || new Date(), today = U.dateStr(n), d = date || today, hr = n.getHours() + 1;
+    if (hr >= 24 && d <= today) return { due: U.addDays(today, 1), time: '00:00' };
+    return { due: d, time: pad(hr % 24) + ':00' };
+  },
   parseDate(str) {
     const [y, m, d] = String(str).split('-').map(Number);
     return new Date(y, m - 1, d);
@@ -1250,6 +1263,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     return App.util.dateStr(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
   };
+  App.util.addMonthsStr = addMonths; // v25.7: usado pela captura ("em 2 meses", "mês que vem")
 
   // V15 E (P-08): repetição personalizada. repeatRule = {every:1..999, unit:'day'|'week'|'month'|'year', days:[0-6] (só 'week'), from:'due'|'done'}.
   // Presets antigos (task.repeat diário, dias úteis, ...) continuam com a regra própria acima; estas funções só servem à regra.
@@ -3423,6 +3437,8 @@ App.sched = (() => {
 })();
 
 /* ================================================================ quick-add parser */
+/** v25.7: campos de repetição de um resultado de App.parseQuickAdd ({} quando não há) */
+App.quickRepeat = p => (p && p.repeat ? (p.repeat === 'custom' ? { repeat: 'custom', repeatRule: p.repeatRule } : { repeat: p.repeat }) : {});
 App.parseQuickAdd = function (text, ctx) {
   ctx = ctx || {};
   const src = String(text || '').normalize('NFC');
@@ -3490,6 +3506,51 @@ App.parseQuickAdd = function (text, ctx) {
   if (waitWho) take(new RegExp(W + 'cobrar(?:\\s+(?:em|na|no))?(?=\\s+(?:hoje|amanha|depois\\s+de\\s+amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\\d{1,2}\\/\\d{1,2}))', 'gu'), () => { chaseWord = true; return true; })
     || take(new RegExp(W + 'cobrar\\s*$', 'gu'), () => true);
 
+  // v25.7: repetição e datas relativas ("todo dia", "dias úteis", "toda segunda e quarta", "todo dia 10", "a cada 2 semanas", "em 3 dias", "semana que vem").
+  // Vem antes das datas, para "toda segunda" não virar só "próxima segunda". repAnchor = 1ª data da série quando nenhuma data foi digitada.
+  let repeat = null, repeatRule = null, repAnchor = null, repLabel = '';
+  const DOWS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'], DOWL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const DOW_RE = '(segunda|terca|quarta|quinta|sexta|sabado|domingo)s?(?:[\\s-]feira)?s?';
+  const nextDow = (days) => { for (let i = 0; i < 7; i++) { const d = U.addDays(today, i); if (days.includes(U.parseDate(d).getDay())) return d; } return today; };
+  const UNIT = { dia: 'day', dias: 'day', semana: 'week', semanas: 'week', mes: 'month', meses: 'month', ano: 'year', anos: 'year' };
+  const UNIT_L = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'], year: ['ano', 'anos'] };
+  take(new RegExp(W + 'todo\\s+dia\\s+(\\d{1,2})(?![\\d/:h])' + WE, 'gu'), m => {
+    const dd = +m[1]; if (dd < 1 || dd > 31) return false;
+    let y = todayDate.getFullYear(), mo = todayDate.getMonth();
+    for (let k = 0; k < 13; k++) { const dt = new Date(y, mo + k, dd); if (dt.getDate() === dd && U.dateStr(dt) >= today) { repAnchor = U.dateStr(dt); break; } }
+    if (!repAnchor) return false;
+    repeat = 'monthly'; repLabel = 'todo dia ' + dd; return true;
+  })
+    || take(new RegExp(W + '(?:todo\\s+dia\\s+util|todos\\s+os\\s+dias\\s+uteis|(?:nos\\s+|em\\s+)?dias\\s+uteis)' + WE, 'gu'), () => { repeat = 'weekdays'; repAnchor = nextDow([1, 2, 3, 4, 5]); repLabel = 'dias úteis'; return true; })
+    || take(new RegExp(W + '(?:todos?\\s+(?:os\\s+)?dias?|diariamente)' + WE, 'gu'), () => { repeat = 'daily'; repAnchor = today; repLabel = 'todo dia'; return true; })
+    || take(new RegExp(W + '(?:todas?|tod[ao]s\\s+as|tod[ao]s\\s+os|as|aos)\\s+' + DOW_RE + '((?:\\s*(?:,|e)\\s*' + DOW_RE + ')*)' + WE, 'gu'), m => {
+      if (/^(?:as|aos)\s/.test(m[0]) && !m[2]) return false; // "às segunda" sozinho é ambíguo; "às segundas e quartas" vale
+      const names = [m[1]].concat((m[2] || '').split(/\s*(?:,|\be\b)\s*/).map(x => x.trim().replace(/s?(?:[\s-]feira)?s?$/, '')).filter(Boolean));
+      const days = Array.from(new Set(names.map(n => DOWS.indexOf(n.replace(/s$/, ''))).filter(i => i >= 0))).sort((a, b) => a - b);
+      if (!days.length) return false;
+      repAnchor = nextDow(days);
+      if (days.length === 1) { repeat = 'weekly'; } else { repeat = 'custom'; repeatRule = { every: 1, unit: 'week', days }; }
+      repLabel = (days.length === 1 && [0, 6].includes(days[0]) ? 'todo ' : 'toda ') + days.map(d => DOWL[d]).join(', ').replace(/, ([^,]+)$/, ' e $1');
+      return true;
+    })
+    || take(new RegExp(W + '(?:toda\\s+semana|semanalmente)' + WE, 'gu'), () => { repeat = 'weekly'; repLabel = 'toda semana'; return true; })
+    || take(new RegExp(W + 'quinzenalmente' + WE, 'gu'), () => { repeat = 'custom'; repeatRule = { every: 2, unit: 'week' }; repLabel = 'a cada 2 semanas'; return true; })
+    || take(new RegExp(W + '(?:todo\\s+mes|mensalmente)' + WE, 'gu'), () => { repeat = 'monthly'; repLabel = 'todo mês'; return true; })
+    || take(new RegExp(W + '(?:todo\\s+ano|anualmente)' + WE, 'gu'), () => { repeat = 'yearly'; repLabel = 'todo ano'; return true; })
+    || take(new RegExp(W + 'a\\s+cada\\s+(\\d{1,3})\\s+(dias?|semanas?|mes(?:es)?|anos?)' + WE, 'gu'), m => {
+      const n = +m[1], unit = UNIT[m[2]]; if (!n || !unit) return false;
+      if (n === 1) { repeat = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' }[unit]; repLabel = 'todo ' + UNIT_L[unit][0]; if (unit === 'week') repLabel = 'toda semana'; return true; }
+      repeat = 'custom'; repeatRule = { every: n, unit }; repLabel = 'a cada ' + n + ' ' + UNIT_L[unit][1]; return true;
+    });
+  // datas relativas: "em 3 dias", "daqui a 2 semanas", "semana que vem", "mês que vem"
+  let relDue = null;
+  take(new RegExp(W + '(?:em|daqui\\s+a|daqui)\\s+(\\d{1,3})\\s+(dias?|semanas?|mes(?:es)?)' + WE, 'gu'), m => {
+    const n = +m[1], unit = UNIT[m[2]]; if (!n) return false;
+    relDue = unit === 'day' ? U.addDays(today, n) : unit === 'week' ? U.addDays(today, 7 * n) : App.util.addMonthsStr(today, n); return true;
+  })
+    || take(new RegExp(W + '(?:semana\\s+que\\s+vem|proxima\\s+semana)' + WE, 'gu'), () => { relDue = U.addDays(today, ((8 - todayDate.getDay()) % 7) || 7); return true; })
+    || take(new RegExp(W + '(?:mes\\s+que\\s+vem|proximo\\s+mes)' + WE, 'gu'), () => { relDue = App.util.addMonthsStr(today, 1); return true; });
+
   // date: first match wins; order matters ("depois de amanhã" before "amanhã")
   const setRel = n => { due = U.addDays(today, n); return true; };
   take(new RegExp(W + 'depois\\s+de\\s+amanha' + WE, 'gu'), () => setRel(2))
@@ -3509,11 +3570,16 @@ App.parseQuickAdd = function (text, ctx) {
       return true;
     });
 
+  if (!due && relDue) due = relDue;
   let chase = null;
   if (chaseWord && due) { chase = due; due = null; }
   const title = Array.from(src).filter((_, i) => !removed[i]).join('').replace(/\s+/g, ' ').trim();
-  if (!due) due = ctx.due || (time ? today : null);
+  if (!due) due = (repeat ? repAnchor : null) || ctx.due || ((time || repeat) ? today : null); // v25.7: uma repetição sempre tem data
   const out = { title, due, time, priority, tags, listId: listId || ctx.listId || 'inbox' };
+  if (repeat) { // v25.7: só quando digitado
+    out.repeat = repeat; out.repeatLabel = repLabel;
+    if (repeat === 'custom') out.repeatRule = App.repeatRule.normalize(repeatRule, due);
+  }
   if (waitWho) { out.waitWho = waitWho; out.chase = chase; } // v21: only when typed
   if (duration != null) out.duration = duration; // v11a: only when an estimate was typed (the shape is unchanged otherwise)
   return out;
@@ -4905,6 +4971,16 @@ const K = App.kit = {
 };
 /** encaixes usados pelos outros arquivos: App.detailExtras = [(task) => nó|null] (painel da tarefa, depois da descrição); App.paletteActions = [{label, icon, run}] */
 App.detailExtras = App.detailExtras || []; App.paletteActions = App.paletteActions || [];
+/* v25.7: um campo de hora vazio sugere a próxima hora cheia ao ser tocado (o seletor do celular abre em 15:00, não em 14:37) */
+if (typeof document !== 'undefined') {
+  const suggest = e => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'time' || el.value || el.dataset.noSuggest != null || el.disabled || el.readOnly) return;
+    el.value = App.util.nextHour().time;
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  document.addEventListener('pointerdown', suggest, true); document.addEventListener('focusin', suggest, true);
+}
 }</script>
 <style>
 /* reminders: bell badge, banners, panel (popover on desktop, bottom sheet < 760px) */
@@ -8321,8 +8397,9 @@ App.mdEdit.saveIndicator = getId => {
 .pal-sub{max-width:45%;color:var(--mute);font-size:13px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pal-keys{flex:none;padding:1px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mute);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .pal-empty{padding:18px 16px;font-size:14px;color:var(--mute)}
+#btn-search{color:var(--mute);flex:none}#btn-search:hover{color:var(--ink)}
 .pal-foot{padding:8px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
-@media (max-width:759px){.pal-host{padding:8px}.pal-card{max-height:calc(100vh - 16px)}}
+@media (max-width:759px){.pal-host{padding:8px}.pal-card{max-height:calc(100vh - 16px)}.pal-foot{display:none}}
 </style>
 <script>'use strict';{
 const isTypingEl = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -8537,6 +8614,10 @@ function openPal() {
   render();
   input.focus();
 }
+
+// v25.7: lupa na barra de cima (PC e celular) abre a paleta, já com o cursor na busca
+App.palette = { open: openPal };
+{ const sb = document.getElementById('btn-search'); if (sb) sb.addEventListener('click', () => openPal()); }
 
 // Ctrl/Cmd+K abre (ou fecha) a paleta; fora do editor de descrição
 document.addEventListener('keydown', e => {
@@ -10360,6 +10441,7 @@ function qaChips(host, text, sub) {
   host.textContent = '';
   if (sub && chainTarget()) { chip('accent sub', [ico('subtask'), 'subtarefa de ' + (chainTarget().title || 'Sem título')]); return; }
   if (p.due) chip('accent', [ico('calendar'), U.dueLabel(p.due, p.time)]);
+  if (p.repeat) chip('accent rep', [ico('repeat'), p.repeatLabel || 'repete']); // v25.7
   if (p.waitWho) chip('accent', [ico('hourglass'), 'aguardando ' + p.waitWho + (p.chase ? ', cobrar ' + U.dueLabel(p.chase).toLowerCase() : '')]);
   if (p.duration) chip('', [ico('timer'), U.fmtMinutes(p.duration)]); // v11a: =1h / =30m estimate
   if (p.priority) { const pr = prioOf(p.priority); chip('', [ico('flag'), pr.label], pr.color); }
@@ -10375,6 +10457,7 @@ function qaTaskFrom(p, parent) {
   if (r.tag && !tags.includes(r.tag)) tags.push(r.tag);
   const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags, listId: fixed || p.listId, duration: p.duration };
   Object.assign(f, App.waiting ? App.waiting.fromQuick(p) : null); // v21: @pessoa cobrar sexta
+  Object.assign(f, App.quickRepeat(p)); // v25.7: "todo dia", "toda segunda"...
   if (parent) { f.listId = parent.listId; f.parentId = parent.id; }
   return T.create(f);
 }
@@ -10430,7 +10513,7 @@ function quickAdd() {
     const chainParent = qaAsSub && lastQaId && S.get(lastQaId) && !S.get(lastQaId).deleted ? S.get(lastQaId) : null;
     if (chainParent) { // v9: Tab in the quick-add = a REAL child task (not a checklist item)
       const tags = p.tags.slice();
-      const c = T.addChild(chainParent.id, p.title, { due: p.due, time: p.time, priority: p.priority, tags, duration: p.duration });
+      const c = T.addChild(chainParent.id, p.title, Object.assign({ due: p.due, time: p.time, priority: p.priority, tags, duration: p.duration }, App.quickRepeat(p)));
       if (!c) { nestToast(); return; }
     } else {
       qaAsSub = false;
@@ -10536,7 +10619,7 @@ function createFromText(text, listId, secId) {
   const title = p.title || text.trim();
   if (!title) return null;
   const f = { title, due: p.due, time: p.time, priority: p.priority, tags: p.tags, listId: listId || 'inbox', sectionId: secId || null, duration: p.duration };
-  Object.assign(f, App.waiting ? App.waiting.fromQuick(p) : null);
+  Object.assign(f, App.waiting ? App.waiting.fromQuick(p) : null, App.quickRepeat(p));
   return T.create(f);
 }
 
@@ -12536,7 +12619,7 @@ function buildDetail(el, task) {
   R.cbH.addEventListener('click', () => { toggleTask(id); R.cbH.classList.remove('flash'); void R.cbH.offsetWidth; R.cbH.classList.add('flash'); });
   R.dueHTxt = h('span', 'dt-hdue-t', 'Dia do vencimento');
   R.dueH = h('input', 'dt-hdue-in', null, { type: 'date', 'aria-label': 'Dia do vencimento', tabindex: '-1', id: 'dt-due-h' });
-  R.dueH.addEventListener('change', () => upd({ due: R.dueH.value || null }));
+  R.dueH.addEventListener('change', () => upd(R.dueH.value ? (S.get(id) && S.get(id).time ? { due: R.dueH.value } : U.nextHour(R.dueH.value)) : { due: null })); // v25.7
   R.dueHBtn = h('label', 'dt-hdue', [ico('calendar'), R.dueHTxt, R.dueH], { title: 'Dia do vencimento' });
   R.dueHBtn.addEventListener('click', e => { if (e.target !== R.dueH) { try { R.dueH.showPicker(); } catch (x) { R.dueH.focus(); } } });
   R.prioH = h('select', 'dt-hprio', App.PRIORITIES.slice().reverse().map(p => h('option', '', p.label, { value: String(p.v) })), { 'aria-label': 'Prioridade', id: 'dt-prio-h' });
@@ -12565,10 +12648,11 @@ function buildDetail(el, task) {
   R.dueLbl = h('button', 'dt-ag-due', 'Adicionar data', { type: 'button', 'aria-haspopup': 'dialog' });
   // V15 E: "Adicionar hora" / × da linha Hora do bloco Agenda
   R.timeAdd = h('button', 'dt-ag-add', 'Adicionar hora', { type: 'button' });
-  R.timeAdd.addEventListener('click', () => { const cur = S.get(id); if (!cur) return; const f = { time: '09:00' }; if (!cur.due) f.due = U.todayStr(); upd(f); R.time.focus(); });
+  R.timeAdd.addEventListener('click', () => { const cur = S.get(id); if (!cur) return; const nh = U.nextHour(cur.due), f = { time: nh.time }; if (!cur.due || nh.due !== cur.due) f.due = nh.due; upd(f); R.time.focus(); }); // v25.7: próxima hora cheia
   R.timeX = h('button', 'btn icon ghost dt-ag-x', ico('close'), { type: 'button', 'aria-label': 'Remover hora', title: 'Remover hora' });
   R.timeX.addEventListener('click', () => upd({ time: null }));
-  R.due.addEventListener('change', () => upd({ due: R.due.value || null }));
+  const dueWithHour = v => { if (!v) return { due: null }; const cur = S.get(id); return cur && cur.time ? { due: v } : U.nextHour(v); }; // v25.7
+  R.due.addEventListener('change', () => upd(dueWithHour(R.due.value)));
   R.time.addEventListener('change', () => { const f = { time: R.time.value || null }; if (f.time && !S.get(id).due) f.due = U.todayStr(); upd(f); });
   R.clear.addEventListener('click', () => upd({ due: null }));
 
@@ -14584,7 +14668,7 @@ function setMode(m) {
 function submit(date, text, slot) {
   const p = App.parseQuickAdd(text, { due: date });
   if (!p.title) return false;
-  if (qaType === 'task') { App.tasks.create({ ...p, due: p.due || date, time: p.time || slot || null }); return true; }
+  if (qaType === 'task') { const { repeatLabel, ...fields } = p; App.tasks.create({ ...fields, due: p.due || date, time: p.time || slot || null }); return true; } // v25.7: repeat/repeatRule seguem; o rótulo não vai para a tarefa
   const f = { type: qaType, title: p.title, body: '', date: p.due || date, time: p.time || slot || null, remind: 0, repeat: null, until: null };
   if (qaType === 'alert' && !f.time) { App.ui.openEvent(null, f); return true; } // alert needs a time: let the user set it
   App.events.create(f);
@@ -15006,6 +15090,7 @@ function openEditor(id, defaults) {
     byDay: Array.isArray(src.byDay) ? Array.from(new Set(src.byDay.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))).sort((a, b) => a - b) : [],
     date: src.date || U.todayStr(), time: src.time || ''
   };
+  if (!ev && !st.time && st.type !== 'notice') { const nh = U.nextHour(st.date); st.date = nh.due; st.time = nh.time; } // v25.7: evento novo já começa na próxima hora cheia
   const back = document.createElement('div');
   back.className = 'cal-ed-back';
   back.innerHTML =
@@ -19203,7 +19288,7 @@ const quickAdd = (colId, text) => {
   if (!p.title) return;
   const f = { title: p.title, due: p.due, time: p.time, priority: p.priority, tags: p.tags, listId: p.listId || curList, duration: p.duration };
   if (f.listId === curList) f.column = colId;
-  Object.assign(f, App.waiting ? App.waiting.fromQuick(p) : null); // v21: "@fiscal cobrar sexta" cria o cartão já aguardando
+  Object.assign(f, App.waiting ? App.waiting.fromQuick(p) : null, App.quickRepeat(p)); // v21 + v25.7 repetição
   T.create(f);
 };
 /* v21: tarefa aberta que entrou na ÚLTIMA coluna: pergunta se conclui também. A movimentação já foi gravada; "Só mover" (ou Esc) a deixa aberta */
@@ -19756,6 +19841,7 @@ function quickSubmit(ev) {
   if (!p.title) { quickHint.textContent = 'Escreva o que você está esperando antes de @quem.'; quickInput.focus(); return; }
   const f = { title: p.title, listId: quickList.value, due: p.due || null, time: p.time || null, priority: p.priority || 0, tags: p.tags || [] };
   if (p.duration != null) f.duration = p.duration;
+  Object.assign(f, App.quickRepeat(p)); // v25.7
   const t = T.create(Object.assign(f, W.fromQuick(p)));
   if (!t) { quickHint.textContent = 'Não foi possível criar a tarefa.'; return; }
   try { window.localStorage.setItem(LAST_LIST, quickList.value); } catch (e) { /* ignore */ }
@@ -21657,6 +21743,7 @@ P.registerTab('refine', refine);
 .pr-tools{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;flex:0 1 auto;flex-wrap:nowrap}
 .pr-head>.pr-scope{margin-right:auto}
 .pr-head[hidden]{display:none!important}
+.pr-st-txt{width:100%;min-height:260px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;resize:vertical}
 .pr-bell{display:none}
 .pr-list{flex:none;width:170px;min-height:36px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--mute);font:inherit;font-size:13.5px;font-weight:600}
 .pr-list:hover,.pr-list:focus-visible{color:var(--ink);border-color:var(--mute)}
@@ -21881,7 +21968,8 @@ App.ui.registerView('product', {
     scopeSeg = mkSeg([{ id: 'sc-all', label: 'Tudo' }, { id: 'sc-backlog', label: 'Sem PI' }, { id: 'sc-pi', label: 'Em PI' }, { id: 'sc-sprint', label: 'Em sprint' }], 'Filtrar por planejamento', id => P.setScope(id.slice(3)));
     scopeSeg.el.classList.add('pr-scope');
     newFeat = K.btn('Nova feature', { icon: 'layers', onClick: () => featureDialog(null) });
-    head = h('div', 'pr-head', [scopeSeg.el, h('div', 'pr-tools', [newFeat, listSel])]);
+    const stBtn = K.btn('Copiar status', { icon: 'copy', fk: 'pr-status', attrs: { title: 'Texto do status das features para a reunião' }, onClick: () => statusDialog() }); // v25.7
+    head = h('div', 'pr-head', [scopeSeg.el, h('div', 'pr-tools', [stBtn, newFeat, listSel])]);
     box = h('div', 'pr-panes');
     soon = h('div', 'pr-soon', [h('p', '', 'Tela não encontrada'), K.btn('Ir para o Backlog', { onClick: () => ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' })) })]);
     soon.hidden = true;
@@ -22404,6 +22492,59 @@ P.gotoOrphans = () => {
   if (P.screen() === 'backlog') ui.render(); else ui.navigate(ui.hashFor({ view: 'product', tab: 'backlog' }));
 };
 P.newFeature = () => featureDialog(null);
+/* ================================================================ v25.7: Copiar status (reunião de upstream e downstream)
+   Texto por feature: fase, prazo, etapas, US atrasadas, bloqueadas, paradas e dependências abertas. Só leitura dos dados. */
+const ddmm = d => (P.isDay(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) : '');
+const usName = u => (u.code ? u.code + ' ' : '') + (u.title || 'Sem título');
+function featInPI(f, piId) { return !piId || P.pisOf(f).some(x => x.id === piId); } // mesma regra do rótulo "PI A e PI B" (datas, sprint ou piIds)
+/** texto do status; o = { piId } (vazio = todos os PIs) */
+function statusText(o) {
+  o = o || {};
+  const today = App.util.todayStr(), Bk = App.blocks, pi = o.piId ? P.pi(o.piId) : null;
+  const feats = P.features('all').filter(f => !f.done && !f.deleted && featInPI(f, o.piId));
+  const lines = ['Status' + (pi ? ' · ' + pi.name : '') + ' · ' + ddmm(today) + '/' + today.slice(0, 4)];
+  if (!feats.length) { lines.push('', 'Nenhuma feature em andamento' + (pi ? ' neste PI.' : '.')); return lines.join('\n'); }
+  feats.forEach(f => {
+    const us = P.storiesOf(f.id), open = us.filter(u => !u.done), hl = P.health(f);
+    const up = open.filter(P.isUp).length, down = open.length - up;
+    const phase = !open.length ? (us.length ? 'concluída' : 'sem US') : up && down ? 'upstream e downstream' : up ? 'upstream' : 'downstream';
+    const head = [f.title || 'Sem título', '(' + phase + ')'];
+    if (P.isDay(f.readyBy) && up) head.push('· pronta até ' + ddmm(f.readyBy) + ': ' + (hl.status === 'late' ? 'atrasada ' + hl.days + (hl.days === 1 ? ' dia' : ' dias') : hl.status === 'nodate' ? 'US sem data' : 'no prazo'));
+    else if (up && hl.status === 'nodate') head.push('· US sem data');
+    if (P.isDay(f.deployBy)) {
+      const lastDeploy = us.map(u => (P.deployOf(u) || {}).date).filter(P.isDay).sort().pop();
+      head.push('· implantar até ' + ddmm(f.deployBy) + (lastDeploy && lastDeploy > f.deployBy ? ': previsão ' + ddmm(lastDeploy) + ' (atrasada)' : ''));
+    }
+    lines.push('', head.join(' '));
+    const counts = P.STAGES.map(st => [st.label, us.filter(u => P.stageOf(u) === st.id).length]).filter(x => x[1]);
+    if (counts.length) lines.push('- Etapas: ' + counts.map(x => x[0] + ' ' + x[1]).join(' · '));
+    const fb = Bk && Bk.own(f); if (fb) lines.push('- Feature bloqueada: ' + Bk.why(fb) + (fb.since ? ' (desde ' + ddmm(fb.since) + ')' : ''));
+    open.forEach(u => {
+      const st = P.stageOf(u), lab = (P.STAGES.find(x => x.id === st) || {}).label || st, pl = (u.plan || {})[st];
+      if (pl && P.isDay(pl.e) && pl.e < today) lines.push('- Atrasada: ' + usName(u) + ' (' + lab + ', fim era ' + ddmm(pl.e) + ')');
+      const b = Bk && Bk.own(u); if (b) lines.push('- Bloqueada: ' + usName(u) + ' (' + Bk.why(b) + ')');
+      else if (P.isStale(u)) lines.push('- Parada: ' + usName(u) + ' há ' + P.daysIn(u) + ' dias em ' + lab);
+      const deps = Bk ? Bk.openDeps(u) : []; if (deps.length) lines.push('- ' + usName(u) + ' depende de ' + deps.map(d => d.pt === 'us' ? usName(d) : (d.title || 'Sem título')).join(', '));
+    });
+  });
+  return lines.join('\n');
+}
+function statusDialog() {
+  const pis = P.pis(), cur = P.currentPI(), sel = h('select', 'k-in', [h('option', '', 'Todos os PIs', { value: '' })].concat(pis.map(x => h('option', '', x.name, { value: x.id }))), { 'aria-label': 'PI', 'data-fk': 'st-pi' });
+  sel.value = cur ? cur.id : '';
+  const ta = h('textarea', 'k-in pr-st-txt', null, { rows: 14, readonly: '', 'aria-label': 'Texto do status', 'data-fk': 'st-txt' });
+  const fill = () => { ta.value = statusText({ piId: sel.value }); };
+  sel.addEventListener('change', fill); fill();
+  const d = K.dialog({
+    title: 'Copiar status', width: 620,
+    body: [K.field('PI', sel), ta, h('p', 'k-hint', 'Features em andamento: fase, prazo, etapas, US atrasadas, bloqueadas, paradas e dependências.')],
+    actions: [K.btn('Fechar', { onClick: () => d.close() }), K.btn('Copiar', { kind: 'primary', icon: 'copy', fk: 'st-copy', onClick: () => K.copy(ta.value).then(ok => { if (ok) d.close(); }) })]
+  });
+  return d;
+}
+P.statusText = statusText; P.statusDialog = statusDialog;
+App.paletteActions.push({ label: 'Copiar status das features', icon: 'copy', run: () => statusDialog() });
+
 /** pedaços da tela Backlog que a página da feature reaproveita (linha da US, arrastar, menus) */
 P.shared = { usRow, startDrag, waitMap, featItems, featMenu, featureDialog, qaFocus, delFeature, usMenu, openUS, dragging: () => !!dragSt, justDragged: () => justDragged, plural };
 }</script>
@@ -25524,8 +25665,7 @@ function postpone(id, what) {
   if (what === 'someday') { SD.set(id, null); return; }
   const now = new Date(); let due = t.due || today(), time = t.time || null, msg;
   if (what === 'hour') {
-    const m = now.getHours() * 60 + now.getMinutes() + 60, r = Math.ceil(m / 15) * 15;
-    if (r >= 24 * 60) { due = U.addDays(today(), 1); time = '09:00'; } else { due = today(); time = String(Math.floor(r / 60)).padStart(2, '0') + ':' + String(r % 60).padStart(2, '0'); }
+    const ih = U.inAnHour(now); due = ih.due; time = ih.time; // v25.7: hora cheia
     msg = 'Adiada para ' + time;
   } else if (what === 'night') { due = today(); time = '20:00'; msg = 'Adiada para hoje à noite'; }
   else if (what === 'tomorrow') { due = U.addDays(today(), 1); msg = 'Adiada para amanhã'; }
@@ -25540,7 +25680,7 @@ function postpone(id, what) {
 function postponeChase(id, what) {
   const t = S.get(id), w = W && W.of(t); if (!w) return;
   const prev = Object.assign({}, w); let chase = w.chase, time = w.time || null;
-  if (what === 'hour') { const d = new Date(Date.now() + 36e5); chase = U.dateStr ? U.dateStr(d) : today(); time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  if (what === 'hour') { const ih = U.inAnHour(); chase = ih.due; time = ih.time; } // v25.7: hora cheia
   else if (what === 'night') { chase = today(); time = '20:00'; }
   else if (what === 'tomorrow') chase = U.addDays(today(), 1);
   else if (what === 'monday') chase = nextMonday();
