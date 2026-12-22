@@ -1810,6 +1810,7 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
           subtasks: (c.subtasks || []).map(x => Object.assign({}, x, { id: U.id('s'), done: false })) });
         if (s.id === id) Object.assign(c, rootFields || {}); else c.parentId = idMap.get(s.parentId) || null;
         if (c.pt === 'us' && App.product) c.code = App.product.nextCode(); // v22: cópia de US ganha código próprio
+        if (c.azUrl) c.azUrl = ''; // a cópia é outro item: não herda o link do Azure
         if (mapFn) mapFn(c, s);
         const n = T.create(c);
         idMap.set(s.id, n.id);
@@ -24195,6 +24196,14 @@ P.shared = { usRow, startDrag, waitMap, featItems, featMenu, featureDialog, qaFo
   .fp-tasks{margin-top:0;padding:8px 0}
   #view-product .fp-area{font-size:16px}
 }
+.az-row{display:flex;align-items:center;gap:10px;min-height:45px;border-bottom:1px solid var(--line);font-size:13px}
+.az-l{flex:none;color:var(--mute);white-space:nowrap}
+.az-f{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:2px}
+#view-product .az-f .az-in{width:100%;min-width:0;max-width:260px;min-height:32px;padding:0 10px;border:1px solid var(--field-line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-weight:400}
+.az-a{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:32px;color:var(--accent-text);font-weight:600;text-decoration:none}.az-a:hover{text-decoration:underline}
+.az-a .ic{width:16px;height:16px;flex:none}.az-a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.az-f .az-e{width:32px;height:32px;min-height:0;flex:none}.az-f .az-e .ic{width:16px;height:16px}
+@media (max-width:759px){.az-row{min-height:52px;font-size:14px}#view-product .az-f .az-in{max-width:none;min-height:44px;font-size:16px}.az-a{min-height:44px}.az-f .az-e{width:44px;height:44px}.us-wrap>.az-row{order:6;margin-bottom:8px}}
 </style>
 <script>'use strict';{
 /* Produto: página da feature. Uma página só, sem abas. Lê por P.* e grava por P.createUS, T.update e os mesmos menus do Backlog (P.shared). Textos sempre por textContent (K.h) */
@@ -24205,6 +24214,39 @@ const MKEY = 'mt-feat-mode', MODES = ['up', 'down', 'both'];
 let mode = MODES.includes(lsGet(MKEY)) ? lsGet(MKEY) : 'both';
 const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 const dm = s => (P.isDay(s) ? K.day(s) : 'Sem data');
+/* ---- link do item no Azure DevOps (feature e US): campo azUrl; colar já salva, depois vira um link que abre em outra aba ---- */
+const azClean = v => { v = String(v || '').trim(); try { const u = new URL(v); return u.protocol === 'https:' && u.hostname.includes('.') && !u.username && !u.password && v.length <= 1000 ? u.href : ''; } catch (e) { return ''; } };
+const azNum = u => { const m = /\/_workitems\/edit\/(\d+)/i.exec(u) || /[?&]workitem=(\d+)/i.exec(u); return m ? m[1] : ''; };
+let azEdit = null;
+P.azureField = t => {
+  let url = azClean(t.azUrl); const box = h('span', 'az-f', null, { 'data-az': t.id }), name = P.isFeature(t) ? 'feature' : 'US';
+  const save = v => { const before = t.azUrl || ''; T.update(t.id, { azUrl: v }); ui.toast(v ? 'Link do Azure salvo' : 'Link do Azure removido', { actionLabel: 'Desfazer', action: () => T.update(t.id, { azUrl: before }) }); };
+  const form = () => {
+    const inp = h('input', 'az-in', null, { type: 'url', inputmode: 'url', placeholder: 'Cole o link do item', 'aria-label': 'Link da ' + name + ' no Azure DevOps', autocomplete: 'off', spellcheck: 'false', maxlength: '1000', 'data-fk': 'az-in' });
+    inp.value = url; let busy = false;
+    const stop = () => { azEdit = null; if (url) show(); };
+    const done = () => {
+      if (busy) return; const raw = inp.value.trim(); if (raw === url) { stop(); return; }
+      const v = raw ? azClean(raw) : '';
+      if (raw && !v) { ui.toast('Cole o endereço completo do item, começando com https://'); return; }
+      busy = true; azEdit = null; url = v; if (v) show(); else form(); // troca aqui mesmo: a página da US não redesenha com um campo em foco
+      save(v);
+    };
+    inp.addEventListener('paste', () => setTimeout(() => { if (azClean(inp.value)) done(); }, 0));
+    inp.addEventListener('change', done);
+    inp.addEventListener('blur', () => { if (!busy && inp.value.trim() === url) stop(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); done(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.value = url; if (url) stop(); else inp.blur(); } });
+    box.replaceChildren(inp); return inp;
+  };
+  const show = () => {
+    const n = azNum(url), a = h('a', 'az-a', [ico('link'), h('span', '', n ? 'Item ' + n : 'Abrir item')], { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir no Azure DevOps: ' + url, 'data-fk': 'az-a' });
+    const ed = K.btn('', { icon: 'edit', cls: 'icon ghost az-e', fk: 'az-e', attrs: { 'aria-label': 'Trocar o link do Azure DevOps', title: 'Trocar o link' }, onClick: () => { azEdit = t.id; const i = form(); i.focus(); i.select(); } });
+    box.replaceChildren(a, ed);
+  };
+  if (url && azEdit !== t.id) show(); else form();
+  return box;
+};
+P.azureRow = t => h('div', 'az-row', [h('span', 'az-l', 'Azure DevOps'), P.azureField(t)]);
 const SH = () => P.shared || {};
 const backlogHash = ui.hashFor({ view: 'product', tab: 'backlog' });
 
@@ -24315,10 +24357,10 @@ function build(f) {
   if (hl.status === 'late') alert = h('div', 'fp-alert', [h('b', '', 'Passa do prazo em ' + pl(hl.days, 'dia', 'dias')), h('p', '', 'A última US fica pronta em ' + K.day(hl.last) + '.')], { role: 'status' });
   else if (hl.status === 'nodate') alert = h('div', 'fp-alert warn', [h('b', '', pl(hl.undated, 'US sem data', 'US sem data')), h('p', '', 'Sem data de refinamento, o prazo não pode ser conferido.')], { role: 'status' });
   const texts = [textBlock(f, 'problem', 'Problema', 'Qual problema esta feature resolve? Clique para escrever.'), textBlock(f, 'outcome', 'Resultado esperado', 'O que muda quando ficar pronta? Clique para escrever.'), textBlock(f, 'scopeOut', 'Fora do escopo', 'O que ficou de fora de propósito? Clique para escrever.')];
-  const top = [back, title, h('div', 'fp-top', [head]), alert];
+  const top = [back, title, h('div', 'fp-top', [head]), mob ? P.azureRow(f) : null, alert];
   if (mob) return h('div', 'fp-wrap', top.concat([usBlock(f, us), fold('texts', 'Problema, resultado e escopo', texts), fold('rest', 'Anexos, datas, tarefas e notas', [attCard(f), datesBlock(f, us), tasksBlock(f)])]));
   const main = usBlock(f, us); main.append(tasksBlock(f));
-  return h('div', 'fp-wrap', top.concat([h('div', 'fp-cols', [main, h('aside', 'fp-side', [K.colh('Sobre a feature')].concat(texts, [attCard(f), datesBlock(f, us)]), { 'aria-label': 'Detalhes da feature' })])]));
+  return h('div', 'fp-wrap', top.concat([h('div', 'fp-cols', [main, h('aside', 'fp-side', [K.colh('Sobre a feature'), P.azureRow(f)].concat(texts, [attCard(f), datesBlock(f, us)]), { 'aria-label': 'Detalhes da feature' })])]));
 }
 
 let curFid = null;
@@ -24993,6 +25035,7 @@ function infoCard(t, o) {
     sel.addEventListener('change', () => S.patch(t.id, { piIds: sel.value ? [sel.value] : [] }));
     rows.push(row('PI', sel));
   }
+  if (!ui.isMobile()) rows.push(P.azureRow(t));
   const cur = P.featureOf(t);
   const fs = K.select([['', 'Sem feature']].concat(P.features().map(f => [f.id, f.title])), cur ? cur.id : '', { 'aria-label': 'Feature', 'data-fk': 'us-feat' });
   fs.addEventListener('change', () => { P.link(t.id, fs.value || null); ui.toast(fs.value ? 'Ligada a “' + fs.selectedOptions[0].textContent + '”' : 'US sem feature'); });
@@ -25117,7 +25160,7 @@ function build(t) {
       rest = h('details', 'us-more', [h('summary', '', [h('span', '', 'Perguntas, dúvidas, anexos, tarefas e notas'), ico('chevron-right')]), questionsCard(t), sec('Dúvidas do discovery e do refinamento', dub.add, dub.body), attSec(t)].concat(parts));
       rest.open = moreOpen; rest.addEventListener('toggle', () => { moreOpen = rest.open; if (rest.open) rest.querySelectorAll('textarea.us-ta,.us-q textarea').forEach(grow); });
     } else main.push(evForm(t));
-    return h('div', 'us-wrap', [header(t), hw, trail(t), trailText(t), fieldsSum(t), fieldsBlock(t), h('div', 'us-main', main), rest]);
+    return h('div', 'us-wrap', [header(t), hw, trail(t), trailText(t), fieldsSum(t), fieldsBlock(t), P.azureRow(t), h('div', 'us-main', main), rest]);
   }
   const main = h('div', 'us-main', [colh].concat(tempo ? tempoMain(t) : contentTab(t)));
   const side = h('aside', 'us-side', tempo ? [K.colh('Campos')].concat(tempoSide(t)) : [K.colh('Campos'), fieldsBlock(t), questionsCard(t), attSec(t)]);
