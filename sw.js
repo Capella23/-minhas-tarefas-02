@@ -1,6 +1,6 @@
-/* Minhas Tarefas - service worker. 20261221135033 is replaced by build.sh (cache version). */
+/* Minhas Tarefas - service worker. 20261222150936 is replaced by build.sh (cache version). */
 'use strict';
-const BUILD = '20261221135033';
+const BUILD = '20261222150936';
 const CACHE = 'mt-v' + BUILD;
 const PRECACHE = ['./', './index.html', './manifest.webmanifest', './vendor/supabase.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
@@ -76,7 +76,7 @@ self.addEventListener('push', e => {
     badge: './icons/favicon-32.png',
     data: { url: typeof d.url === 'string' ? d.url : './#calendar' }
   };
-  if (d.tag) opts.tag = String(d.tag);
+  if (d.tag) { opts.tag = String(d.tag); opts.renotify = true; } // v27: substitui a anterior e ainda avisa
   e.waitUntil(self.registration.showNotification(title, opts));
 });
 
