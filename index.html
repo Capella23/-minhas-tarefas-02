@@ -3005,23 +3005,25 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
     MAX_BYTES,
     /** uploads, appends the attachment to item.attachments (task or note) and resolves with it */
     async upload(itemId, file) {
-      const item = itemOf(itemId);
-      if (!item) return fail('Item não encontrado.');
+      if (!itemOf(itemId)) return fail('Item não encontrado.');
+      const att = await this.uploadFile(itemId, file), cur = itemOf(itemId);
+      if (!cur) { await this.removePaths([att.path]); return fail('O item foi excluído durante o envio.'); }
+      S.patch(itemId, { attachments: (cur.attachments || []).concat([att]) });
+      return att;
+    },
+    /** v29: sends the file to <uid>/<ownerId>/ and resolves with the attachment, without touching any item (images of a board) */
+    async uploadFile(ownerId, file) {
       if (!file) return fail('Nenhum arquivo selecionado.');
       if (file.size > MAX_BYTES) return fail('O arquivo é maior que 10 MB.');
       if (offline()) return fail('Sem conexão. Anexe arquivos quando estiver online.');
       const b = bucket(), uid = uidNow();
       if (!b || !uid) return fail('Entre na sua conta para anexar arquivos.');
-      const id = U.id('a'), name = String(file.name || 'arquivo'), path = uid + '/' + itemId + '/' + id + '-' + safeName(name);
+      const id = U.id('a'), name = String(file.name || 'arquivo'), path = uid + '/' + ownerId + '/' + id + '-' + safeName(name);
       const type = file.type || 'application/octet-stream';
       let res;
       try { res = await b.upload(path, file, { contentType: type, upsert: false, cacheControl: '3600' }); } catch (e) { res = { error: e }; }
       if (res && res.error) return fail(/exceed|too large|size/i.test(String(res.error.message || '')) ? 'O arquivo é maior que 10 MB.' : 'Não foi possível enviar o arquivo. Tente novamente.');
-      const att = { id, name, size: +file.size || 0, type, path, createdAt: Date.now() };
-      const cur = itemOf(itemId);
-      if (!cur) { try { await b.remove([path]); } catch (e) { /* ignore */ } return fail('O item foi excluído durante o envio.'); }
-      S.patch(itemId, { attachments: (cur.attachments || []).concat([att]) });
-      return att;
+      return { id, name, size: +file.size || 0, type, path, createdAt: Date.now() };
     },
     /** signed URL valid for 1 h (cached ~50 min) */
     async url(att) {
@@ -3050,6 +3052,14 @@ App.SMART = [{ id: 'inbox', name: 'Caixa de entrada', icon: 'inbox' }, { id: 'to
       urlCache.delete(att.path);
       const cur = itemOf(itemId);
       if (cur) S.patch(itemId, { attachments: (cur.attachments || []).filter(a => a.id !== attId) });
+    },
+    /** v29: best-effort removal of objects by path; resolves true when the server accepted it; never throws */
+    async removePaths(paths) {
+      const b = bucket();
+      if (!paths.length || !b || offline()) return false;
+      try { const res = await b.remove(paths); if (res && res.error) return false; } catch (e) { return false; }
+      paths.forEach(p => urlCache.delete(p));
+      return true;
     },
     /** best-effort removal of every object of an item (called when a task/note is purged); never throws */
     purgeItem(item) {
@@ -28242,6 +28252,11 @@ setInterval(() => { if (sdDay && sdDay !== today()) { sdDay = today(); SD.check(
 .cv-frame .ft{position:absolute;left:0;bottom:100%;margin-bottom:6px;font-size:14px;font-weight:700;color:var(--mute);pointer-events:auto;cursor:move;white-space:nowrap;padding:2px 4px;border-radius:4px}
 .cv-frame.sel{outline-offset:0}
 .cv-frame.sel .ft{color:var(--accent-text)}
+.cv-image{border-radius:6px;background:var(--soft)}
+.cv-image img{display:block;width:100%;height:100%;object-fit:contain;border-radius:6px;pointer-events:none;-webkit-user-drag:none}
+.cv-image .er{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:8px;font-size:13px;color:var(--mute);text-align:center;overflow:hidden}
+.cv-image.err img{visibility:hidden}.cv-image.err .er{display:flex}
+.cv-stage.filedrop{outline:3px dashed var(--accent);outline-offset:-8px}
 .cv-task{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.08);padding:10px 12px 10px 16px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
 .cv-task::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--lc,var(--accent))}
 .cv-task .row{display:flex;gap:8px;align-items:flex-start}
@@ -28344,6 +28359,7 @@ const ICON = {
   connect: '<path d="M5 19L19 5M19 5h-6M19 5v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 012.8 0l.4.4a2 2 0 010 2.8L8.4 18.8zM14.5 6.5l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   frame: '<path d="M7 3v18M17 3v18M3 7h18M3 17h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.8" cy="9.6" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 17l5-4.5 3.5 3 3.5-3.5 4.5 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   item: '<rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 12l2.5 2.5 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   tpl: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 13.5v7M13.5 17h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/>',
@@ -28404,8 +28420,76 @@ const node = id => board().nodes.find(n => n.id === id);
 let hist = [], redo = [];
 const snap = () => { board().updatedAt = Date.now(); hist.push(JSON.stringify(board())); if (hist.length > 60) hist.shift(); redo = []; syncUndo(); };
 const restore = s => { const b = JSON.parse(s), i = db.boards.findIndex(x => x.id === b.id); if (i >= 0) db.boards[i] = b; sel.clear(); selEdge = null; save(); draw(); };
-const undo = () => { if (!hist.length) return; redo.push(JSON.stringify(board())); restore(hist.pop()); syncUndo(); };
+const undo = () => { if (!hist.length) return; trashImages(board().nodes); redo.push(JSON.stringify(board())); restore(hist.pop()); syncUndo(); };
 const doRedo = () => { if (!redo.length) return; hist.push(JSON.stringify(board())); restore(redo.pop()); syncUndo(); };
+
+/* ---------------- imagens (v29) ----------------
+   O arquivo vai para o mesmo bucket privado dos anexos (<uid>/<quadro>/...); o nó 'image' guarda só {att}. A imagem tirada
+   do quadro pode voltar com Desfazer, então o arquivo só é apagado quando nenhum quadro nem o histórico usa mais o caminho. */
+const TKEY = 'mt_board_trash', IMG_MAX = 2400;
+const imgEls = new Map(), localUrl = new Map(); // nó -> <img> (reaproveitado a cada desenho); caminho -> blob recém-enviado
+const readTrash = () => { try { const t = JSON.parse(localStorage.getItem(TKEY) || '[]'); return Array.isArray(t) ? t : []; } catch (e) { return []; } };
+const writeTrash = t => { try { localStorage.setItem(TKEY, JSON.stringify(t)); } catch (e) { /* ignore */ } };
+const trashImages = ns => { const ps = ns.filter(n => n.type === 'image' && n.att).map(n => n.att.path); if (ps.length) writeTrash([...new Set(readTrash().concat(ps))]); };
+const sweepImages = async () => {
+  if (!db || !App.attachments) return;
+  const used = new Set(db.boards.flatMap(b => b.nodes.filter(n => n.att).map(n => n.att.path)));
+  const free = readTrash().filter(p => !used.has(p) && !hist.concat(redo).some(h => h.includes(p)));
+  if (free.length && await App.attachments.removePaths(free)) writeTrash(readTrash().filter(p => !free.includes(p)));
+};
+const imgUrl = att => localUrl.has(att.path) ? Promise.resolve(localUrl.get(att.path)) : App.attachments.url(att);
+const imgFor = n => {
+  let im = imgEls.get(n.id);
+  if (im) return im;
+  im = mk('img'); im.alt = n.att.name || 'Imagem'; im.draggable = false; imgEls.set(n.id, im);
+  let tries = 0;
+  const show = on => { im._bad = on; if (im.parentElement) im.parentElement.classList.toggle('err', on); };
+  const load1 = () => imgUrl(n.att).then(u => { im.src = u; }, bad);
+  const bad = () => { show(true); if (++tries < 4) setTimeout(() => { if (imgEls.get(n.id) === im) load1(); }, 1500 * tries); }; // rede ou sessão ainda não prontas: tenta de novo
+  im.addEventListener('load', () => show(false)); im.addEventListener('error', bad); load1();
+  return im;
+};
+/** mede e, se for grande demais, reduz para caber em IMG_MAX px (economiza espaço no plano gratuito) */
+const prepImage = async file => {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('Não foi possível ler a imagem.')); im.src = url; });
+    const w = im.naturalWidth || 300, h = im.naturalHeight || 200, k = Math.min(1, IMG_MAX / Math.max(w, h));
+    if (k < 1 && /^image\/(png|jpeg|webp)$/.test(file.type)) {
+      const c = mk('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      const out = await new Promise(r => c.toBlob(r, file.type, 0.88));
+      if (out && out.type === file.type && out.size < file.size) file = new File([out], file.name || 'imagem', { type: out.type });
+    }
+    return { file, w, h };
+  } finally { URL.revokeObjectURL(url); }
+};
+const addImages = async (files, at) => {
+  const list = [...files].filter(f => /^image\//.test(f.type)); if (!list.length || !board()) return;
+  if (!App.attachments) { ui.toast('Entre na sua conta para enviar imagens.'); return; }
+  const bid = board().id, p = at || centerWorld(); let i = 0;
+  ui.toast(list.length > 1 ? 'Enviando ' + list.length + ' imagens…' : 'Enviando imagem…');
+  for (const f of list) {
+    try {
+      const r = await prepImage(f), att = await App.attachments.uploadFile(bid, r.file);
+      const b = db.boards.find(x => x.id === bid); // o quadro pode ter sido recarregado, trocado ou excluído durante o envio
+      if (!b) { App.attachments.removePaths([att.path]); return; }
+      const lim = Math.min(480, Math.max(160, stage.clientWidth * 0.75 / b.view.z)), k = Math.min(1, lim / Math.max(r.w, r.h)), w = Math.max(80, Math.round(r.w * k)), h = Math.round(w * r.h / r.w), off = i++ * 30;
+      const n = nn('image', Math.round(p.x - w / 2 + off), Math.round(p.y - h / 2 + off), w, h, { att: { id: att.id, name: att.name, type: att.type, size: att.size, path: att.path } });
+      localUrl.set(att.path, URL.createObjectURL(r.file));
+      if (board() === b) { snap(); b.nodes.push(n); if (!editing && !drag) { sel.clear(); selEdge = null; sel.add(n.id); } } else { b.nodes.push(n); b.updatedAt = Date.now(); }
+      save(); if (board() === b && root && !root.hidden && !editing && !drag) draw();
+    } catch (e) { ui.toast(String((e && e.message) || 'Não foi possível enviar a imagem.')); }
+  }
+};
+const pickImage = () => {
+  const inp = mk('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.className = 'cv-file'; inp.style.display = 'none';
+  inp.addEventListener('change', () => { addImages(inp.files); inp.remove(); }); inp.addEventListener('cancel', () => inp.remove());
+  root.querySelectorAll('.cv-file').forEach(x => x.remove()); root.appendChild(inp); inp.click();
+};
+const openImage = n => {
+  const w = window.open('', '_blank'); // aberto dentro do clique para o navegador não bloquear
+  imgUrl(n.att).then(u => { if (w) { w.opener = null; w.location.href = u; } else window.open(u, '_blank'); }, e => { if (w) w.close(); ui.toast(String((e && e.message) || 'Não foi possível abrir a imagem.')); });
+};
 
 /* ---------------- itens do app ---------------- */
 const P = () => App.product;
@@ -28546,6 +28630,7 @@ const renderNode = n => {
   else if (n.type === 'shape') { el.appendChild(shapeSvg(n)); el.appendChild(txEl(n)); }
   else if (n.type === 'frame') { if (n.tint) { el.classList.add('tinted'); el.style.setProperty('--fc', n.color || '#8d8f96'); } const ft = mk('div', 'ft'); ft.dataset.nid = n.id; ft.dataset.frameTitle = '1'; if (editing === n.id) { ft.contentEditable = 'true'; ft.classList.add('tx'); } ft.textContent = n.text || 'Frame'; el.appendChild(ft); }
   else if (n.type === 'task') { el.style.height = 'auto'; el.style.minHeight = '60px'; renderTask(n, el); }
+  else if (n.type === 'image') { const im = imgFor(n); if (im._bad) el.classList.add('err'); el.append(im, mk('div', 'er', 'Imagem indisponível: ' + (n.att.name || ''))); }
   if (sel.has(n.id)) {
     el.classList.add('sel');
     if (sel.size === 1 && !editing) {
@@ -28643,6 +28728,7 @@ const renderCtx = () => {
   if (one && one.type === 'shape') { ['rect', 'ellipse', 'diamond'].forEach(k => { const b = cbtn('', () => { snap(); one.shape = k; save(); draw(); }, k === 'rect' ? 'Retângulo' : k === 'ellipse' ? 'Elipse' : 'Losango'); b.innerHTML = icon(k); b.setAttribute('aria-pressed', String(one.shape === k)); ctxEl.appendChild(b); }); ctxEl.appendChild(mk('span', 'sep')); }
   if (one && ['sticky', 'text', 'shape', 'frame'].includes(one.type)) ctxEl.appendChild(cbtn('Editar', () => startEdit(one)));
   if (one && ['sticky', 'text', 'shape'].includes(one.type) && (one.text || '').trim()) ctxEl.appendChild(cbtn('Virar tarefa', () => toTask(one), 'Cria a tarefa na Caixa de entrada e troca o post-it pelo cartão ligado'));
+  if (one && one.type === 'image') ctxEl.appendChild(cbtn('Abrir', () => openImage(one), 'Ver em tamanho real'));
   if (one && one.type === 'task' && S.get(one.ref)) ctxEl.appendChild(cbtn('Abrir', () => ui.openTask(one.ref)));
   ctxEl.append(cbtn('Duplicar', duplicate), cbtn('Frente', () => { snap(); const b = board(); ns.forEach(n => { b.nodes.splice(b.nodes.indexOf(n), 1); b.nodes.push(n); }); save(); draw(); }, 'Trazer para frente'), mk('span', 'sep'), cbtn('Excluir', del));
   ctxEl.hidden = false; requestAnimationFrame(placeCtx);
@@ -28660,7 +28746,7 @@ const duplicate = () => {
   save(); draw();
 };
 const del = () => {
-  if (!sel.size && !selEdge) return; snap(); const b = board();
+  if (!sel.size && !selEdge) return; snap(); const b = board(); trashImages(b.nodes.filter(n => sel.has(n.id)));
   b.nodes = b.nodes.filter(n => !sel.has(n.id)); b.edges = b.edges.filter(e => e.id !== selEdge && !sel.has(e.from) && !sel.has(e.to));
   sel.clear(); selEdge = null; save(); draw();
 };
@@ -28681,9 +28767,10 @@ const editEdge = e => {
 };
 
 /* ---------------- ferramentas ---------------- */
-const TOOLS = [['select', 'Selecionar', 'V'], ['hand', 'Mover o quadro', 'H'], '|', ['sticky', 'Post-it', 'N'], ['text', 'Texto', 'T'], ['shape', 'Formas', 'R'], ['connect', 'Seta', 'L'], ['pen', 'Caneta', 'P'], ['frame', 'Frame', 'F']];
+const TOOLS = [['select', 'Selecionar', 'V'], ['hand', 'Mover o quadro', 'H'], '|', ['sticky', 'Post-it', 'N'], ['text', 'Texto', 'T'], ['shape', 'Formas', 'R'], ['connect', 'Seta', 'L'], ['pen', 'Caneta', 'P'], ['frame', 'Frame', 'F'], ['image', 'Imagem', 'M']];
 const SHAPES = [['rect', 'Retângulo'], ['ellipse', 'Elipse'], ['diamond', 'Losango']];
 const setTool = t => {
+  if (t === 'image') { pickImage(); return; }
   if (t === 'item') { openPicker(); return; } if (t === 'tpl') { openTemplates(); return; }
   if (t === 'shape') t = shapeKind;
   tool = t; stage.className = 'cv-stage tool-' + t; renderTools();
@@ -28711,9 +28798,9 @@ const renderToolsMobile = () => {
   toolsEl.append(ins, more);
   if (moreOpen) {
     const f = mk('div', 'cv-fly');
-    [['hand', 'Mover o quadro', 'Mover']].concat(SHAPES.map(x => [x[0], x[1], x[1]]), [['pen', 'Caneta', 'Caneta'], ['frame', 'Frame', 'Frame'], ['tpl', 'Modelos', 'Modelos']]).forEach(([id, label, text]) => {
-      const sb = toolBtn(id, label, text, () => { moreOpen = false; if (id === 'tpl') { renderTools(); openTemplates(); } else setTool(id); });
-      if (id !== 'tpl') sb.setAttribute('aria-pressed', String(tool === id));
+    [['hand', 'Mover o quadro', 'Mover']].concat(SHAPES.map(x => [x[0], x[1], x[1]]), [['pen', 'Caneta', 'Caneta'], ['frame', 'Frame', 'Frame'], ['image', 'Imagem', 'Imagem'], ['tpl', 'Modelos', 'Modelos']]).forEach(([id, label, text]) => {
+      const sb = toolBtn(id, label, text, () => { moreOpen = false; if (id === 'tpl' || id === 'image') { renderTools(); setTool(id); } else setTool(id); });
+      if (id !== 'tpl' && id !== 'image') sb.setAttribute('aria-pressed', String(tool === id));
       f.appendChild(sb);
     });
     toolsEl.appendChild(f);
@@ -28855,6 +28942,7 @@ const onMove = e => {
   if (!drag) return; const w = toWorld(e.clientX, e.clientY);
   if (drag.kind === 'pan') { V().x = drag.vx + e.clientX - drag.sx; V().y = drag.vy + e.clientY - drag.sy; applyView(); return; }
   if (drag.kind === 'move') { const dx = w.x - drag.sx, dy = w.y - drag.sy; if (!drag.moved && Math.hypot(dx, dy) * V().z < 3) return; if (!drag.moved) { snap(); drag.moved = true; } drag.items.forEach(i => { if (i.pts) i.m.points = i.pts.map(p => [p[0] + dx, p[1] + dy]); else { i.m.x = Math.round(i.x + dx); i.m.y = Math.round(i.y + dy); } }); moveDom(); return; }
+  if (drag.kind === 'resize' && drag.n.type === 'image') { const n = drag.n, k = Math.max(40 / Math.min(drag.w0, drag.h0), (drag.w0 + w.x - drag.sx) / drag.w0, (drag.h0 + w.y - drag.sy) / drag.h0); n.w = Math.round(drag.w0 * k); n.h = Math.round(drag.h0 * k); moveDom(); return; }
   if (drag.kind === 'resize') { const n = drag.n; n.w = Math.max(n.type === 'frame' ? 160 : 80, Math.round(drag.w0 + w.x - drag.sx)); n.h = Math.max(n.type === 'text' ? 24 : 50, Math.round(drag.h0 + w.y - drag.sy)); moveDom(); return; }
   if (drag.kind === 'link') { drag.cur = w; drawSvg(); return; }
   if (drag.kind === 'pen') { drag.pts.push([Math.round(w.x), Math.round(w.y)]); drawSvg(); return; }
@@ -28884,7 +28972,7 @@ const onUp = e => {
 const onDbl = e => {
   const tg = document.elementFromPoint(e.clientX, e.clientY) || e.target;
   const n = hitNode(tg); const eid = tg.closest && tg.closest('[data-eid]');
-  if (n) { if (n.type === 'task') { if (S.get(n.ref)) ui.openTask(n.ref); return; } if (n.type !== 'draw') startEdit(n); return; }
+  if (n) { if (n.type === 'task') { if (S.get(n.ref)) ui.openTask(n.ref); return; } if (n.type === 'image') { openImage(n); return; } if (n.type !== 'draw') startEdit(n); return; }
   if (eid) { const ed = board().edges.find(x => x.id === eid.dataset.eid); if (ed) editEdge(ed); return; }
   if (tool === 'select' && !tg.closest('.cv-task')) { const w = toWorld(e.clientX, e.clientY); snap(); const s = nn('sticky', w.x - 90, w.y - 75, 180, 150, { text: '', color: STICKY[0] }); board().nodes.push(s); startEdit(s); }
 };
@@ -28905,8 +28993,8 @@ const onKey = e => {
   else if (k === 'delete' || k === 'backspace') del();
   else if (k === 'escape') { sel.clear(); selEdge = null; setTool('select'); draw(); }
   else if (e.key === '!' || (e.shiftKey && e.code === 'Digit1')) fit();
-  else if (k === 'enter' && sel.size === 1) { const n = node([...sel][0]); if (n && n.type !== 'task' && n.type !== 'draw') startEdit(n); else if (n && n.type === 'task') ui.openTask(n.ref); }
-  else { const map = { v: 'select', h: 'hand', n: 'sticky', t: 'text', r: 'rect', o: 'ellipse', d: 'diamond', l: 'connect', p: 'pen', f: 'frame', i: 'item' }; if (map[k] && !e.altKey) setTool(map[k]); else used = false; }
+  else if (k === 'enter' && sel.size === 1) { const n = node([...sel][0]); if (n && n.type === 'image') openImage(n); else if (n && n.type !== 'task' && n.type !== 'draw') startEdit(n); else if (n && n.type === 'task') ui.openTask(n.ref); }
+  else { const map = { v: 'select', h: 'hand', n: 'sticky', t: 'text', r: 'rect', o: 'ellipse', d: 'diamond', l: 'connect', p: 'pen', f: 'frame', i: 'item', m: 'image' }; if (map[k] && !e.altKey) setTool(map[k]); else used = false; }
   if (used) { e.preventDefault(); e.stopPropagation(); }
 };
 
@@ -28952,12 +29040,18 @@ const thumb = b => {
   ns.forEach(n => {
     if (n.type === 'frame' || n.type === 'text') return;
     if (n.type === 'draw') { const p = sv('path', { d: 'M' + n.points.map(p => p.join(' ')).join('L'), fill: 'none', 'stroke-width': 4 }); p.style.stroke = inkCss(n.color); s.appendChild(p); return; }
+    if (n.type === 'image') {
+      s.appendChild(sv('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 6, fill: 'var(--soft)', stroke: 'var(--mute)', 'stroke-width': 2 }));
+      const im = sv('image', { x: n.x, y: n.y, width: n.w, height: n.h }); s.appendChild(im);
+      if (App.attachments) imgUrl(n.att).then(u => im.setAttribute('href', u), () => {});
+      return;
+    }
     const fill = n.type === 'sticky' ? n.color : n.type === 'task' ? 'var(--panel)' : 'color-mix(in srgb,' + (n.color || '#999') + ' 25%,var(--panel))';
     s.appendChild(sv(n.type === 'shape' && n.shape === 'ellipse' ? 'ellipse' : 'rect', n.type === 'shape' && n.shape === 'ellipse' ? { cx: n.x + n.w / 2, cy: n.y + n.h / 2, rx: n.w / 2, ry: n.h / 2, fill, stroke: n.color } : { x: n.x, y: n.y, width: n.w, height: n.h, rx: n.type === 'task' ? 10 : 3, fill, stroke: n.type === 'task' ? 'var(--accent)' : n.type === 'shape' ? n.color : 'none', 'stroke-width': 3 }));
   });
   return s;
 };
-const openBoard = id => { db.cur = id; try { localStorage.setItem(CKEY, id); } catch (e) { /* ignore */ } hist = []; redo = []; sel.clear(); selEdge = null; save(); ui.navigate('#canvas'); };
+const openBoard = id => { db.cur = id; try { localStorage.setItem(CKEY, id); } catch (e) { /* ignore */ } hist = []; redo = []; imgEls.clear(); sel.clear(); selEdge = null; save(); sweepImages(); ui.navigate('#canvas'); };
 
 /* ---- diálogos (prompt, confirmação, conexões) ---- */
 const dlg = (host, title) => { host.querySelectorAll('.cv-pick').forEach(x => x.remove()); const m = mk('div', 'cv-pick'); m.addEventListener('pointerdown', e => { if (e.target === m) m.remove(); }); m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); e.stopPropagation(); }); const b = mk('div', 'box'), hd = mk('div', 'hd'); hd.appendChild(mk('b', '', title)); b.appendChild(hd); m.appendChild(b); host.appendChild(m); return { m, b, hd, close: () => m.remove() }; };
@@ -29006,7 +29100,7 @@ const boardMenu = (host, b, x, y, rerender) => {
     { label: 'Mover para…', icon: 'folder', submenu: fold },
     { label: 'Duplicar', icon: 'copy', onClick: () => { const c = JSON.parse(JSON.stringify(b)); c.id = uid('b'); c.name = b.name + ' (cópia)'; c.fav = false; c.links = []; c.createdAt = c.updatedAt = Date.now(); db.boards.push(c); save(); rerender(); ui.toast('Quadro duplicado. As conexões não são copiadas'); } },
     { label: b.archived ? 'Desarquivar' : 'Arquivar', icon: 'archive', onClick: () => { b.archived = !b.archived; save(); rerender(); ui.toast(b.archived ? 'Quadro arquivado' : 'Quadro de volta'); } },
-    { label: 'Excluir', icon: 'trash', danger: true, onClick: () => confirmDlg(host, 'Excluir quadro', 'Excluir “' + b.name + '” de vez? As tarefas ligadas continuam no app. Se quiser só tirar da frente, use Arquivar.', () => { db.boards = db.boards.filter(z => z !== b); dropBoard(b.id); if (db.cur === b.id) db.cur = (db.boards[0] || {}).id; save(); rerender(); }) }
+    { label: 'Excluir', icon: 'trash', danger: true, onClick: () => confirmDlg(host, 'Excluir quadro', 'Excluir “' + b.name + '” de vez? As tarefas ligadas continuam no app. Se quiser só tirar da frente, use Arquivar.', () => { db.boards = db.boards.filter(z => z !== b); dropBoard(b.id); trashImages(b.nodes); hist = []; redo = []; if (db.cur === b.id) db.cur = (db.boards[0] || {}).id; save(); sweepImages(); rerender(); }) }
   ];
   try { App.ctx.open(x, y, items, { title: b.name }); } catch (e) { console.error(e); }
 };
@@ -29233,6 +29327,16 @@ App.ui.registerView('canvas', {
     });
     window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
     stage.addEventListener('focusout', e => { if (editing && e.target.closest && e.target.closest('[contenteditable=true]') && !stage.contains(e.relatedTarget)) commitEdit(); });
+    const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    stage.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('filedrop'); });
+    stage.addEventListener('dragleave', e => { if (!stage.contains(e.relatedTarget)) stage.classList.remove('filedrop'); });
+    stage.addEventListener('drop', e => { stage.classList.remove('filedrop'); if (!hasFiles(e)) return; e.preventDefault(); addImages(e.dataTransfer.files, toWorld(e.clientX, e.clientY)); });
+    document.addEventListener('paste', e => { // colar print (Ctrl+V)
+      if (!root || root.hidden || editing || root.querySelector('.cv-pick') || (e.target.closest && e.target.closest('input,textarea,[contenteditable=true],#detail'))) return;
+      const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return;
+      e.preventDefault(); addImages(fs);
+    });
+    window.addEventListener('online', () => { imgEls.forEach((im, id) => { if (im._bad) imgEls.delete(id); }); if (root && !root.hidden && !drag && !editing) draw(); });
     window.addEventListener('resize', () => { if (root && !root.hidden) { placeCtx(); drawMini(); } });
     S.onChange(() => {
       if (saveT || drag || editing) return;
